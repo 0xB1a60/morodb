@@ -1,0 +1,303 @@
+package morodb
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"iter"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/avast/retry-go/v5"
+	"github.com/google/uuid"
+	"github.com/sourcegraph/conc/pool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/0xB1a60/morodb/internal/block"
+	"github.com/0xB1a60/morodb/internal/changelog"
+	"github.com/0xB1a60/morodb/internal/changewatcher"
+	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/maintenance"
+	"github.com/0xB1a60/morodb/internal/objectstorage"
+	"github.com/0xB1a60/morodb/internal/periodicsync"
+	"github.com/0xB1a60/morodb/internal/primitive"
+	"github.com/0xB1a60/morodb/internal/snapshotfreezer"
+	"github.com/0xB1a60/morodb/internal/vfs"
+	"github.com/0xB1a60/morodb/internal/vtracker"
+	"github.com/0xB1a60/morodb/pkg/batcher"
+	_ "github.com/0xB1a60/morodb/pkg/cksumvfs"
+	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb/types"
+)
+
+var (
+	ErrClosed       = fmt.Errorf("closed")
+	ErrCannotKeepUp = changewatcher.ErrCannotKeepUp
+)
+
+type Database interface {
+	ListKeyspaces(ctx context.Context, opts ...ListKeyspacesOption) ([]Keyspace, error)
+
+	ExistKVs(ctx context.Context, keys []types.KVGet, opts ...ExistOption) ([]types.KeyVersioned, error)
+	GetKVs(ctx context.Context, keys []types.KVGet, opts ...GetOption) ([]types.KV, error)
+	ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.LazyKV, error]
+	WatchKVs(ctx context.Context, gf types.WatchFilter, opts ...WatchOption) (<-chan WatchResult[types.WatchedKV], error)
+	SetKVs(ctx context.Context, values []types.KVSet, opts ...SetOption) (*SetResult, error)
+	CompareAndSetKVs(ctx context.Context, keys []types.KVGet, applyFunc func([]types.KV) ([]types.KVCompareAndSet, error)) (*SetResult, error)
+	ExplainFilterKVs(ctx context.Context, filter jqf.Filter, keys []types.KVGet, opts ...ExplainFilterOption) ([]types.TracedKV, error)
+
+	NewSnapshotRead(ctx context.Context) (*SnapshotRead, *string, error)
+	GetSnapshotRead(ctx context.Context, id string) (*SnapshotRead, error)
+
+	NewSnapshotFreeze(ctx context.Context) (*SnapshotRead, *string, error)
+	GetSnapshotFreeze(ctx context.Context, id string) (*SnapshotRead, error)
+	RemoveSnapshotFreeze(ctx context.Context, id string) error
+
+	RunCompaction(ctx context.Context, cfg types.CompactionConfig) (*types.CompactionResult, error)
+	RunGarbageCollection(ctx context.Context) (*types.GarbageCollectionResult, error)
+	RunLockerSanitization(ctx context.Context) (*types.LockerSanitizationResult, error)
+
+	GetSettings(ctx context.Context) (*GetSettingsResult, error)
+	SetSettings(ctx context.Context, opts ...SettingsChangeOption) (*SetSettingsResult, error)
+
+	Close(ctx context.Context) error
+}
+
+type DatabaseImpl struct {
+	objectStorageClient objectstorage.Client
+
+	vtrackerClient        *vtracker.Client
+	changelogClient       *changelog.Client
+	blockClient           *block.Client
+	lockerClient          *locker.Client
+	snapshotFreezerClient *snapshotfreezer.Client
+	changeWatcherClient   *changewatcher.Client
+	maintenanceClient     *maintenance.Client
+
+	periodicSyncer *periodicsync.Client
+
+	// telemetry
+	tracer trace.Tracer
+
+	// watcher
+	watcherSendTimeout time.Duration
+
+	// set
+	setBatcher   *batcher.Batcher[types.KVSet, *SetResult, setBatchState]
+	setRetryOpts []retry.Option
+
+	inflightCounter atomic.Int64
+	closed          atomic.Bool
+
+	// the goroutines forwarding watch changes, they return once the change watcher has closed their consumers
+	watchers sync.WaitGroup
+}
+
+func init() {
+	uuid.EnableRandPool()
+}
+
+func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...OpenOption) (Database, error) {
+	cfg := primitive.OptsToCfg[OpenConfig](opts...)
+
+	if err := cfg.ApplyDefaults(); err != nil {
+		return nil, fmt.Errorf("applying defaults: %w", err)
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("validating config: %w", err)
+	}
+
+	slog.DebugContext(ctx, "data dir",
+		"dir", *cfg.DataDirectory)
+	slog.DebugContext(ctx, "set retry config",
+		"attempts", cfg.SetRetry.Attempts,
+		"delay", cfg.SetRetry.Delay,
+		"max delay", cfg.SetRetry.MaxDelay)
+	slog.DebugContext(ctx, "set batch config",
+		"interval", cfg.SetBatch.Interval,
+		"max size", cfg.SetBatch.MaxSize)
+	slog.DebugContext(ctx, "watcher config",
+		"pull interval", cfg.Watcher.PullInterval,
+		"send timeout", cfg.Watcher.SendTimeout)
+	slog.DebugContext(ctx, "snapshot freeze config",
+		"expire duration", cfg.SnapshotFreeze.ExpireDuration)
+	slog.DebugContext(ctx, "periodic syncer config",
+		"enabled", cfg.PeriodicSyncer.Enabled,
+		"interval", cfg.PeriodicSyncer.Interval)
+	slog.DebugContext(ctx, "local storage config",
+		"block open allowed", cfg.LocalStorage.BlockOpenAllowed,
+		"replay maintenance interval", cfg.LocalStorage.ReplayUpkeepInterval)
+
+	metricProvider := otel.GetMeterProvider()
+	if cfg.customMetricProvider != nil {
+		metricProvider = cfg.customMetricProvider
+	}
+
+	var objectStorageClient objectstorage.Client
+	if cfg.customObjectStorageClient != nil {
+		objectStorageClient = cfg.customObjectStorageClient
+	} else {
+		client, err := objectstorage.New(ctx, metricProvider, objectstorage.Options{
+			Type:            objectStorageCfg.Type,
+			Endpoint:        objectStorageCfg.Endpoint,
+			Region:          objectStorageCfg.Region,
+			AccessKeyId:     objectStorageCfg.AccessKeyId,
+			SecretAccessKey: objectStorageCfg.SecretAccessKey,
+			BucketName:      objectStorageCfg.BucketName,
+			UsePathStyle:    objectStorageCfg.UsePathStyle,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("creating object storage client: %w", err)
+		}
+		objectStorageClient = client
+	}
+
+	// create the bucket if it does not exist
+	if err := objectStorageClient.CreateBucket(ctx); err != nil {
+		return nil, err
+	}
+
+	minioFamilyGapListMitigation := objectStorageClient.Server().IsMinioFamily
+	if cfg.Mitigation.MinioFamilyGapList != nil {
+		minioFamilyGapListMitigation = *cfg.Mitigation.MinioFamilyGapList
+	}
+
+	if minioFamilyGapListMitigation {
+		slog.WarnContext(ctx,
+			"detected minio-family object storage, applying gap list mitigation")
+	}
+
+	vfsClient, err := vfs.New(*cfg.DataDirectory)
+	if err != nil {
+		return nil, fmt.Errorf("initializing vfs: %w", err)
+	}
+
+	vtrackerClient := vtracker.New()
+
+	changelogCfg := changelog.Config{
+		MaintenanceInterval:          cfg.LocalStorage.ReplayUpkeepInterval,
+		MinioFamilyGapListMitigation: minioFamilyGapListMitigation,
+	}
+	changelogClient, err := changelog.New(ctx, metricProvider, vfsClient, objectStorageClient, vtrackerClient, changelogCfg)
+	if err != nil {
+		return nil, fmt.Errorf("initializing changelog client: %w", err)
+	}
+
+	sm, err := changelogClient.Sync()
+	if err != nil {
+		return nil, fmt.Errorf("syncing changelog: %w", err)
+	}
+
+	blockClient, err := block.New(vfsClient, objectStorageClient, metricProvider, cfg.LocalStorage.BlockOpenAllowed, sm)
+	if err != nil {
+		return nil, fmt.Errorf("creating block client: %w", err)
+	}
+
+	if err = blockClient.Sync(ctx, sm); err != nil {
+		return nil, fmt.Errorf("loading blocks: %w", err)
+	}
+
+	slog.DebugContext(ctx, "database state",
+		"version", sm.Version,
+		"low_version", sm.LowVersion,
+		"block_version", sm.BlockVersion,
+		"block_count", len(sm.Blocks),
+		"block_index", sm.Settings.BlockIndex,
+		"compression", sm.Settings.Compression)
+
+	setRetryOpts := buildRetryOpts(*cfg.SetRetry)
+
+	lockerClient := locker.New(metricProvider, objectStorageClient, setRetryOpts)
+
+	maintenanceClient := maintenance.New(metricProvider, vfsClient, blockClient, objectStorageClient, changelogClient, lockerClient)
+	changeWatcherClient := changewatcher.New(objectStorageClient, changelogClient, lockerClient, vtrackerClient, cfg.Watcher.PullInterval)
+	snapshotFreezerClient := snapshotfreezer.New(lockerClient, cfg.SnapshotFreeze.ExpireDuration)
+
+	var periodicSyncer *periodicsync.Client
+	if cfg.PeriodicSyncer.Enabled {
+		periodicSyncer = periodicsync.New(cfg.PeriodicSyncer.Interval, changelogClient, blockClient)
+	}
+
+	return &DatabaseImpl{
+		objectStorageClient: objectStorageClient,
+
+		vtrackerClient:        vtrackerClient,
+		changelogClient:       changelogClient,
+		blockClient:           blockClient,
+		lockerClient:          lockerClient,
+		snapshotFreezerClient: snapshotFreezerClient,
+		changeWatcherClient:   changeWatcherClient,
+		maintenanceClient:     maintenanceClient,
+
+		periodicSyncer: periodicSyncer,
+
+		tracer: otel.Tracer("base"),
+
+		watcherSendTimeout: cfg.Watcher.SendTimeout,
+
+		setBatcher: buildSetBatcher(changelogClient, cfg.SetBatch, setRetryOpts),
+		// the options do not change after start, so cache them to reduce objects created
+		setRetryOpts: setRetryOpts,
+	}, nil
+}
+
+func (d *DatabaseImpl) isClosed() bool {
+	if d.periodicSyncer != nil {
+		d.periodicSyncer.SkipNextSync()
+	}
+	return d.closed.Load()
+}
+
+func (d *DatabaseImpl) Close(ctx context.Context) error {
+	if d.closed.Swap(true) {
+		return userErr(ErrClosed)
+	}
+
+	batchErr := d.setBatcher.Shutdown(ctx)
+
+	for {
+		if d.inflightCounter.Load() != 0 {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(err, batchErr, d.release(ctx))
+			}
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		break
+	}
+
+	return errors.Join(d.release(ctx), batchErr)
+}
+
+func (d *DatabaseImpl) release(ctx context.Context) error {
+	// the clients whose goroutines call into the others stop first, so none of them runs against a closed client
+	users := pool.New()
+	users.Go(func() {
+		d.changeWatcherClient.Close()
+		d.watchers.Wait()
+	})
+	users.Go(d.snapshotFreezerClient.Close)
+	if d.periodicSyncer != nil {
+		users.Go(d.periodicSyncer.Close)
+	}
+	users.Wait()
+
+	p := pool.New().WithErrors()
+	p.Go(d.changelogClient.Close)
+	p.Go(func() error {
+		d.blockClient.Close()
+		return nil
+	})
+	p.Go(func() error {
+		return d.lockerClient.Close(ctx)
+	})
+	p.Go(func() error {
+		d.vtrackerClient.Close()
+		return nil
+	})
+	return p.Wait()
+}

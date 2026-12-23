@@ -1,0 +1,63 @@
+version: '3'
+
+tasks:
+  install-tools:
+    cmds:
+      - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+      - go install github.com/swaggo/swag/cmd/swag@latest
+      - go install github.com/daixiang0/gci@latest
+      - go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+      - go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+      - go install github.com/bufbuild/buf/cmd/buf@latest
+
+  fmt:
+    cmds:
+      - gci write --skip-generated -s standard -s default -s "prefix(github.com/0xB1a60/morodb)" .
+      - go fix ./...
+      - task: generate-swagger
+      - task: generate-grpc
+      - task: generate-cksumvfs
+
+  generate-swagger:
+    desc: Generate the HTTP API docs
+    dir: cmd/client
+    cmds:
+      - swag init --dir ./http --generalInfo http.go --output ./http/docs
+
+  generate-grpc:
+    desc: Generate the gRPC code from the proto files
+    dir: cmd/client/grpc
+    preconditions:
+      - sh: command -v buf && command -v protoc-gen-go && command -v protoc-gen-go-grpc
+        msg: "buf or the protoc plugins are missing, run: task install-tools"
+    cmds:
+      - buf generate
+
+  generate-cksumvfs:
+    desc: Download the SQLite header and the checksum VFS source matching the go-sqlite3 version
+    cmds:
+      - ./scripts/generate_cksumvfs.sh
+
+  lint:
+    desc: Run lint
+    cmds:
+      - go vet ./...
+      - golangci-lint run ./...
+
+  update:
+    cmds:
+      - go get -u ./...
+      - go mod tidy
+
+  bench:
+    desc: Run benchmarks and save the output to benchmarks/bench_<timestamp>.txt
+    vars:
+      PKG: '{{.PKG | default "./..."}}'
+      BENCH: '{{.BENCH | default "."}}'
+      COUNT: '{{.COUNT | default "1"}}'
+      OUT_DIR: benchmarks
+      OUT: '{{.OUT_DIR}}/bench_{{now | date "20060102_150405"}}.txt'
+    cmds:
+      - mkdir -p {{.OUT_DIR}}
+      - set -o pipefail; go test -run '^$' -bench '{{.BENCH}}' -benchmem -count {{.COUNT}} -timeout 0 {{.PKG}} | tee {{.OUT}}
+      - echo "Saved to {{.OUT}}"

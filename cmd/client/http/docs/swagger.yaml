@@ -1,0 +1,1492 @@
+basePath: /
+definitions:
+  endpoints.ChangeSettings:
+    properties:
+      block_index:
+        type: boolean
+      compression:
+        type: boolean
+    type: object
+  endpoints.ChangeSettingsResult:
+    properties:
+      version:
+        type: integer
+    required:
+    - version
+    type: object
+  endpoints.ErrorResponse:
+    properties:
+      error:
+        type: string
+    required:
+    - error
+    type: object
+  endpoints.ExpireMarker:
+    properties:
+      time:
+        description: Absolute expiry time, must be in UTC. The precision is in seconds
+        format: date-time
+        type: string
+      ttl:
+        description: Expiry in seconds from the time of the write, must be greater
+          than 0
+        minimum: 1
+        type: integer
+    type: object
+  endpoints.KVGet:
+    properties:
+      key:
+        type: string
+      keyspace:
+        type: string
+    required:
+    - key
+    - keyspace
+    type: object
+  endpoints.KVSet:
+    properties:
+      expected_version:
+        description: |-
+          Only write if the current version equals this value. 0 means that the key must not exist.
+          Cannot be 0 when deleting, and cannot be combined with X-BATCH.
+          At most 10240 items in a single request can have it.
+        type: integer
+      expires_at:
+        allOf:
+        - $ref: '#/definitions/endpoints.ExpireMarker'
+        description: Must be omitted when is_deleted is true
+      is_deleted:
+        type: boolean
+      key:
+        type: string
+      keyspace:
+        type: string
+      value:
+        description: |-
+          JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
+          An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+          is replaced by the time of the write, as an RFC3339 string in UTC.
+        type: object
+    required:
+    - key
+    - keyspace
+    type: object
+  endpoints.KVVersioned:
+    properties:
+      expires_at:
+        format: date-time
+        type: string
+      key:
+        type: string
+      keyspace:
+        type: string
+      value:
+        type: object
+      version:
+        type: integer
+    required:
+    - key
+    - keyspace
+    - value
+    - version
+    type: object
+  endpoints.KVWithTrace:
+    properties:
+      expires_at:
+        format: date-time
+        type: string
+      key:
+        type: string
+      keyspace:
+        type: string
+      trace:
+        $ref: '#/definitions/endpoints.Trace'
+      value:
+        type: object
+      version:
+        type: integer
+    required:
+    - key
+    - keyspace
+    - trace
+    - value
+    - version
+    type: object
+  endpoints.KeyWithVersion:
+    properties:
+      expires_at:
+        format: date-time
+        type: string
+      key:
+        type: string
+      keyspace:
+        type: string
+      version:
+        type: integer
+    required:
+    - key
+    - keyspace
+    - version
+    type: object
+  endpoints.Keyspace:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  endpoints.ListResponse:
+    properties:
+      continuation_token:
+        type: string
+      values:
+        items:
+          $ref: '#/definitions/endpoints.ListedKV'
+        type: array
+    required:
+    - values
+    type: object
+  endpoints.ListedKV:
+    properties:
+      expires_at:
+        format: date-time
+        type: string
+      key:
+        type: string
+      value:
+        type: object
+      version:
+        type: integer
+    required:
+    - key
+    - value
+    - version
+    type: object
+  endpoints.ReadSettingsResult:
+    properties:
+      block_index:
+        type: boolean
+      compression:
+        type: boolean
+      next_block_index:
+        type: boolean
+      next_compression:
+        type: boolean
+    required:
+    - block_index
+    - compression
+    type: object
+  endpoints.SetVersion:
+    properties:
+      version:
+        type: integer
+    required:
+    - version
+    type: object
+  endpoints.Trace:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/endpoints.Trace'
+        type: array
+      label:
+        type: string
+      pass:
+        type: boolean
+      props:
+        items:
+          type: string
+        type: array
+    required:
+    - label
+    - pass
+    - props
+    type: object
+  endpoints.WatchKV:
+    properties:
+      expires_at:
+        description: Only present for keys that expire. Expiring does not produce
+          a change, so no change is sent when the key expires
+        format: date-time
+        type: string
+      is_deleted:
+        type: boolean
+      key:
+        type: string
+      keyspace:
+        type: string
+      value:
+        description: Absent when is_deleted is true
+        type: object
+      version:
+        type: integer
+    required:
+    - key
+    - keyspace
+    - version
+    type: object
+info:
+  contact: {}
+  title: morodb API
+  version: "0.1"
+paths:
+  /database/settings:
+    get:
+      description: |-
+        Returns the current database settings.
+        If a settings change has been requested but not yet applied, the pending values are returned
+        in next_compression and next_block_index. These fields are omitted when no change is pending.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Current settings, plus any pending changes
+          schema:
+            $ref: '#/definitions/endpoints.ReadSettingsResult'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Read database settings
+      tags:
+      - settings
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Changes one or more database settings. Only the fields present in the request body are changed;
+        omitted or null fields are left untouched.
+        At least one field must be set, and each one must differ from the pending value, or from the current value when no change is pending.
+        Setting a field with a pending change back to its current value cancels that change.
+        Fails while compaction is running; retry once it has finished.
+        Returns the version assigned to the settings change.
+      parameters:
+      - description: Settings to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/endpoints.ChangeSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the settings change
+          schema:
+            $ref: '#/definitions/endpoints.ChangeSettingsResult'
+        "400":
+          description: Invalid request body, no setting given, a setting whose pending
+            value (or current, when no change is pending) is already the requested
+            one, or compaction is running
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Change database settings
+      tags:
+      - settings
+  /healthz:
+    get:
+      description: Reports whether the service process is alive and responding.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Service is alive
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Liveness probe
+      tags:
+      - health
+  /keyspaces:
+    get:
+      description: |-
+        Returns all keyspaces. Set the X-RE-VERIFY-LATEST header to force the server to confirm
+        the latest state before responding.
+      parameters:
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List of keyspaces
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.Keyspace'
+            type: array
+        "400":
+          description: Invalid options or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: List keyspaces
+      tags:
+      - keyspaces
+  /kvs/exist:
+    get:
+      description: |-
+        Checks the existence of one or more keys across one or more keyspaces, without returning values.
+        Each query parameter name is treated as a keyspace, and each value as a key in that keyspace.
+        A parameter can be repeated to select several keys in the same keyspace,
+        e.g. `?users=alice&users=bob&sessions=abc123`.
+        At least 1 and at most 10240 distinct keys can be requested.
+        Keys that do not exist are omitted from the response, so an empty array means none of the keys exist.
+      parameters:
+      - collectionFormat: multi
+        description: 'Dynamic: the parameter NAME is the keyspace and each VALUE is
+          a key (repeatable). Swagger UI cannot render arbitrary parameter names;
+          use the Try it out URL directly.'
+        in: query
+        items:
+          type: string
+        name: keyspace
+        type: array
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Existing keys with their current versions
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KeyWithVersion'
+            type: array
+        "400":
+          description: Invalid options or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Check whether keys exist
+      tags:
+      - kvs
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Checks whether each of the given keys exists in its respective keyspace, without returning values.
+        The keys to check are provided as a JSON array in the request body, each item naming a keyspace and a key.
+        At least 1 and at most 10240 distinct keys can be requested.
+        Keys that do not exist are omitted from the response, so an empty array means none of the keys exist.
+      parameters:
+      - description: Keys to check
+        in: body
+        name: body
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/endpoints.KVGet'
+          type: array
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Existing keys with their current versions
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KeyWithVersion'
+            type: array
+        "400":
+          description: Invalid request body, invalid options, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Check whether keys exist (request body)
+      tags:
+      - kvs
+  /kvs/exist/{keyspace}/{key}:
+    head:
+      description: |-
+        Checks whether a key exists in the given keyspace without returning its value.
+        On success, the current version of the key is returned in the X-VERSION response header.
+        Errors are reported via the X-ERROR response header; the body is always empty.
+      parameters:
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to check
+        in: path
+        name: key
+        required: true
+        type: string
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      responses:
+        "200":
+          description: Key exists
+          headers:
+            X-VERSION:
+              description: Version of the key
+              type: string
+        "400":
+          description: Invalid options or user error
+          headers:
+            X-ERROR:
+              description: Error message
+              type: string
+        "404":
+          description: Key does not exist
+        "500":
+          description: Internal server error
+          headers:
+            X-ERROR:
+              description: Error message
+              type: string
+      summary: Check if a key exists
+      tags:
+      - kvs
+  /kvs/explain/{filter}:
+    get:
+      description: |-
+        Evaluates a jqf filter against one or more keys across one or more keyspaces and returns a trace
+        for each, showing how the filter was applied to the stored document.
+        Each query parameter name is treated as a keyspace, and each value as a key in that keyspace.
+        A parameter can be repeated to select several keys in the same keyspace,
+        e.g. `?users=alice&users=bob&sessions=abc123`.
+        At least 1 and at most 10240 distinct keys can be requested.
+        By default the response is JSON. If X-PRETTY is true, the response is an
+        HTML rendering of the trace instead.
+      parameters:
+      - description: jqf filter expression (URL-encoded)
+        in: path
+        name: filter
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: 'Dynamic: the parameter NAME is the keyspace and each VALUE is
+          a key (repeatable). Swagger UI cannot render arbitrary parameter names;
+          use the Try it out URL directly.'
+        in: query
+        items:
+          type: string
+        name: keyspace
+        type: array
+      - default: false
+        description: Set to true to render the traces as HTML instead of JSON
+        in: header
+        name: X-PRETTY
+        type: boolean
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      - text/html
+      responses:
+        "200":
+          description: Trace of the filter evaluation for each key (JSON), or text/html
+            when X-PRETTY is true
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KVWithTrace'
+            type: array
+        "400":
+          description: Invalid filter, invalid options or header, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Explain how a filter evaluates against multiple keys
+      tags:
+      - kvs
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Evaluates a jqf filter against one or more keys across one or more keyspaces and returns a trace
+        for each, showing how the filter was applied to the stored document.
+        The keys to evaluate are provided as a JSON array in the request body, each item naming a keyspace and a key.
+        At least 1 and at most 10240 distinct keys can be requested.
+        By default the response is JSON. If X-PRETTY is true, the response is an
+        HTML rendering of the trace instead.
+      parameters:
+      - description: jqf filter expression (URL-encoded)
+        in: path
+        name: filter
+        required: true
+        type: string
+      - description: Keys to evaluate the filter against
+        in: body
+        name: body
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/endpoints.KVGet'
+          type: array
+      - default: false
+        description: Set to true to render the traces as HTML instead of JSON
+        in: header
+        name: X-PRETTY
+        type: boolean
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      - text/html
+      responses:
+        "200":
+          description: Trace of the filter evaluation for each key (JSON), or text/html
+            when X-PRETTY is true
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KVWithTrace'
+            type: array
+        "400":
+          description: Invalid request body, invalid filter, invalid options or header,
+            or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Explain how a filter evaluates against multiple keys (request body)
+      tags:
+      - kvs
+  /kvs/explain/{filter}/{keyspace}/{key}:
+    get:
+      description: |-
+        Evaluates a jqf filter against one key in one keyspace and returns a trace
+        showing how the filter was applied to the stored document.
+        By default the response is JSON. If X-PRETTY is true, the response is an
+        HTML rendering of the trace instead.
+      parameters:
+      - description: jqf filter expression (URL-encoded)
+        in: path
+        name: filter
+        required: true
+        type: string
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to evaluate the filter against
+        in: path
+        name: key
+        required: true
+        type: string
+      - default: false
+        description: Set to true to render the trace as HTML instead of JSON
+        in: header
+        name: X-PRETTY
+        type: boolean
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      - text/html
+      responses:
+        "200":
+          description: Trace of the filter evaluation (JSON), or text/html when X-PRETTY
+            is true
+          schema:
+            $ref: '#/definitions/endpoints.KVWithTrace'
+        "400":
+          description: Invalid filter, invalid options or header, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "404":
+          description: Key not found
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Explain how a filter evaluates against a single key
+      tags:
+      - kvs
+  /kvs/get:
+    get:
+      description: |-
+        Returns the stored values for one or more keys across one or more keyspaces.
+        Each query parameter name is treated as a keyspace, and each value as a key in that keyspace.
+        A parameter can be repeated to select several keys in the same keyspace,
+        e.g. `?users=alice&users=bob&sessions=abc123`.
+        At least 1 and at most 10240 distinct keys can be requested.
+        The response includes an ETag header. If the request's If-None-Match header
+        matches the current ETag, the server responds with 304 Not Modified and no body.
+      parameters:
+      - collectionFormat: multi
+        description: 'Dynamic: the parameter NAME is the keyspace and each VALUE is
+          a key (repeatable). Swagger UI cannot render arbitrary parameter names;
+          use the Try it out URL directly.'
+        in: query
+        items:
+          type: string
+        name: keyspace
+        type: array
+      - description: ETag from a previous response; if it matches the current ETag,
+          a 304 is returned
+        in: header
+        name: If-None-Match
+        type: string
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Stored value and version for each key found
+          headers:
+            ETag:
+              description: Entity tag for the returned values, usable in If-None-Match
+              type: string
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KVVersioned'
+            type: array
+        "304":
+          description: Not modified; the If-None-Match ETag matches the current values
+        "400":
+          description: Invalid options or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Get multiple keys
+      tags:
+      - kvs
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Returns the stored values for one or more keys across one or more keyspaces.
+        The keys to fetch are provided as a JSON array in the request body, each item naming a keyspace and a key.
+        At least 1 and at most 10240 distinct keys can be requested.
+        The response includes an ETag header. If the request's If-None-Match header
+        matches the current ETag, the server responds with 304 Not Modified and no body.
+      parameters:
+      - description: Keys to retrieve
+        in: body
+        name: body
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/endpoints.KVGet'
+          type: array
+      - description: ETag from a previous response; if it matches the current ETag,
+          a 304 is returned
+        in: header
+        name: If-None-Match
+        type: string
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Stored value and version for each key found
+          headers:
+            ETag:
+              description: Entity tag for the returned values, usable in If-None-Match
+              type: string
+          schema:
+            items:
+              $ref: '#/definitions/endpoints.KVVersioned'
+            type: array
+        "304":
+          description: Not modified; the If-None-Match ETag matches the current values
+        "400":
+          description: Invalid request body, invalid options, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Get multiple keys (request body)
+      tags:
+      - kvs
+  /kvs/get/{keyspace}/{key}:
+    get:
+      description: |-
+        Returns the stored value for one key in one keyspace, as raw JSON.
+        The response includes an X-VERSION header and an ETag header. If the request's If-None-Match header
+        matches the current ETag, the server responds with 304 Not Modified and no body.
+      parameters:
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to retrieve
+        in: path
+        name: key
+        required: true
+        type: string
+      - description: ETag from a previous response; if it matches the current ETag,
+          a 304 is returned
+        in: header
+        name: If-None-Match
+        type: string
+      - default: false
+        description: Re-check after reading that the result is the latest state, can
+          be slow while there are many writes
+        in: header
+        name: X-RE-VERIFY-LATEST
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Stored value (a JSON object, returned as stored)
+          headers:
+            ETag:
+              description: Entity tag for the returned value, usable in If-None-Match
+              type: string
+            X-VERSION:
+              description: Version of the returned key
+              type: string
+          schema:
+            type: object
+        "304":
+          description: Not modified; the If-None-Match ETag matches the current value
+        "400":
+          description: Invalid options or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "404":
+          description: Key not found
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Get a single key
+      tags:
+      - kvs
+  /kvs/list/{keyspace}:
+    get:
+      description: |-
+        Returns the keys of a keyspace with their values and versions, ordered by key, with optional filtering and pagination.
+        If the page is full, the response contains a continuation_token. Pass it back as the
+        continuation-token query parameter to fetch the next page, which is empty if the full page was the last one.
+        The listing is complete once a response has no continuation_token.
+        The snapshot parameter makes pagination consistent across pages:
+        `read` pins the listing to a snapshot version, and `freeze` additionally holds the snapshot open on the server
+        until the last page is read. When using a continuation token from a snapshot listing, a snapshot type must be passed again.
+        Passing `freeze` with a token from a `read` listing freezes the same snapshot. Passing `read` with a token from a `freeze` listing
+        keeps the snapshot frozen until it expires or is released with DELETE /snapshot/{id}.
+        A `read` snapshot becomes invalid once a compaction runs after it was taken, the listing then fails.
+        For a `freeze` snapshot, the X-SNAPSHOT-FROZEN header is true while more pages remain and false once the snapshot has been released.
+      parameters:
+      - description: Keyspace to list
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - default: 1000
+        description: Maximum number of keys to return per page; 0 means no limit
+        format: int64
+        in: query
+        name: limit
+        type: integer
+      - description: Snapshot mode for consistent pagination
+        enum:
+        - read
+        - freeze
+        in: query
+        name: snapshot
+        type: string
+      - description: Token from a previous response, used to fetch the next page
+        in: query
+        name: continuation-token
+        type: string
+      - description: jqf filter expression (URL-encoded) applied to each value
+        in: query
+        name: filter
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Page of keys and, if the page is full, a continuation token
+          headers:
+            X-SNAPSHOT-FROZEN:
+              description: 'Only set for freeze snapshots: true if the snapshot is
+                still held open, false if it was released'
+              type: string
+            X-SNAPSHOT-FROZEN-ID:
+              description: 'Only set while a freeze snapshot is held open: its ID'
+              type: string
+          schema:
+            $ref: '#/definitions/endpoints.ListResponse'
+        "400":
+          description: Invalid limit, snapshot, continuation token or filter, a continuation
+            token from a snapshot listing without a snapshot or the other way around,
+            or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: List keys in a keyspace
+      tags:
+      - kvs
+  /kvs/set:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one or more keys across one or more keyspaces in a single call.
+        The request body is a JSON array; each item names a keyspace and key and carries its own value,
+        deletion flag, expected version and expiry.
+        An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
+        is replaced by the time of the write, as an RFC3339 string in UTC.
+        At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
+        At most 10240 items can have an expected version.
+        With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
+        Returns a single version for the whole write.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Keys to set or delete
+        in: body
+        name: body
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/endpoints.KVSet'
+          type: array
+      - default: false
+        description: Apply the write using batch mode; cannot be combined with expected
+          versions
+        in: header
+        name: X-BATCH
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the write
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid request body or header, or user error (e.g. version
+            mismatch)
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Set multiple keys (request body)
+      tags:
+      - kvs
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one or more keys across one or more keyspaces in a single call.
+        The request body is a JSON array; each item names a keyspace and key and carries its own value,
+        deletion flag, expected version and expiry.
+        An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
+        is replaced by the time of the write, as an RFC3339 string in UTC.
+        At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
+        At most 10240 items can have an expected version.
+        With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
+        Returns a single version for the whole write.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Keys to set or delete
+        in: body
+        name: body
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/endpoints.KVSet'
+          type: array
+      - default: false
+        description: Apply the write using batch mode; cannot be combined with expected
+          versions
+        in: header
+        name: X-BATCH
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the write
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid request body or header, or user error (e.g. version
+            mismatch)
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Set multiple keys (request body)
+      tags:
+      - kvs
+  /kvs/set/{keyspace}/{key}:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:
+        a JSON object of at most 16 MiB, with no whitespace before the opening brace.
+        An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
+        is replaced by the time of the write, as an RFC3339 string in UTC.
+        Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
+        Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
+        An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
+        With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
+        Use expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. `2026-12-31T23:59:59Z`, any fraction of a second is dropped)
+        or after a TTL in seconds, written as `+` followed by an integer greater than 0.
+        The `+` must be URL-encoded, e.g. `expires-at=%2B60` for 60 seconds.
+        Returns the new version of the key.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to set
+        in: path
+        name: key
+        required: true
+        type: string
+      - default: false
+        description: Delete the key instead of setting it
+        in: query
+        name: delete
+        type: boolean
+      - description: Only apply the write if the key's current version equals this
+          value; 0 means the key must not exist
+        format: int64
+        in: query
+        name: expect-version
+        type: integer
+      - description: 'Expiry: an RFC3339 timestamp in UTC with a precision of seconds,
+          or + (URL-encoded as %2B) followed by a number of seconds'
+        in: query
+        name: expires-at
+        type: string
+      - description: JSON object to store (max 16 MiB). Required unless delete is
+          true, in which case it must be empty
+        in: body
+        name: body
+        schema:
+          type: object
+      - default: false
+        description: Apply the write using batch mode; cannot be combined with expected
+          versions
+        in: header
+        name: X-BATCH
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the key
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid query parameter, header or body, or user error (e.g.
+            version mismatch)
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Set a single key
+      tags:
+      - kvs
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:
+        a JSON object of at most 16 MiB, with no whitespace before the opening brace.
+        An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
+        is replaced by the time of the write, as an RFC3339 string in UTC.
+        Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
+        Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
+        An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
+        With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
+        Use expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. `2026-12-31T23:59:59Z`, any fraction of a second is dropped)
+        or after a TTL in seconds, written as `+` followed by an integer greater than 0.
+        The `+` must be URL-encoded, e.g. `expires-at=%2B60` for 60 seconds.
+        Returns the new version of the key.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to set
+        in: path
+        name: key
+        required: true
+        type: string
+      - default: false
+        description: Delete the key instead of setting it
+        in: query
+        name: delete
+        type: boolean
+      - description: Only apply the write if the key's current version equals this
+          value; 0 means the key must not exist
+        format: int64
+        in: query
+        name: expect-version
+        type: integer
+      - description: 'Expiry: an RFC3339 timestamp in UTC with a precision of seconds,
+          or + (URL-encoded as %2B) followed by a number of seconds'
+        in: query
+        name: expires-at
+        type: string
+      - description: JSON object to store (max 16 MiB). Required unless delete is
+          true, in which case it must be empty
+        in: body
+        name: body
+        schema:
+          type: object
+      - default: false
+        description: Apply the write using batch mode; cannot be combined with expected
+          versions
+        in: header
+        name: X-BATCH
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the key
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid query parameter, header or body, or user error (e.g.
+            version mismatch)
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Set a single key
+      tags:
+      - kvs
+  /kvs/watch:
+    get:
+      description: |-
+        Streams changes to one or more keys across one or more keyspaces as they happen.
+        Without any query parameter, the changes of every key in every keyspace are streamed.
+        Every query parameter name is treated as a keyspace, and each value as a key in that keyspace.
+        A value filter cannot be used here, watch a keyspace with a filter instead.
+        A parameter can be repeated to watch several keys in the same keyspace,
+        e.g. `?users=alice&users=bob&sessions=abc123`.
+        At most 10240 distinct keys can be given.
+        With the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,
+        as ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.
+        The header is rejected when no keys are given.
+        The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+        a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+        containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+        In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+        If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+        and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+        and WebSocket clients get an ErrorResponse message before the connection is closed.
+        A key that expires does not produce a change, only sets and deletes do,
+        and a change that has already expired when it is read is skipped.
+        The stream stays open until the client disconnects or the server closes it.
+      parameters:
+      - collectionFormat: multi
+        description: 'Dynamic: the parameter NAME is the keyspace and each VALUE is
+          a key (repeatable). Swagger UI cannot render arbitrary parameter names;
+          use the Try it out URL directly.'
+        in: query
+        items:
+          type: string
+        name: keyspace
+        type: array
+      - description: Set to true to first receive the current values of the keys
+        in: header
+        name: X-INCLUDE-INITIAL
+        type: boolean
+      - description: Set to websocket to receive changes over a WebSocket instead
+          of SSE
+        in: header
+        name: Upgrade
+        type: string
+      - description: 'Must contain upgrade together with Upgrade: websocket'
+        in: header
+        name: Connection
+        type: string
+      produces:
+      - text/event-stream
+      - application/json
+      responses:
+        "101":
+          description: Switching protocols to WebSocket
+        "200":
+          description: SSE stream of change events (text/event-stream)
+          schema:
+            $ref: '#/definitions/endpoints.WatchKV'
+        "400":
+          description: User error; a failed WebSocket handshake returns the error
+            as plain text
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "403":
+          description: 'WebSocket only: the Origin is not allowed (plain text)'
+          schema:
+            type: string
+        "406":
+          description: Client does not support streaming
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "426":
+          description: 'WebSocket only: the request is older than HTTP/1.1 (plain
+            text)'
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Watch multiple keys, or everything, for changes
+      tags:
+      - watch
+  /kvs/watch/{keyspace}:
+    get:
+      description: |-
+        Streams changes to the keys of a keyspace as they happen, optionally limited to values matching a jqf filter.
+        With a filter, deletes are never sent, as they have no value to match: the client is not told that a key
+        was deleted, nor that it changed to a value that no longer matches.
+        The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+        a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+        containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+        In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+        If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+        and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+        and WebSocket clients get an ErrorResponse message before the connection is closed.
+        A key that expires does not produce a change, only sets and deletes do,
+        and a change that has already expired when it is read is skipped.
+        The stream stays open until the client disconnects or the server closes it.
+      parameters:
+      - description: Keyspace to watch
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: jqf filter expression (URL-encoded) applied to each value
+        in: query
+        name: filter
+        type: string
+      - description: Set to websocket to receive changes over a WebSocket instead
+          of SSE
+        in: header
+        name: Upgrade
+        type: string
+      - description: 'Must contain upgrade together with Upgrade: websocket'
+        in: header
+        name: Connection
+        type: string
+      produces:
+      - text/event-stream
+      - application/json
+      responses:
+        "101":
+          description: Switching protocols to WebSocket
+        "200":
+          description: SSE stream of change events (text/event-stream)
+          schema:
+            $ref: '#/definitions/endpoints.WatchKV'
+        "400":
+          description: Invalid filter, or user error; a failed WebSocket handshake
+            returns the error as plain text
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "403":
+          description: 'WebSocket only: the Origin is not allowed (plain text)'
+          schema:
+            type: string
+        "406":
+          description: Client does not support streaming
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "426":
+          description: 'WebSocket only: the request is older than HTTP/1.1 (plain
+            text)'
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Watch a keyspace for changes
+      tags:
+      - watch
+  /kvs/watch/{keyspace}/{key}:
+    get:
+      description: |-
+        Streams changes to one key in one keyspace as they happen.
+        With the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,
+        as ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.
+        The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+        a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+        containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+        In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+        If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+        and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+        and WebSocket clients get an ErrorResponse message before the connection is closed.
+        A key that expires does not produce a change, only sets and deletes do,
+        and a change that has already expired when it is read is skipped.
+        The stream stays open until the client disconnects or the server closes it.
+      parameters:
+      - description: Keyspace containing the key
+        in: path
+        name: keyspace
+        required: true
+        type: string
+      - description: Key to watch
+        in: path
+        name: key
+        required: true
+        type: string
+      - description: Set to true to first receive the current values of the keys
+        in: header
+        name: X-INCLUDE-INITIAL
+        type: boolean
+      - description: Set to websocket to receive changes over a WebSocket instead
+          of SSE
+        in: header
+        name: Upgrade
+        type: string
+      - description: 'Must contain upgrade together with Upgrade: websocket'
+        in: header
+        name: Connection
+        type: string
+      produces:
+      - text/event-stream
+      - application/json
+      responses:
+        "101":
+          description: Switching protocols to WebSocket
+        "200":
+          description: SSE stream of change events (text/event-stream)
+          schema:
+            $ref: '#/definitions/endpoints.WatchKV'
+        "400":
+          description: User error; a failed WebSocket handshake returns the error
+            as plain text
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "403":
+          description: 'WebSocket only: the Origin is not allowed (plain text)'
+          schema:
+            type: string
+        "406":
+          description: Client does not support streaming
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "426":
+          description: 'WebSocket only: the request is older than HTTP/1.1 (plain
+            text)'
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Watch a single key for changes
+      tags:
+      - watch
+  /readyz:
+    get:
+      description: Reports whether the service is ready to accept traffic.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Service is ready
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Readiness probe
+      tags:
+      - health
+  /snapshot/{id}:
+    delete:
+      description: |-
+        Releases a snapshot that was held open by a `freeze` listing (see the snapshot parameter of the list endpoint).
+        Use this to free the snapshot early if you stop paginating before the last page.
+        Snapshots are released automatically when the last page is read.
+        A freeze is held by every instance it was used on, so the request must reach one of them,
+        and only that instance releases it. The others release it once it expires.
+      parameters:
+      - description: ID of the frozen snapshot (from the X-SNAPSHOT-FROZEN-ID response
+          header)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Snapshot released
+        "400":
+          description: User error (e.g. unknown or already released snapshot ID)
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Release a frozen snapshot
+      tags:
+      - snapshots
+swagger: "2.0"
+tags:
+- description: Keyspace management
+  name: keyspaces
+- description: Reading, writing, listing and inspecting key-value pairs
+  name: kvs
+- description: Change streams over SSE or WebSocket
+  name: watch
+- description: Frozen snapshot management
+  name: snapshots
+- description: Database settings
+  name: settings
+- description: Health probes
+  name: health

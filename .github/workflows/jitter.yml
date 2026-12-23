@@ -1,0 +1,45 @@
+name: Random jitter
+
+on:
+  schedule:
+    - cron: '0 3 * * *'  # every night at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jitter
+  cancel-in-progress: false
+
+jobs:
+  jitter:
+    name: Tests (in-memory object storage, random jitter)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run Tests
+        env:
+          TESTS_RANDOM_JITTER: "true"
+        run: |
+          mkdir -p jitter
+          set -o pipefail
+          go test -v -count=1 -timeout 0 ./pkg/morodb/... 2>&1 | tee "jitter/jitter_$(date -u +%Y%m%d_%H%M%S).txt"
+
+      - name: Upload test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jitter-${{ github.run_number }}-${{ github.sha }}
+          path: jitter/
+          if-no-files-found: error
+          retention-days: 90

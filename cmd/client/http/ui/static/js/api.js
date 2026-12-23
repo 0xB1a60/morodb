@@ -1,0 +1,145 @@
+import { elements, members, parseKV, parseKVs, withRawValue } from './json.js';
+
+// the UI is served from /ui/, the API from its parent
+const root = new URL('../', document.baseURI);
+
+export class ApiError extends Error {
+  constructor(status, message, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export async function request(method, path, { body, headers = {}, query = {}, ...rest } = {}) {
+  const url = new URL(path, root);
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') url.searchParams.set(name, value);
+  }
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      body,
+      headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+      ...rest,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError(0, "Can't reach the server. Check that it's running and try again.");
+  }
+  if (!response.ok) {
+    let parsed;
+    try {
+      parsed = JSON.parse(await response.text());
+    } catch { /* not JSON */ }
+    const message = parsed?.error ?? parsed?.message ?? `The server answered with status ${response.status}.`;
+    throw new ApiError(response.status, message, parsed);
+  }
+  return response;
+}
+
+// The server unescapes path parameters, a slash included (%2F). Only a whole "." or ".." segment
+// can't be sent, as the URL resolves it even when it is escaped.
+function pathParam(value, name) {
+  if (value === '.' || value === '..') {
+    throw new ApiError(400, `The HTTP API can't use "${value}" as a ${name} here.`);
+  }
+  return encodeURIComponent(value);
+}
+
+const verify = (on) => (on ? { 'X-RE-VERIFY-LATEST': 'true' } : {});
+const keysBody = (keys) => JSON.stringify(keys.map(({ keyspace, key }) => ({ keyspace, key })));
+
+export async function listKeyspaces(reVerify) {
+  const response = await request('GET', 'keyspaces', { headers: verify(reVerify) });
+  return (await response.json()).map((item) => item.name);
+}
+
+export async function getKVs(keys, reVerify) {
+  const response = await request('POST', 'kvs/get', { body: keysBody(keys), headers: verify(reVerify) });
+  return parseKVs(await response.text());
+}
+
+export async function existKVs(keys, reVerify) {
+  const response = await request('POST', 'kvs/exist', { body: keysBody(keys), headers: verify(reVerify) });
+  return response.json();
+}
+
+export async function listKVs(keyspace, query) {
+  const response = await request('GET', `kvs/list/${pathParam(keyspace, 'keyspace')}`, { query });
+  const result = members(await response.text());
+  return {
+    values: elements(result.values).map((raw) => ({ keyspace, ...parseKV(raw) })),
+    token: result.continuation_token && JSON.parse(result.continuation_token),
+    freezeId: response.headers.get('X-Snapshot-Frozen-Id'),
+  };
+}
+
+// values: {keyspace, key, value (raw), is_deleted, expected_version, expires_at}
+export async function setKVs(values, batch) {
+  const items = values.map(({ value, ...rest }) => (value === undefined ? JSON.stringify(rest) : withRawValue(rest, value)));
+  const response = await request('POST', 'kvs/set', {
+    body: `[${items.join(',')}]`,
+    headers: batch ? { 'X-BATCH': 'true' } : {},
+  });
+  return (await response.json()).version;
+}
+
+export async function explain(filter, keys, reVerify) {
+  const response = await request('POST', `kvs/explain/${pathParam(filter, 'filter')}`, {
+    body: keysBody(keys), headers: verify(reVerify),
+  });
+  return parseKVs(await response.text());
+}
+
+export const releaseFreeze = (id, options) => request('DELETE', `snapshot/${encodeURIComponent(id)}`, options);
+
+export const getSettings = async () => (await request('GET', 'database/settings')).json();
+export const setSettings = async (changes) =>
+  (await request('PATCH', 'database/settings', { body: JSON.stringify(changes) })).json();
+
+// watch calls onOpen when the server answers, which it only does with the first change
+export async function watch({ keyspace, keys, filter, includeInitial }, { signal, onOpen, onChange, onError }) {
+  const url = new URL(keyspace === undefined ? 'kvs/watch' : `kvs/watch/${pathParam(keyspace, 'keyspace')}`, root);
+  if (filter) url.searchParams.set('filter', filter);
+  for (const item of keys ?? []) url.searchParams.append(item.keyspace, item.key);
+
+  // the initial values are asked for with a header, which only this SSE stream read with fetch can send:
+  // the browser WebSocket API cannot set request headers, so a WebSocket watch cannot ask for them
+  const headers = includeInitial ? { 'X-INCLUDE-INITIAL': 'true' } : {};
+  const response = await request('GET', url, { signal, headers });
+  onOpen();
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  // an empty line ends an event, unless the value itself contains one
+  let searchFrom = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += value;
+
+    let end;
+    while ((end = buffer.indexOf('\n\n', searchFrom)) !== -1) {
+      const block = buffer.slice(0, end);
+      const [, event, data] = /^event: (.*)\ndata: ([^]*)$/.exec(block) ?? [];
+      if (event === 'change') {
+        let kv;
+        try {
+          kv = parseKV(data);
+        } catch {
+          searchFrom = end + 2; // the empty line is inside the value, the event goes on
+          continue;
+        }
+        onChange(kv);
+      } else onError(data ?? block);
+      buffer = buffer.slice(end + 2);
+      searchFrom = 0;
+    }
+
+    // the next chunk can start with the second half of an empty line
+    searchFrom = Math.max(0, buffer.length - 1);
+  }
+}

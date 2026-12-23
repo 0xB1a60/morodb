@@ -1,0 +1,116 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read  # the commit check lists the commits of the pull request
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Check commit messages
+        uses: wagoid/commitlint-github-action@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
+      - name: Install tools
+        run: task install-tools
+
+      - name: Run fmt
+        run: task fmt
+
+      - name: Check for uncommitted changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "❌ Repository is dirty after generation! Uncommitted changes:"
+            git status --short
+            echo
+            git diff
+            exit 1
+          fi
+
+      - name: Run Lint
+        run: task lint
+
+  test:
+    name: Tests (${{ matrix.name }})
+    strategy:
+      # a failed test cancels the other test jobs
+      fail-fast: true
+      matrix:
+        include:
+          - name: cmd/client
+            packages: ./cmd/client/...
+          - name: pkg/morodb
+            packages: ./pkg/morodb/...
+          - name: rest
+            packages: $(go list ./... | grep -v -e '/cmd/client' -e '/pkg/morodb')
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Docker
+        if: matrix.name == 'cmd/client'
+        uses: docker/setup-docker-action@v5
+        with:
+          # specific version as the default (28) has problem with testcontainers's session
+          version: v29.10.2
+          # testcontainers ignores the docker context, it only reads DOCKER_HOST
+          set-host: true
+
+      - name: Run Tests
+        run: ./scripts/test_fail_fast.sh -p 1 ${{ matrix.packages }}
+
+  # does not wait for lint and test, as it takes quite a lot of time
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run Build
+        run: go build ./...
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Docker images
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: morodb:latest
+          # same platforms and runner as the release, arm64 is cross-compiled
+          platforms: linux/amd64,linux/arm64

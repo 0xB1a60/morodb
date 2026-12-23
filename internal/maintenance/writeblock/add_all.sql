@@ -1,0 +1,22 @@
+DELETE
+FROM main.kvs
+WHERE key IN (SELECT key
+              FROM other.kvs
+              WHERE is_deleted = 1 AND keyspace = ?);
+
+INSERT OR
+REPLACE INTO main.kvs
+SELECT key, value, version, compression, expires_at
+FROM other.kvs
+WHERE is_deleted = 0
+  AND keyspace = ?;
+
+-- Remove rows from other that were inserted/replaced
+DELETE
+FROM other.kvs
+WHERE is_deleted = 0
+  AND keyspace = ?
+  AND EXISTS (SELECT 1
+              FROM main.kvs
+              WHERE key = other.kvs.key
+                AND keyspace = other.kvs.keyspace);

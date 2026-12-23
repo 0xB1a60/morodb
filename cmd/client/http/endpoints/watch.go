@@ -1,0 +1,404 @@
+package endpoints
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
+	"github.com/coder/websocket"
+	"github.com/labstack/echo/v5"
+	"github.com/samber/lo"
+
+	"github.com/0xB1a60/morodb/pkg/morodb"
+	"github.com/0xB1a60/morodb/pkg/morodb/types"
+)
+
+type WatchKV struct {
+	Keyspace string `json:"keyspace" validate:"required"`
+	Key      string `json:"key" validate:"required"`
+
+	// Absent when is_deleted is true
+	Value sonic.NoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
+
+	IsDeleted bool   `json:"is_deleted,omitempty"`
+	Version   uint64 `json:"version" validate:"required"`
+
+	// Only present for keys that expire. Expiring does not produce a change, so no change is sent when the key expires
+	ExpiresAt *time.Time `json:"expires_at,omitempty" format:"date-time"`
+}
+
+// watchKeyspace godoc
+//
+//	@Summary      Watch a keyspace for changes
+//	@Description  Streams changes to the keys of a keyspace as they happen, optionally limited to values matching a jqf filter.
+//	@Description  With a filter, deletes are never sent, as they have no value to match: the client is not told that a key
+//	@Description  was deleted, nor that it changed to a value that no longer matches.
+//	@Description  The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+//	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+//	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+//	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+//	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+//	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
+//	@Description  A key that expires does not produce a change, only sets and deletes do,
+//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  The stream stays open until the client disconnects or the server closes it.
+//	@Tags         watch
+//	@Produce      text/event-stream
+//	@Produce      json
+//	@Param        keyspace    path    string  true   "Keyspace to watch"
+//	@Param        filter      query   string  false  "jqf filter expression (URL-encoded) applied to each value"
+//	@Param        Upgrade     header  string  false  "Set to websocket to receive changes over a WebSocket instead of SSE"
+//	@Param        Connection  header  string  false  "Must contain upgrade together with Upgrade: websocket"
+//	@Success      200  {object}  WatchKV        "SSE stream of change events (text/event-stream)"
+//	@Success      101                           "Switching protocols to WebSocket"
+//	@Failure      400  {object}  ErrorResponse  "Invalid filter, or user error; a failed WebSocket handshake returns the error as plain text"
+//	@Failure      403  {string}  string         "WebSocket only: the Origin is not allowed (plain text)"
+//	@Failure      406  {object}  ErrorResponse  "Client does not support streaming"
+//	@Failure      426  {string}  string         "WebSocket only: the request is older than HTTP/1.1 (plain text)"
+//	@Failure      500  {object}  ErrorResponse  "Internal server error"
+//	@Router       /kvs/watch/{keyspace} [get]
+func (e *Endpoints) watchKeyspace(c *echo.Context) error {
+	valueFilter, err := filterFromQuery(c)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorBody(err))
+	}
+
+	filter := types.WatchKeyspace(c.Param(keyspacePathParam))
+	filter.ValueFilter = valueFilter
+	return e.watch(c, filter)
+}
+
+// watchKey godoc
+//
+//	@Summary      Watch a single key for changes
+//	@Description  Streams changes to one key in one keyspace as they happen.
+//	@Description  With the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,
+//	@Description  as ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.
+//	@Description  The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+//	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+//	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+//	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+//	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+//	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
+//	@Description  A key that expires does not produce a change, only sets and deletes do,
+//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  The stream stays open until the client disconnects or the server closes it.
+//	@Tags         watch
+//	@Produce      text/event-stream
+//	@Produce      json
+//	@Param        keyspace    path    string  true   "Keyspace containing the key"
+//	@Param        key         path    string  true   "Key to watch"
+//	@Param        X-INCLUDE-INITIAL  header  bool  false  "Set to true to first receive the current values of the keys"
+//	@Param        Upgrade     header  string  false  "Set to websocket to receive changes over a WebSocket instead of SSE"
+//	@Param        Connection  header  string  false  "Must contain upgrade together with Upgrade: websocket"
+//	@Success      200  {object}  WatchKV        "SSE stream of change events (text/event-stream)"
+//	@Success      101                           "Switching protocols to WebSocket"
+//	@Failure      400  {object}  ErrorResponse  "User error; a failed WebSocket handshake returns the error as plain text"
+//	@Failure      403  {string}  string         "WebSocket only: the Origin is not allowed (plain text)"
+//	@Failure      406  {object}  ErrorResponse  "Client does not support streaming"
+//	@Failure      426  {string}  string         "WebSocket only: the request is older than HTTP/1.1 (plain text)"
+//	@Failure      500  {object}  ErrorResponse  "Internal server error"
+//	@Router       /kvs/watch/{keyspace}/{key} [get]
+func (e *Endpoints) watchKey(c *echo.Context) error {
+	return e.watch(c, types.WatchSpecificKeys([]types.KVGet{
+		{
+			Key:      c.Param(keyPathParam),
+			Keyspace: c.Param(keyspacePathParam),
+		},
+	}))
+}
+
+// watchFromQueryParams godoc
+//
+//	@Summary      Watch multiple keys, or everything, for changes
+//	@Description  Streams changes to one or more keys across one or more keyspaces as they happen.
+//	@Description  Without any query parameter, the changes of every key in every keyspace are streamed.
+//	@Description  Every query parameter name is treated as a keyspace, and each value as a key in that keyspace.
+//	@Description  A value filter cannot be used here, watch a keyspace with a filter instead.
+//	@Description  A parameter can be repeated to watch several keys in the same keyspace,
+//	@Description  e.g. `?users=alice&users=bob&sessions=abc123`.
+//	@Description  At most 10240 distinct keys can be given.
+//	@Description  With the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,
+//	@Description  as ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.
+//	@Description  The header is rejected when no keys are given.
+//	@Description  The transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and
+//	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
+//	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
+//	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
+//	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
+//	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
+//	@Description  A key that expires does not produce a change, only sets and deletes do,
+//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  The stream stays open until the client disconnects or the server closes it.
+//	@Tags         watch
+//	@Produce      text/event-stream
+//	@Produce      json
+//	@Param        keyspace    query   []string  false  "Dynamic: the parameter NAME is the keyspace and each VALUE is a key (repeatable). Swagger UI cannot render arbitrary parameter names; use the Try it out URL directly."  collectionFormat(multi)
+//	@Param        X-INCLUDE-INITIAL  header  bool  false  "Set to true to first receive the current values of the keys"
+//	@Param        Upgrade     header  string    false  "Set to websocket to receive changes over a WebSocket instead of SSE"
+//	@Param        Connection  header  string    false  "Must contain upgrade together with Upgrade: websocket"
+//	@Success      200  {object}  WatchKV        "SSE stream of change events (text/event-stream)"
+//	@Success      101                           "Switching protocols to WebSocket"
+//	@Failure      400  {object}  ErrorResponse  "User error; a failed WebSocket handshake returns the error as plain text"
+//	@Failure      403  {string}  string         "WebSocket only: the Origin is not allowed (plain text)"
+//	@Failure      406  {object}  ErrorResponse  "Client does not support streaming"
+//	@Failure      426  {string}  string         "WebSocket only: the request is older than HTTP/1.1 (plain text)"
+//	@Failure      500  {object}  ErrorResponse  "Internal server error"
+//	@Router       /kvs/watch [get]
+func (e *Endpoints) watchFromQueryParams(c *echo.Context) error {
+	keys := kvsFromQuery(c)
+	if len(keys) == 0 {
+		return e.watch(c, types.WatchAll())
+	}
+	return e.watch(c, types.WatchSpecificKeys(keys))
+}
+
+func (e *Endpoints) watch(c *echo.Context, filter types.WatchFilter) error {
+	opts, err := watchOptionsFromHeaders(c)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorBody(err))
+	}
+
+	if isWebSocketRequest(c) {
+		return e.watchWebsocket(c, filter, opts)
+	}
+	return e.watchSSE(c, filter, opts)
+}
+
+// the option is a header because every query parameter of /kvs/watch is a keyspace
+func watchOptionsFromHeaders(c *echo.Context) ([]morodb.WatchOption, error) {
+	const includeInitialHeader = "X-INCLUDE-INITIAL"
+	raw := c.Request().Header.Get(includeInitialHeader)
+	if raw == "" {
+		return nil, nil
+	}
+
+	includeInitial, err := strconv.ParseBool(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s header: %w", includeInitialHeader, err)
+	}
+
+	if !includeInitial {
+		return nil, nil
+	}
+	return []morodb.WatchOption{morodb.WithWatchIncludeInitial()}, nil
+}
+
+func (e *Endpoints) watchWebsocket(c *echo.Context, filter types.WatchFilter, opts []morodb.WatchOption) error {
+	// the watch starts before the upgrade, as afterwards its error cannot be sent as an HTTP response
+	watchCtx, cancel := context.WithCancel(c.Request().Context())
+	defer cancel()
+
+	watchCh, err := e.db.WatchKVs(watchCtx, filter, opts...)
+	if err != nil {
+		return respondError(c, err)
+	}
+
+	conn, err := websocket.Accept(c.Response(), c.Request(), nil)
+	if err != nil {
+		// websocket.Accept has already written the handshake error response
+		c.Logger().DebugContext(c.Request().Context(), "err accepting websocket connection",
+			"err", err)
+		return nil
+	}
+
+	ctx := conn.CloseRead(watchCtx)
+
+	closeFunc := func() {
+		if err := conn.Close(websocket.StatusNormalClosure, "normal close"); err != nil {
+			if !isWebSocketExpectedDisconnect(err) {
+				c.Logger().DebugContext(ctx, "err closing websocket connection",
+					"err", err)
+			}
+		}
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			closeFunc()
+			return nil // return nil so the connection is not "hijacked"
+		case change, open := <-watchCh:
+			if !open {
+				closeFunc()
+				return nil
+			}
+
+			var payload any
+			if change.Err != nil {
+				c.Logger().ErrorContext(ctx, "err receiving change",
+					"err", change.Err)
+				payload = errorBody(change.Err)
+			} else {
+				payload = watchResultToWatchKvs(change)
+			}
+
+			b, err := sonic.Marshal(payload)
+			if err != nil {
+				c.Logger().ErrorContext(ctx, "err serializing payload",
+					"err", err)
+				closeFunc()
+				return nil
+			}
+
+			if err = conn.Write(ctx, websocket.MessageText, b); err != nil {
+				if !isWebSocketExpectedDisconnect(err) {
+					c.Logger().DebugContext(ctx, "err writing to websocket connection",
+						"err", err)
+				}
+				closeFunc()
+				return nil
+			}
+		}
+	}
+}
+
+func isWebSocketExpectedDisconnect(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	// abnormal/going-away closes are also "expected" client disconnects
+	switch websocket.CloseStatus(err) {
+	case websocket.StatusNormalClosure, websocket.StatusGoingAway, websocket.StatusAbnormalClosure:
+		return true
+	}
+
+	return errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, context.Canceled)
+}
+
+func watchResultToWatchKvs(change morodb.WatchResult[types.WatchedKV]) []WatchKV {
+	return lo.Map(change.Values, func(item types.WatchedKV, _ int) WatchKV {
+		return toWatchKV(item)
+	})
+}
+
+func toWatchKV(kv types.WatchedKV) WatchKV {
+	return WatchKV{
+		Keyspace:  kv.Keyspace,
+		Key:       kv.Key,
+		Value:     sonic.NoCopyRawMessage(kv.Value),
+		IsDeleted: kv.IsDeleted,
+		Version:   kv.Version,
+		ExpiresAt: kv.ExpiresAt,
+	}
+}
+
+func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []morodb.WatchOption) error {
+	w := c.Response()
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		return c.JSON(http.StatusNotAcceptable, ErrorResponse{
+			Error: "client does not support streaming",
+		})
+	}
+
+	ctx := c.Request().Context()
+
+	watchCh, err := e.db.WatchKVs(ctx, filter, opts...)
+	if err != nil {
+		return respondError(c, err)
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case change, open := <-watchCh:
+			if !open {
+				return nil
+			}
+
+			if errors.Is(change.Err, morodb.ErrCannotKeepUp) {
+				if _, err := fmt.Fprint(w, "event: unavailable\ndata: the client is too slow\n\n"); err != nil {
+					c.Logger().DebugContext(ctx, "write unavailable event",
+						"err", err)
+					return nil
+				}
+				flusher.Flush()
+				return nil
+			}
+
+			events, err := formatServerSentEvent(change)
+			if err != nil {
+				c.Logger().ErrorContext(ctx, "err formatting event",
+					"err", err)
+
+				if _, err := fmt.Fprint(w, formatEventError(err)); err != nil {
+					c.Logger().DebugContext(ctx, "write error event",
+						"err", err)
+					return nil
+				}
+			}
+
+			for _, event := range events {
+				if _, err := fmt.Fprint(w, event); err != nil {
+					c.Logger().DebugContext(ctx, "write event",
+						"err", err)
+					return nil
+				}
+			}
+
+			flusher.Flush()
+		}
+	}
+}
+
+func formatServerSentEvent(change morodb.WatchResult[types.WatchedKV]) ([]string, error) {
+	if change.Err != nil {
+		return nil, change.Err
+	}
+
+	changes := make([]string, 0, len(change.Values))
+	for _, kv := range change.Values {
+		data, err := sonic.MarshalString(toWatchKV(kv))
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, fmt.Sprintf("event: change\ndata: %s\n\n", data))
+	}
+	return changes, nil
+}
+
+func formatEventError(err error) string {
+	return fmt.Sprintf("event: internal_error\ndata: %v\n\n", err)
+}
+
+func isWebSocketRequest(c *echo.Context) bool {
+	header := c.Request().Header
+	return headerContainsToken(header, "Upgrade", "websocket") &&
+		headerContainsToken(header, "Connection", "upgrade")
+}
+
+// headerContainsToken reports whether a comma-separated header contains the token,
+// e.g. Firefox sends "Connection: keep-alive, Upgrade"
+func headerContainsToken(header http.Header, name string, token string) bool {
+	for _, value := range header.Values(name) {
+		for part := range strings.SplitSeq(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -1,0 +1,81 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - asasalint
+    - bidichk
+    - bodyclose
+    - copyloopvar
+    - depguard
+    - durationcheck
+    - errname
+    - errorlint
+    - fatcontext
+    - forbidigo
+    - gocheckcompilerdirectives
+    - gocritic
+    - intrange
+    - mirror
+    - misspell
+    - modernize
+    - musttag
+    - nilerr
+    - nilnesserr
+    - noctx
+    - nolintlint
+    - nonamedreturns
+    - predeclared
+    - protogetter
+    - reassign
+    - recvcheck
+    - rowserrcheck
+    - sloglint
+    - spancheck
+    - sqlclosecheck
+    - testifylint
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+  settings:
+    depguard:
+      rules:
+        json:
+          deny:
+            - pkg: encoding/json
+              desc: use github.com/bytedance/sonic
+    forbidigo:
+      # resolves import aliases, so renaming a package does not bypass a rule
+      analyze-types: true
+      forbid:
+        - pattern: ^errors\.New$
+          pkg: ^errors$
+          msg: use fmt.Errorf
+        - pattern: ^recover$
+          msg: fix the root cause of the panic
+        - pattern: ^context\.WithoutCancel$
+          pkg: ^context$
+          msg: use the caller ctx
+        - pattern: ^errgroup\.Group$
+          pkg: ^golang\.org/x/sync/errgroup$
+          msg: use errgroup.WithContext
+    govet:
+      enable:
+        - nilness
+  exclusions:
+    rules:
+      # the request helpers close the body in t.Cleanup, which the linter does not follow
+      - path: ^cmd/client/.*_test\.go$
+        linters: [bodyclose]
+      # a deferred Close drops its error, as named returns are not allowed
+      - linters: [sqlclosecheck]
+        text: Close should use defer
+      # a pointer is a group that was already created with errgroup.WithContext
+      - linters: [forbidigo]
+        source: \*errgroup\.Group
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

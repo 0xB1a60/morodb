@@ -1,0 +1,76 @@
+package endpoints
+
+import (
+	"github.com/labstack/echo/v5"
+
+	"github.com/0xB1a60/morodb/pkg/morodb"
+)
+
+type Endpoints struct {
+	db morodb.Database
+}
+
+func New(db morodb.Database) *Endpoints {
+	return &Endpoints{
+		db: db,
+	}
+}
+
+func (e *Endpoints) Register(router *echo.Echo) {
+	// keyspaces
+	router.GET("/keyspaces", e.listKeyspaces)
+
+	// kvs
+
+	// exist
+	router.HEAD("/kvs/exist/:keyspace/:key", e.existKey)
+	router.GET("/kvs/exist", e.existFromQueryParams)
+	router.POST("/kvs/exist", e.existMultiKeyspace)
+
+	// todo: When QUERY is fully supported replace all POST on reads
+
+	// get
+	router.GET("/kvs/get/:keyspace/:key", e.getKey)
+	router.GET("/kvs/get", e.getFromQueryParams)
+	router.POST("/kvs/get", e.getMultiKeyspace)
+
+	// list
+	router.GET("/kvs/list/:keyspace", e.listKVs)
+
+	// watch
+	router.GET("/kvs/watch/:keyspace/:key", e.watchKey)
+	router.GET("/kvs/watch/:keyspace", e.watchKeyspace)
+	router.GET("/kvs/watch", e.watchFromQueryParams)
+
+	// set
+	router.POST("/kvs/set/:keyspace/:key", e.setKey)
+	router.PUT("/kvs/set/:keyspace/:key", e.setKey)
+	router.POST("/kvs/set", e.setFromBody)
+	router.PUT("/kvs/set", e.setFromBody)
+
+	// explain
+	router.GET("/kvs/explain/:filter/:keyspace/:key", e.explainFilterKey)
+	router.GET("/kvs/explain/:filter", e.explainFilterFromQueryParams)
+	router.POST("/kvs/explain/:filter", e.explainFilterMultiKeyspace)
+
+	// snapshot freeze
+	router.DELETE("/snapshot/:id", e.removeSnapshotFreeze)
+
+	// settings
+	router.GET("/database/settings", e.readSettings)
+	router.PATCH("/database/settings", e.changeSettings)
+}
+
+var keyNotFoundBody = ErrorResponse{
+	Error: "key not found",
+}
+
+type ErrorResponse struct {
+	Error string `json:"error" validate:"required"`
+}
+
+func errorBody(err error) ErrorResponse {
+	return ErrorResponse{
+		Error: err.Error(),
+	}
+}

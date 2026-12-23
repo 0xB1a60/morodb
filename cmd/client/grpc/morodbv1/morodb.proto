@@ -1,0 +1,303 @@
+syntax = "proto3";
+
+package morodb.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1";
+
+// MoroDB exposes the database. Values are always raw JSON objects.
+//
+// Errors:
+//   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. expected_version does not match,
+//                     or compaction is running for SetSettings, NewSnapshotFreeze and GetSnapshotFreeze)
+//   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
+//   INTERNAL          anything else
+//
+// A single value can be up to 16 MiB, while most gRPC clients accept responses of up to 4 MiB by default.
+// Raise the maximum receive size of the client when storing large values.
+service MoroDB {
+  // ListKeyspaces returns all keyspaces, ordered by name.
+  rpc ListKeyspaces(ListKeyspacesRequest) returns (ListKeyspacesResponse);
+
+  // ExistKVs returns the versions of the keys that exist, the rest are omitted.
+  rpc ExistKVs(ExistKVsRequest) returns (ExistKVsResponse);
+
+  // GetKVs returns the values of the keys that exist, the rest are omitted.
+  rpc GetKVs(GetKVsRequest) returns (GetKVsResponse);
+
+  // ListKVs streams the keys of a keyspace with their values, ordered by key.
+  rpc ListKVs(ListKVsRequest) returns (stream ListKVsResponse);
+
+  // SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
+  rpc SetKVs(SetKVsRequest) returns (SetKVsResponse);
+
+  // WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
+  // The stream never ends successfully: when it fails changes may have been missed,
+  // so read the current state again after re-watching.
+  // A key that expires does not produce a change, only sets and deletes do,
+  // and a change that has already expired when it is read is skipped.
+  rpc WatchKVs(WatchKVsRequest) returns (stream WatchKVsResponse);
+
+  // ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
+  rpc ExplainFilterKVs(ExplainFilterKVsRequest) returns (ExplainFilterKVsResponse);
+
+  // NewSnapshotRead creates a snapshot to use in ListKVs. Nothing is held on the server,
+  // so it becomes invalid once a compaction runs after it was created.
+  rpc NewSnapshotRead(NewSnapshotReadRequest) returns (NewSnapshotReadResponse);
+
+  // GetSnapshotRead returns the snapshot of an id from NewSnapshotRead or NewSnapshotFreeze, if it can still be used.
+  rpc GetSnapshotRead(GetSnapshotReadRequest) returns (GetSnapshotReadResponse);
+
+  // NewSnapshotFreeze creates a snapshot to use in ListKVs and prevents compaction from moving past it.
+  // Release it with RemoveSnapshotFreeze, otherwise it is held until it expires.
+  rpc NewSnapshotFreeze(NewSnapshotFreezeRequest) returns (NewSnapshotFreezeResponse);
+
+  // GetSnapshotFreeze returns the snapshot of an id from NewSnapshotFreeze or NewSnapshotRead, if it can still be used,
+  // freezing it if needed.
+  rpc GetSnapshotFreeze(GetSnapshotFreezeRequest) returns (GetSnapshotFreezeResponse);
+
+  // RemoveSnapshotFreeze releases a snapshot created by NewSnapshotFreeze.
+  // It must reach an instance on which the snapshot was used.
+  rpc RemoveSnapshotFreeze(RemoveSnapshotFreezeRequest) returns (RemoveSnapshotFreezeResponse);
+
+  // GetSettings returns the current settings, and the requested changes that are not applied yet.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+
+  // SetSettings changes the given settings. Fails if a setting already has, or is pending, the requested value.
+  // Setting the current value again cancels a pending change.
+  // Fails with INVALID_ARGUMENT while compaction is running, retry once it has finished.
+  rpc SetSettings(SetSettingsRequest) returns (SetSettingsResponse);
+}
+
+message Key {
+  string keyspace = 1;
+  string key = 2;
+}
+
+message KV {
+  string keyspace = 1;
+  string key = 2;
+  // JSON object
+  bytes value = 3;
+  uint64 version = 4;
+  // Not set when the key does not expire
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message ListKeyspacesRequest {
+  // Check after reading that the result is the latest state, can be slow while there are many writes
+  bool re_verify_latest = 1;
+}
+
+message ListKeyspacesResponse {
+  repeated Keyspace keyspaces = 1;
+}
+
+message Keyspace {
+  string name = 1;
+}
+
+message ExistKVsRequest {
+  // Between 1 and 10240 distinct keys
+  repeated Key keys = 1;
+  // Check after reading that the result is the latest state, can be slow while there are many writes
+  bool re_verify_latest = 2;
+}
+
+message ExistKVsResponse {
+  repeated ExistingKey keys = 1;
+}
+
+message ExistingKey {
+  string keyspace = 1;
+  string key = 2;
+  uint64 version = 3;
+  // Not set when the key does not expire
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message GetKVsRequest {
+  // Between 1 and 10240 distinct keys
+  repeated Key keys = 1;
+  // Check after reading that the result is the latest state, can be slow while there are many writes
+  bool re_verify_latest = 2;
+}
+
+message GetKVsResponse {
+  repeated KV values = 1;
+}
+
+message ListKVsRequest {
+  string keyspace = 1;
+  // Maximum number of keys to return, 0 means no limit
+  uint64 limit = 2;
+  // Return only keys after this one (exclusive). To resume a listing, use the last received key
+  optional string start_key = 3;
+  // jqf expression that values must match
+  optional string filter = 4;
+  // Read from this snapshot, so that several listings observe the same state
+  Snapshot snapshot = 5;
+}
+
+message ListKVsResponse {
+  KV value = 1;
+}
+
+message SetKVsRequest {
+  // At least one, without duplicate keys and at most 512 MiB in total
+  repeated KVSet values = 1;
+  // Group with concurrent writes: higher throughput, but the call takes longer.
+  // If concurrent writes in the same batch have the same key, only the last one is stored.
+  // The earlier ones are dropped, but their calls still succeed.
+  // Cannot be combined with expected_version
+  bool batch = 2;
+}
+
+message KVSet {
+  string keyspace = 1;
+  string key = 2;
+  // JSON object of at most 16 MiB, must be empty when is_deleted is true.
+  // An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+  // is replaced by the time of the write, as an RFC3339 string in UTC
+  bytes value = 3;
+  bool is_deleted = 4;
+  // Only write if this is the current version of the key, 0 means that the key must not exist.
+  // Nothing is written if any key does not match.
+  // At most 10240 values in a single request can have it
+  optional uint64 expected_version = 5;
+  // When the key expires, must not be set when is_deleted is true
+  oneof expires {
+    // The precision is in seconds
+    google.protobuf.Timestamp expires_at = 6;
+    // Seconds from the time of the write, must be greater than 0
+    uint64 ttl_seconds = 7;
+  }
+}
+
+message SetKVsResponse {
+  uint64 version = 1;
+}
+
+message WatchKVsRequest {
+  // Everything is watched when not set
+  oneof target {
+    string keyspace = 1;
+    WatchKeys keys = 2;
+  }
+  // jqf expression that values must match, cannot be combined with keys.
+  // Deletes have no value, so they never match: the client is not told that a key was deleted,
+  // nor that it changed to a value that no longer matches
+  optional string filter = 3;
+  // When true, the first response holds the current values of the keys, before any change.
+  // Missing and expired keys are left out, so its values can be empty. Requires keys,
+  // cannot be combined with keyspace or filter
+  optional bool include_initial = 4;
+}
+
+message WatchKeys {
+  // Between 1 and 10240 distinct keys
+  repeated Key keys = 1;
+}
+
+message WatchKVsResponse {
+  repeated WatchedKV values = 1;
+}
+
+message WatchedKV {
+  string keyspace = 1;
+  string key = 2;
+  // JSON object, empty when is_deleted is true
+  bytes value = 3;
+  uint64 version = 4;
+  bool is_deleted = 5;
+  // Not set when the key does not expire. Expiring does not produce a change, so no change is sent when the key expires
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message ExplainFilterKVsRequest {
+  // jqf expression
+  string filter = 1;
+  // Between 1 and 10240 distinct keys
+  repeated Key keys = 2;
+  // Check after reading that the result is the latest state, can be slow while there are many writes
+  bool re_verify_latest = 3;
+}
+
+message ExplainFilterKVsResponse {
+  repeated TracedKV values = 1;
+}
+
+message TracedKV {
+  KV value = 1;
+  Trace trace = 2;
+}
+
+message Trace {
+  string label = 1;
+  bool pass = 2;
+  repeated string props = 3;
+  repeated Trace children = 4;
+}
+
+// Snapshot must be passed back exactly as returned
+message Snapshot {
+  string id = 1;
+  bool frozen = 2;
+}
+
+message NewSnapshotReadRequest {}
+
+message NewSnapshotReadResponse {
+  Snapshot snapshot = 1;
+}
+
+message GetSnapshotReadRequest {
+  reserved 1;
+  string id = 2;
+}
+
+message GetSnapshotReadResponse {
+  Snapshot snapshot = 1;
+}
+
+message NewSnapshotFreezeRequest {}
+
+message NewSnapshotFreezeResponse {
+  Snapshot snapshot = 1;
+}
+
+message GetSnapshotFreezeRequest {
+  string id = 1;
+}
+
+message GetSnapshotFreezeResponse {
+  Snapshot snapshot = 1;
+}
+
+message RemoveSnapshotFreezeRequest {
+  string id = 1;
+}
+
+message RemoveSnapshotFreezeResponse {}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  bool compression = 1;
+  bool block_index = 2;
+  // Only set when a change is pending
+  optional bool next_compression = 3;
+  // Only set when a change is pending
+  optional bool next_block_index = 4;
+}
+
+message SetSettingsRequest {
+  // At least one must be set, the rest are left untouched
+  optional bool compression = 1;
+  optional bool block_index = 2;
+}
+
+message SetSettingsResponse {
+  uint64 version = 1;
+}

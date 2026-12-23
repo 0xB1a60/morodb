@@ -1,0 +1,37 @@
+branches:
+  - main
+plugins:
+  # releases are started by hand, so every commit is at least a patch, even without a conventional message,
+  # conventional ones still give minor (feat) and major (breaking change) releases
+  - - "@semantic-release/commit-analyzer"
+    - preset: angular
+      parserOpts:
+        # the type and scope are optional, a message such as "d" is parsed as a subject only
+        headerPattern: '^(?:(\w*)(?:\((.*)\))?!?: )?(.*)$'
+        headerCorrespondence: [type, scope, subject]
+        # "feat!: ..." is a breaking change too
+        breakingHeaderPattern: '^(\w*)(?:\((.*)\))?!: (.*)$'
+        noteKeywords: [BREAKING CHANGE, BREAKING CHANGES]
+      releaseRules:
+        - breaking: true
+          release: major
+        - type: feat
+          release: minor
+        - subject: "*"
+          release: patch
+  - "@semantic-release/release-notes-generator"
+  - "@semantic-release/github"
+  - - "@codedependant/semantic-release-docker"
+    - dockerRegistry: ghcr.io
+      # quoted, otherwise YAML reads it as a hex number (727648)
+      dockerProject: "0xb1a60"
+      dockerImage: morodb
+      dockerPlatform:
+        - linux/amd64
+        - linux/arm64
+      dockerTags:
+        - latest
+        - "{{version}}"
+        - "{{major}}-latest"
+      dockerArgs:
+        APP_VERSION: "{{next.version}}"

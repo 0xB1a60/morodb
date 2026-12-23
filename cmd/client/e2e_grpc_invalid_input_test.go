@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
+)
+
+func TestGrpc_InvalidInput(t *testing.T) {
+	t.Parallel()
+
+	client := newGrpcClient(t, firstInstance)
+	value := []byte(`{"n":1}`)
+	duplicate := []*morodbv1.Key{{Keyspace: "a", Key: "b"}, {Keyspace: "a", Key: "b"}}
+
+	get := func(keys ...*morodbv1.Key) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.GetKVs(ctx, &morodbv1.GetKVsRequest{Keys: keys})
+			return err
+		}
+	}
+	exist := func(keys ...*morodbv1.Key) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.ExistKVs(ctx, &morodbv1.ExistKVsRequest{Keys: keys})
+			return err
+		}
+	}
+	explain := func(filter string, keys ...*morodbv1.Key) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.ExplainFilterKVs(ctx, &morodbv1.ExplainFilterKVsRequest{Filter: filter, Keys: keys})
+			return err
+		}
+	}
+	set := func(values ...*morodbv1.KVSet) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.SetKVs(ctx, &morodbv1.SetKVsRequest{Values: values})
+			return err
+		}
+	}
+	list := func(req *morodbv1.ListKVsRequest) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			stream, err := client.ListKVs(ctx, req)
+			if err != nil {
+				return err
+			}
+			_, err = stream.Recv()
+			return err
+		}
+	}
+	watch := func(req *morodbv1.WatchKVsRequest) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			stream, err := client.WatchKVs(ctx, req)
+			if err != nil {
+				return err
+			}
+			_, err = stream.Recv()
+			return err
+		}
+	}
+	watchKeys := func(filter *string, keys ...*morodbv1.Key) func(ctx context.Context) error {
+		return watch(&morodbv1.WatchKVsRequest{
+			Target: &morodbv1.WatchKVsRequest_Keys{Keys: &morodbv1.WatchKeys{Keys: keys}},
+			Filter: filter,
+		})
+	}
+	validateSnapshot := func(id string) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.GetSnapshotRead(ctx, &morodbv1.GetSnapshotReadRequest{Id: id})
+			return err
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		call     func(ctx context.Context) error
+		expected string
+	}{
+		// keys
+		{"get no keys", get(), "at least 1 key"},
+		{"get duplicate", get(duplicate...), "duplicate key"},
+		{"get no keyspace", get(&morodbv1.Key{Key: "a"}), "invalid keyspace"},
+		{"get no key", get(&morodbv1.Key{Keyspace: "a"}), "invalid key"},
+		{"get long keyspace", get(&morodbv1.Key{Keyspace: strings.Repeat("k", 1_025), Key: "a"}), "invalid keyspace length"},
+		{"get long key", get(&morodbv1.Key{Keyspace: "a", Key: strings.Repeat("k", 10_241)}), "invalid key length"},
+		{"get too many keys", get(make([]*morodbv1.Key, 10_241)...), "at most"},
+		{"exist no keys", exist(), "at least 1 key"},
+		{"exist duplicate", exist(duplicate...), "duplicate key"},
+
+		{"list no keyspace", list(&morodbv1.ListKVsRequest{}), "invalid keyspace"},
+		{"list empty start key", list(&morodbv1.ListKVsRequest{Keyspace: "a", StartKey: new("")}), "invalid key"},
+		{"list filter", list(&morodbv1.ListKVsRequest{Keyspace: "a", Filter: new("age >")}), "invalid filter"},
+		{"list snapshot", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Frozen: true}}), "snapshot id must not be empty"},
+		{"list snapshot invalid", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Id: "unknown"}}), "invalid id"},
+		{"list freeze", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Id: "unknown", Frozen: true}}), "invalid id"},
+
+		{"explain filter", explain("age >", duplicate[0]), "invalid filter"},
+		{"explain no keys", explain("n = 1"), "at least 1 key"},
+
+		{"set no values", set(), "at least one key"},
+		{"set no value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b"}), "invalid value"},
+		{"set malformed", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: []byte(`{"n":`)}), "invalid value"},
+		{"set not an object", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: []byte(`[1]`)}), "invalid value"},
+		{"set duplicate", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}, &morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}), "duplicate key"},
+		{"set delete with value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Value: value}), "value must not be set"},
+		{"set delete new", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, ExpectedVersion: new(uint64(0))}), "must be greater than zero"},
+		{"set delete expires", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5}}), "expires at must not be set"},
+		{"set zero ttl", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_TtlSeconds{}}), "ttl must be bigger than 0"},
+		{"set expires_at", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{
+			ExpiresAt: &timestamppb.Timestamp{Nanos: -1},
+		}}), "invalid expires_at"},
+
+		{"watch no keyspace", watch(&morodbv1.WatchKVsRequest{Target: &morodbv1.WatchKVsRequest_Keyspace{}}), "invalid keyspace"},
+		{"watch no keys", watchKeys(nil), "keys must not be empty"},
+		{"watch duplicate", watchKeys(nil, duplicate...), "duplicate key"},
+		{"watch keys with filter", watchKeys(new("n = 1"), duplicate[0]), "value filter must not be specified"},
+		{"watch filter", watch(&morodbv1.WatchKVsRequest{Filter: new("age >")}), "invalid filter"},
+		{"watch include initial all", watch(&morodbv1.WatchKVsRequest{IncludeInitial: new(true)}), "initial values require keys"},
+		{"watch include initial keyspace", watch(&morodbv1.WatchKVsRequest{
+			Target:         &morodbv1.WatchKVsRequest_Keyspace{Keyspace: "a"},
+			IncludeInitial: new(true),
+		}), "initial values cannot be combined with the keyspace filter"},
+		{"watch include initial filter", watch(&morodbv1.WatchKVsRequest{
+			Filter:         new("age >= 30"),
+			IncludeInitial: new(true),
+		}), "initial values cannot be combined with the value filter"},
+
+		{"snapshot missing", validateSnapshot(""), "id must not be empty"},
+		{"snapshot invalid", validateSnapshot("unknown"), "invalid id"},
+		{"freeze invalid", func(ctx context.Context) error {
+			_, err := client.GetSnapshotFreeze(ctx, &morodbv1.GetSnapshotFreezeRequest{Id: "unknown"})
+			return err
+		}, "invalid id"},
+		{"snapshot unknown", func(ctx context.Context) error {
+			_, err := client.RemoveSnapshotFreeze(ctx, &morodbv1.RemoveSnapshotFreezeRequest{Id: "unknown"})
+			return err
+		}, "not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// not parallel, as the connection is closed with the parent test.
+			// the timeout is for streams that were wrongly accepted
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			requireGrpcError(t, tc.call(ctx), codes.InvalidArgument, tc.expected)
+		})
+	}
+}

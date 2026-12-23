@@ -1,0 +1,223 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"log/slog"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"sync"
+	"syscall"
+	"time"
+
+	"go.opentelemetry.io/otel/sdk/resource"
+	"go.opentelemetry.io/otel/semconv/v1.43.0"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/0xB1a60/morodb/cmd/client/grpc"
+	"github.com/0xB1a60/morodb/cmd/client/http"
+	"github.com/0xB1a60/morodb/pkg/morodb"
+)
+
+// injected during build
+var appVersion = "main"
+
+func main() {
+	// set default
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+	})))
+
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Panicf("failed to load config: %v", err)
+	}
+
+	ctx, cancelFunc := signal.NotifyContext(context.Background(),
+		syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer cancelFunc()
+
+	serviceVersion := deriveServiceVersion()
+
+	// telemetry
+	res, err := resource.New(ctx,
+		resource.WithAttributes(
+			semconv.ServiceName("client"),
+			semconv.ServiceVersion(serviceVersion),
+		),
+		resource.WithFromEnv(),
+	)
+	if err != nil {
+		log.Panicf("failed to init telemetry resources: %v", err)
+	}
+
+	// tracing
+	shutdownTracingExporter, err := registerTracingExporter(ctx, res)
+	if err != nil {
+		log.Panicf("failed to register tracing exporter: %v", err)
+	}
+
+	// metrics
+	shutdownMetricsExporter, err := registerMetricsExporter(ctx, res)
+	if err != nil {
+		log.Panicf("failed to register metrics exporter: %v", err)
+	}
+
+	// logs
+	shutdownLogExporter, err := registerLogExporter(ctx, cfg.LogLevel, res)
+	if err != nil {
+		log.Panicf("failed to register log exporter: %v", err)
+	}
+
+	openOptions := []morodb.OpenOption{
+		morodb.WithDataDirectory(cfg.DataDir),
+		morodb.WithSetRetry(morodb.SetRetryConfig{
+			Attempts: cfg.SetRetry.Attempts,
+			Delay:    cfg.SetRetry.Delay,
+			MaxDelay: cfg.SetRetry.MaxDelay,
+		}),
+		morodb.WithSetBatchConfig(morodb.SetBatchConfig{
+			Interval: cfg.SetBatch.Interval,
+			MaxSize:  cfg.SetBatch.MaxSize,
+		}),
+		morodb.WithWatcher(morodb.WatcherConfig{
+			PullInterval: cfg.Watcher.PullInterval,
+			SendTimeout:  cfg.Watcher.SendTimeout,
+		}),
+		morodb.WithSnapshotFreeze(morodb.SnapshotFreezeConfig{
+			ExpireDuration: cfg.SnapshotFreeze.ExpireDuration,
+		}),
+		morodb.WithPeriodicSyncer(morodb.PeriodicSyncerConfig{
+			Enabled:  cfg.PeriodicSyncer.Enabled,
+			Interval: cfg.PeriodicSyncer.Interval,
+		}),
+		morodb.WithLocalStorage(morodb.LocalStorageConfig{
+			BlockOpenAllowed:     cfg.LocalStorage.BlockOpenAllowed,
+			ReplayUpkeepInterval: cfg.LocalStorage.ReplayUpkeepInterval,
+		}),
+		morodb.WithMitigation(morodb.MitigationConfig{
+			MinioFamilyGapList: cfg.Mitigation.MinioFamilyGapList,
+		}),
+	}
+
+	db, err := morodb.Open(ctx, morodb.ObjectStorageConfig{
+		Type:            cfg.ObjectStorage.Type,
+		Endpoint:        cfg.ObjectStorage.Endpoint,
+		Region:          cfg.ObjectStorage.Region,
+		AccessKeyId:     cfg.ObjectStorage.AccessKeyId,
+		SecretAccessKey: cfg.ObjectStorage.SecretAccessKey,
+		BucketName:      cfg.ObjectStorage.BucketName,
+		UsePathStyle:    cfg.ObjectStorage.UsePathStyle,
+	}, openOptions...)
+	if err != nil {
+		log.Panicf("failed to init database: %v", err)
+	}
+
+	maintenanceDone := startMaintenance(ctx, db, cfg.Maintenance)
+
+	context.AfterFunc(ctx, func() {
+		slog.InfoContext(ctx, "shutting down gracefully, press Ctrl+C to force")
+	})
+
+	// when one of the servers fails, the other is stopped as well
+	servers, serversCtx := errgroup.WithContext(ctx)
+	if cfg.Http.Enabled {
+		servers.Go(func() error {
+			if err := http.Serve(serversCtx, http.Config{
+				Port:               cfg.Http.Port,
+				SwaggerDocsEnabled: cfg.Http.SwaggerDocsEnabled,
+				McpEnabled:         cfg.Http.McpEnabled,
+				UIEnabled:          cfg.Http.UIEnabled,
+				Version:            serviceVersion,
+			}, db); err != nil {
+				return fmt.Errorf("http: %w", err)
+			}
+			return nil
+		})
+	}
+
+	if cfg.Grpc.Enabled {
+		servers.Go(func() error {
+			if err := grpc.Serve(serversCtx, grpc.Config{
+				Port: cfg.Grpc.Port,
+			}, db); err != nil {
+				return fmt.Errorf("grpc: %w", err)
+			}
+			return nil
+		})
+	}
+
+	serveErr := servers.Wait()
+	if serveErr != nil {
+		slog.Error("failed to serve",
+			"err", serveErr)
+	}
+
+	// a server can also fail on its own, the maintenance must stop in that case as well
+	cancelFunc()
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := shutdownTracingExporter(context.Background()); err != nil {
+			slog.Error("error shutting down tracer",
+				"err", err)
+		}
+	})
+
+	wg.Go(func() {
+		if err := shutdownMetricsExporter(context.Background()); err != nil {
+			slog.Error("error shutting down metrics",
+				"err", err)
+		}
+	})
+
+	wg.Go(func() {
+		if err := shutdownLogExporter(context.Background()); err != nil {
+			slog.Error("error shutting down log exporter",
+				"err", err)
+		}
+	})
+
+	wg.Go(func() {
+		// the maintenance uses the database until it is done
+		<-maintenanceDone
+
+		if err := db.Close(context.Background()); err != nil {
+			slog.Error("error shutting down database",
+				"err", err)
+		}
+	})
+
+	allDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(allDone)
+	}()
+
+	select {
+	case <-time.After(30 * time.Second):
+	case <-allDone:
+	}
+
+	if serveErr != nil {
+		os.Exit(1) //nolint:gocritic // cancelFunc is already called above
+	}
+}
+
+func deriveServiceVersion() string {
+	if appVersion != "main" {
+		return appVersion
+	}
+
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return appVersion
+	}
+
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	return appVersion
+}

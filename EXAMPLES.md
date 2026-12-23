@@ -1,0 +1,797 @@
+# Examples
+
+The full morodb API, as a Go library, over HTTP and over gRPC.
+
+Every example uses the same data: users in the `users` keyspace and sessions in the `sessions` keyspace.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the behavior behind each call and [`jqf-spec.md`](pkg/jqf/jqf-spec.md) for the filter language.
+
+- [Go library](#go-library)
+- [HTTP](#http)
+- [gRPC](#grpc)
+
+## Go library
+
+```bash
+go get github.com/0xB1a60/morodb
+```
+
+Building needs cgo and a C compiler (see [README.md](README.md#as-a-go-library)).
+
+The snippets below share these imports:
+
+```go
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/0xB1a60/morodb/pkg/expiremarker"
+	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb"
+	"github.com/0xB1a60/morodb/pkg/morodb/types"
+)
+```
+
+### Open and close
+
+```go
+db, err := morodb.Open(ctx, morodb.ObjectStorageConfig{
+	Type:            "generic", // "generic" (MinIO, Silo, ...) or "s3"
+	Endpoint:        "http://localhost:9000",
+	Region:          "us-east-1",
+	AccessKeyId:     "minioadmin",
+	SecretAccessKey: "minioadmin",
+	BucketName:      "morodb", // created when it does not exist
+	UsePathStyle:    true,
+}, morodb.WithDataDirectory("data"))
+if err != nil {
+	log.Fatal(err)
+}
+defer func() {
+	if err := db.Close(ctx); err != nil {
+		log.Println(err)
+	}
+}()
+```
+
+Optional settings, each replaces the whole group of defaults:
+
+| Option | Defaults |
+|---|---|
+| `WithDataDirectory` | `data`, relative to the working directory |
+| `WithSetRetry` | 50 attempts, 100 ms delay, 5 s max delay |
+| `WithSetBatchConfig` | flush after 5 s or 128 MiB |
+| `WithWatcher` | poll other instances every 5 s, drop a consumer after a 5 s send timeout |
+| `WithSnapshotFreeze` | expire a freeze 15 min after its last use |
+| `WithPeriodicSyncer` | pull new changes from object storage every 10 min, even without reads |
+| `WithLocalStorage` | 100 open blocks, replay log maintenance every 10 min |
+| `WithMitigation` | MinIO LIST gap mitigation, detected automatically |
+
+### Set
+
+A set writes all of its values or none of them, and returns one version for the whole write.
+
+```go
+ttl := uint64(3600)
+res, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":30,"tags":["admin"]}`)},
+	{Keyspace: "users", Key: "bob", Value: types.JSON(`{"name":"Bob","age":25}`)},
+	// expires an hour after the write
+	{Keyspace: "sessions", Key: "abc123", Value: types.JSON(`{"user":"alice"}`),
+		ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl}},
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println("written at version", res.Version)
+```
+
+Expire at an absolute time, which must be in UTC:
+
+```go
+expiresAt := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "sessions", Key: "def456", Value: types.JSON(`{"user":"bob"}`),
+		ExpiresAt: &expiremarker.ExpireMarker{Time: &expiresAt}},
+})
+```
+
+Delete:
+
+```go
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "sessions", Key: "def456", IsDeleted: true},
+})
+```
+
+### Set with an expected version
+
+`ExpectedVersion` only writes when the key still has that version. `0` means that the key must not exist.
+
+```go
+mustNotExist := uint64(0)
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "users", Key: "carol", Value: types.JSON(`{"name":"Carol","age":41}`), ExpectedVersion: &mustNotExist},
+})
+
+current := uint64(2)
+_, err = db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "users", Key: "bob", Value: types.JSON(`{"name":"Bob","age":26}`), ExpectedVersion: &current},
+})
+```
+
+A version that does not match is a user error:
+
+```go
+if dbErr, ok := errors.AsType[*morodb.Error](err); ok && dbErr.IsUser() {
+	fmt.Println("rejected:", dbErr)
+}
+```
+
+`IsRetriesExhausted` reports that the write lost every retry to concurrent writes, it can be retried.
+
+### Batched set
+
+Groups the write with the concurrent writes of this instance. It takes longer, up to the batch interval, but saves object storage requests.
+
+```go
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "events", Key: "e1", Value: types.JSON(`{"type":"login"}`)},
+}, morodb.WithSetBatch())
+```
+
+### Write timestamp
+
+An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value is replaced by the time of the write, as an RFC3339 string in UTC. `writetimestamp.Build()` returns it as a map. When it is the whole value, it is stored as it is. It works the same over HTTP, gRPC and MCP.
+
+```go
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","updated_at":{"morodb_internal":true,"type":"write_timestamp"}}`)},
+})
+// stored as {"name":"Alice","updated_at":"2026-12-21T10:00:00Z"}
+```
+
+### Compare and set
+
+Reads the keys, hands them to the callback and writes what it returns. When anything is written in the meantime, the callback runs again.
+
+```go
+_, err := db.CompareAndSetKVs(ctx, []types.KVGet{{Keyspace: "users", Key: "alice"}},
+	func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
+		if len(kvs) == 0 {
+			return nil, fmt.Errorf("alice does not exist")
+		}
+		return []types.KVCompareAndSet{
+			{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31,"tags":["admin"]}`)},
+		}, nil
+	})
+```
+
+### Get
+
+Keys that do not exist are left out of the result.
+
+```go
+kvs, err := db.GetKVs(ctx, []types.KVGet{
+	{Keyspace: "users", Key: "alice"},
+	{Keyspace: "users", Key: "nobody"},
+})
+for _, kv := range kvs {
+	fmt.Println(kv.Keyspace, kv.Key, kv.Version, string(kv.Value), kv.ExpiresAt)
+}
+```
+
+`morodb.WithGetReVerifyLatest()` checks after reading that the result is the latest state. It can be slow while there are many writes.
+
+### Exist
+
+Like get, without the values.
+
+```go
+existing, err := db.ExistKVs(ctx, []types.KVGet{
+	{Keyspace: "users", Key: "alice"},
+	{Keyspace: "users", Key: "nobody"},
+})
+for _, kv := range existing {
+	fmt.Println(kv.Keyspace, kv.Key, kv.Version, kv.ExpiresAt)
+}
+```
+
+Accepts `morodb.WithExistReVerifyLatest()`.
+
+### List keyspaces
+
+```go
+keyspaces, err := db.ListKeyspaces(ctx)
+for _, ks := range keyspaces {
+	fmt.Println(ks.Name)
+}
+```
+
+Accepts `morodb.WithListKeyspacesReVerifyLatest()`.
+
+### List
+
+Iterates the keys of a keyspace in key order. A value is only loaded when `ValueFunc` is called, which has to happen before moving to the next key.
+
+```go
+for kv, err := range db.ListKVs(ctx, "users") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	value, err := kv.ValueFunc(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(kv.Key, kv.Version, string(value))
+}
+```
+
+Start after a key (exclusive) and keep only the values that match a filter:
+
+```go
+filter, err := jqf.Parse(`age >= 30 AND name starts "A"`)
+if err != nil {
+	log.Fatal(err)
+}
+for kv, err := range db.ListKVs(ctx, "users",
+	morodb.WithListKVStartKey("a"),
+	morodb.WithListKVValueFilter(*filter)) {
+	// ...
+}
+```
+
+The iterator can be used only once.
+
+### Snapshot read
+
+Pins listings to one state, so that listing in several parts observes the same data. It stops being valid once a compaction runs after it was taken.
+
+```go
+snapshot, snapshotId, err := db.NewSnapshotRead(ctx)
+for kv, err := range db.ListKVs(ctx, "users", morodb.WithListKVSnapshot(*snapshot)) {
+	// ...
+}
+
+// later, for example in another request, the id contains the whole snapshot
+snapshot, err = db.GetSnapshotRead(ctx, *snapshotId)
+```
+
+### Snapshot freeze
+
+A snapshot read that also holds compaction back, so it stays valid. Remove it when done, otherwise it expires 15 minutes after its last use.
+
+```go
+frozen, freezeId, err := db.NewSnapshotFreeze(ctx)
+for kv, err := range db.ListKVs(ctx, "users", morodb.WithListKVSnapshot(*frozen)) {
+	// ...
+}
+
+// later, also on another instance
+frozen, err = db.GetSnapshotFreeze(ctx, *freezeId)
+
+// releases it on this instance, the others it was used on hold it until it expires
+err = db.RemoveSnapshotFreeze(ctx, *freezeId)
+```
+
+### Explain a filter
+
+Shows why each document passes or fails a filter.
+
+```go
+filter, err := jqf.Parse(`age >= 30 AND name starts "A"`)
+traced, err := db.ExplainFilterKVs(ctx, *filter, []types.KVGet{{Keyspace: "users", Key: "bob"}})
+for _, kv := range traced {
+	fmt.Println(kv.Key, kv.Trace.Pass)
+}
+```
+
+Accepts `morodb.WithExplainFilterReVerifyLatest()`.
+
+### Watch
+
+Streams the changes until the context is cancelled. The values are shared between consumers and must not be modified.
+A key that expires does not produce a change, only sets and deletes do, and a change that has already expired when it is read is skipped. `ExpiresAt` is only set for keys that expire.
+
+```go
+changes, err := db.WatchKVs(ctx, types.WatchKeyspace("users"))
+if err != nil {
+	log.Fatal(err)
+}
+for change := range changes {
+	if change.Err != nil {
+		log.Fatal(change.Err)
+	}
+	for _, kv := range change.Values {
+		fmt.Println(kv.Keyspace, kv.Key, kv.Version, kv.IsDeleted, string(kv.Value))
+	}
+}
+```
+
+Other filters:
+
+```go
+types.WatchAll()
+types.WatchSpecificKeys([]types.KVGet{{Keyspace: "users", Key: "alice"}})
+types.WatchValue(*filter) // deletes are never delivered
+```
+
+Deletes have no value, so they never match a filter. A watch with a `ValueFilter`, on a keyspace or on everything, is not told that a key was deleted, nor that it changed to a value that no longer matches.
+
+When watching specific keys, `morodb.WithWatchIncludeInitial()` sends their current values as the first result, before any change. Missing and expired keys are left out, so it can be empty. It is rejected for the other filters:
+
+```go
+changes, err := db.WatchKVs(ctx, types.WatchSpecificKeys([]types.KVGet{{Keyspace: "users", Key: "alice"}}),
+	morodb.WithWatchIncludeInitial())
+```
+
+### Settings
+
+Changes are applied by the next compaction.
+
+```go
+settings, err := db.GetSettings(ctx)
+fmt.Println(settings.Compression, settings.BlockIndex, settings.NextCompression, settings.NextBlockIndex)
+
+changed, err := db.SetSettings(ctx, morodb.WithSettingCompression(false), morodb.WithSettingBlockIndex(true))
+```
+
+### Maintenance
+
+A library user has to run these. The standalone application schedules them when `MORODB_MAINTENANCE_ENABLED` is `true`, it is off by default.
+
+```go
+// MinSize at least 64 MiB, BlockSize at least 128 MiB
+compaction, err := db.RunCompaction(ctx, types.CompactionConfig{MinSize: 512 << 20, BlockSize: 1 << 30})
+
+// waits 10 minutes between marking and deleting
+gc, err := db.RunGarbageCollection(ctx)
+
+// removes the locks of instances that stopped without releasing them, waits 15 minutes
+sanitized, err := db.RunLockerSanitization(ctx)
+```
+
+## HTTP
+
+The standalone application serves the HTTP API on port `8080` (`MORODB_HTTP_PORT`). It also serves:
+
+- `/swagger/index.html`: the interactive API reference.
+- `/ui`: a web UI.
+- `/mcp`: an MCP server for AI assistants, with tools for every call below except watch.
+- `/healthz` and `/readyz`: liveness and readiness probes.
+
+Errors are returned as `{"error": "..."}`, with `400` for user errors and `503` when the write lost every retry and can be retried.
+
+A JSON request body, other than the raw value of a single-key set, is read as JSON when it has no `Content-Type`. `curl -d` sends `application/x-www-form-urlencoded`, so the examples set `Content-Type: application/json`.
+
+### Set
+
+A single key, the body is the value:
+
+```bash
+curl -X PUT localhost:8080/kvs/set/users/alice -d '{"name":"Alice","age":30,"tags":["admin"]}'
+```
+
+```json
+{"version":2}
+```
+
+Expire after 3600 seconds (`%2B` is an encoded `+`) or at an absolute UTC time:
+
+```bash
+curl -X PUT 'localhost:8080/kvs/set/sessions/abc123?expires-at=%2B3600' -d '{"user":"alice"}'
+```
+
+```bash
+curl -X PUT 'localhost:8080/kvs/set/sessions/def456?expires-at=2030-01-01T00:00:00Z' -d '{"user":"bob"}'
+```
+
+Only write when the key does not exist yet, or still has a version:
+
+```bash
+curl -X PUT 'localhost:8080/kvs/set/users/carol?expect-version=0' -d '{"name":"Carol","age":41}'
+```
+
+```bash
+curl -X PUT 'localhost:8080/kvs/set/users/alice?expect-version=2' -d '{"name":"Alice","age":31,"tags":["admin"]}'
+```
+
+Delete:
+
+```bash
+curl -X PUT 'localhost:8080/kvs/set/sessions/def456?delete=true'
+```
+
+Several keys in one write:
+
+```bash
+curl -X PUT -H 'Content-Type: application/json' localhost:8080/kvs/set -d '[
+  {"keyspace": "users", "key": "bob", "value": {"name": "Bob", "age": 25}},
+  {"keyspace": "users", "key": "dave", "value": {"name": "Dave", "age": 35}, "expected_version": 0},
+  {"keyspace": "sessions", "key": "ghi789", "value": {"user": "bob"}, "expires_at": {"ttl": 3600}},
+  {"keyspace": "sessions", "key": "abc123", "is_deleted": true}
+]'
+```
+
+Batched, with the concurrent writes of the instance:
+
+```bash
+curl -X PUT -H 'X-BATCH: true' localhost:8080/kvs/set/events/e1 -d '{"type":"login"}'
+```
+
+### Get
+
+A single key returns the stored value, with its version in the `X-VERSION` header:
+
+```bash
+curl -i localhost:8080/kvs/get/users/alice
+```
+
+```
+HTTP/1.1 200 OK
+Etag: "..."
+X-Version: 6
+
+{"name":"Alice","age":31,"tags":["admin"]}
+```
+
+Several keys: each query parameter name is a keyspace and each value a key. Keys that do not exist are left out.
+
+```bash
+curl 'localhost:8080/kvs/get?users=alice&users=bob&sessions=abc123'
+```
+
+```json
+[{"keyspace":"users","key":"alice","value":{"name":"Alice","age":31,"tags":["admin"]},"version":6}, ...]
+```
+
+The same with a body, for many keys:
+
+```bash
+curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/get -d '[{"keyspace": "users", "key": "alice"}, {"keyspace": "users", "key": "bob"}]'
+```
+
+Every get returns an `ETag`. Sending it back in `If-None-Match` returns `304 Not Modified` while nothing changed:
+
+```bash
+curl -i -H 'If-None-Match: "<etag>"' localhost:8080/kvs/get/users/alice
+```
+
+`X-RE-VERIFY-LATEST: true` checks after reading that the result is the latest state. It works on get, exist, explain and keyspaces.
+
+### Exist
+
+```bash
+curl -I localhost:8080/kvs/exist/users/alice
+```
+
+Returns `200` with the version in `X-VERSION`, or `404`. For several keys:
+
+```bash
+curl 'localhost:8080/kvs/exist?users=alice&users=nobody'
+```
+
+```bash
+curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/exist -d '[{"keyspace": "users", "key": "alice"}]'
+```
+
+### List keyspaces
+
+```bash
+curl localhost:8080/keyspaces
+```
+
+```json
+[{"name":"events"},{"name":"sessions"},{"name":"users"}]
+```
+
+### List
+
+```bash
+curl 'localhost:8080/kvs/list/users?limit=2'
+```
+
+```json
+{"values":[{"key":"alice","value":{...},"version":6},{"key":"bob","value":{...},"version":4}],"continuation_token":"..."}
+```
+
+Pass `continuation_token` back to read the next page. The listing is complete once a response has no token.
+
+```bash
+curl 'localhost:8080/kvs/list/users?limit=2&continuation-token=<token>'
+```
+
+Only the values that match a filter (URL-encoded):
+
+```bash
+curl -G localhost:8080/kvs/list/users --data-urlencode 'filter=age >= 30 AND name starts "A"'
+```
+
+Consistent pages: `snapshot=read` pins the listing to one state, `snapshot=freeze` also holds compaction back until the last page is read. Pass a `snapshot` with every continuation token, `freeze` with a token from a `read` listing freezes the same snapshot.
+
+```bash
+curl -i 'localhost:8080/kvs/list/users?limit=2&snapshot=freeze'
+```
+
+A freeze returns its id in `X-SNAPSHOT-FROZEN-ID`. Release it when stopping before the last page. Only the instance that receives the request releases it, the other instances it was used on hold it until it expires.
+
+```bash
+curl -X DELETE localhost:8080/snapshot/<id>
+```
+
+### Explain a filter
+
+```bash
+curl localhost:8080/kvs/explain/age%20%3E%3D%2030/users/bob
+```
+
+```bash
+curl 'localhost:8080/kvs/explain/age%20%3E%3D%2030?users=alice&users=bob'
+```
+
+```bash
+curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/explain/age%20%3E%3D%2030 -d '[{"keyspace": "users", "key": "bob"}]'
+```
+
+`X-PRETTY: true` returns the traces as HTML.
+
+### Watch
+
+Server-Sent Events by default, one `change` event per key:
+
+```bash
+curl -N localhost:8080/kvs/watch/users
+```
+
+```
+event: change
+data: {"keyspace":"users","key":"alice","value":{"name":"Alice","age":32},"version":7}
+```
+
+A delete has `"is_deleted":true` and no value, `expires_at` is only present for keys that expire. A key that expires does not produce a change, only sets and deletes do.
+
+Other targets:
+
+```bash
+curl -N localhost:8080/kvs/watch/users/alice
+```
+
+```bash
+curl -N 'localhost:8080/kvs/watch?users=alice&sessions=abc123'
+```
+
+```bash
+curl -N localhost:8080/kvs/watch
+```
+
+With a filter, deletes are never sent, as they have no value to match. The watch is not told that a key was deleted, nor that it changed to a value that no longer matches:
+
+```bash
+curl -N -G localhost:8080/kvs/watch/users --data-urlencode 'filter=age >= 30'
+```
+
+When watching keys, `X-INCLUDE-INITIAL: true` first sends their current values as ordinary `change` events. Missing and expired keys are left out. The header is rejected when watching a keyspace or everything:
+
+```bash
+curl -N -H 'X-INCLUDE-INITIAL: true' 'localhost:8080/kvs/watch?users=alice&sessions=abc123'
+```
+
+The same paths upgrade to a WebSocket when asked to. Each message is then a JSON array of changes:
+
+```bash
+websocat ws://localhost:8080/kvs/watch/users
+```
+
+### Settings
+
+```bash
+curl localhost:8080/database/settings
+```
+
+```json
+{"compression":true,"block_index":true}
+```
+
+```bash
+curl -X PATCH -H 'Content-Type: application/json' localhost:8080/database/settings -d '{"compression": false}'
+```
+
+```json
+{"version":10}
+```
+
+The change stays pending until the next compaction:
+
+```json
+{"compression":true,"block_index":true,"next_compression":false}
+```
+
+## gRPC
+
+The standalone application serves gRPC on port `50051` (`MORODB_GRPC_PORT`), defined in [`morodb.proto`](cmd/client/grpc/morodbv1/morodb.proto). Server reflection is enabled, so tools such as [grpcurl](https://github.com/fullstorydev/grpcurl) need no proto file.
+
+Status codes: `INVALID_ARGUMENT` for user errors, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
+
+### Go client
+
+```go
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
+)
+```
+
+```go
+conn, err := grpc.NewClient("localhost:50051",
+	grpc.WithTransportCredentials(insecure.NewCredentials()),
+	// values can be up to 16 MiB, above the 4 MiB default
+	grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(64<<20)))
+if err != nil {
+	log.Fatal(err)
+}
+defer conn.Close()
+
+client := morodbv1.NewMoroDBClient(conn)
+
+set, err := client.SetKVs(ctx, &morodbv1.SetKVsRequest{
+	Values: []*morodbv1.KVSet{
+		{Keyspace: "users", Key: "alice", Value: []byte(`{"name":"Alice","age":30}`)},
+		{Keyspace: "sessions", Key: "abc123", Value: []byte(`{"user":"alice"}`),
+			Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600}},
+	},
+})
+fmt.Println("written at version", set.GetVersion())
+
+got, err := client.GetKVs(ctx, &morodbv1.GetKVsRequest{
+	Keys: []*morodbv1.Key{{Keyspace: "users", Key: "alice"}},
+})
+for _, kv := range got.GetValues() {
+	fmt.Println(kv.GetKey(), kv.GetVersion(), string(kv.GetValue()))
+}
+
+stream, err := client.ListKVs(ctx, &morodbv1.ListKVsRequest{Keyspace: "users", Limit: 100})
+for {
+	item, err := stream.Recv()
+	if errors.Is(err, io.EOF) {
+		break
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(item.GetValue().GetKey())
+}
+```
+
+### grpcurl
+
+`bytes` fields, such as `value`, are base64 in JSON. `eyJuYW1lIjoiQWxpY2UiLCJhZ2UiOjMwfQ==` is `{"name":"Alice","age":30}`.
+
+```bash
+grpcurl -plaintext localhost:50051 list morodb.v1.MoroDB
+```
+
+Set, with an expected version, a TTL and a delete:
+
+```bash
+grpcurl -plaintext -d '{"values": [
+  {"keyspace": "users", "key": "alice", "value": "eyJuYW1lIjoiQWxpY2UiLCJhZ2UiOjMwfQ=="},
+  {"keyspace": "users", "key": "carol", "value": "eyJuYW1lIjoiQ2Fyb2wifQ==", "expected_version": 0},
+  {"keyspace": "sessions", "key": "abc123", "value": "eyJ1c2VyIjoiYWxpY2UifQ==", "ttl_seconds": 3600},
+  {"keyspace": "sessions", "key": "def456", "is_deleted": true}
+]}' localhost:50051 morodb.v1.MoroDB/SetKVs
+```
+
+Batched:
+
+```bash
+grpcurl -plaintext -d '{"values": [{"keyspace": "events", "key": "e1", "value": "eyJ0eXBlIjoibG9naW4ifQ=="}], "batch": true}' \
+  localhost:50051 morodb.v1.MoroDB/SetKVs
+```
+
+Get and exist:
+
+```bash
+grpcurl -plaintext -d '{"keys": [{"keyspace": "users", "key": "alice"}]}' localhost:50051 morodb.v1.MoroDB/GetKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"keys": [{"keyspace": "users", "key": "alice"}], "re_verify_latest": true}' localhost:50051 morodb.v1.MoroDB/ExistKVs
+```
+
+List keyspaces:
+
+```bash
+grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/ListKeyspaces
+```
+
+List, streamed, with a filter. To resume, pass the last received key as `start_key`:
+
+```bash
+grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "filter": "age >= 30"}' localhost:50051 morodb.v1.MoroDB/ListKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "start_key": "bob"}' localhost:50051 morodb.v1.MoroDB/ListKVs
+```
+
+Snapshots: pass the returned `snapshot` back exactly as received. It is identified by its `id`, `frozen` keeps it frozen while listing.
+
+```bash
+grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/NewSnapshotRead
+```
+
+```bash
+grpcurl -plaintext -d '{"keyspace": "users", "snapshot": {"id": "<id>"}}' \
+  localhost:50051 morodb.v1.MoroDB/ListKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/GetSnapshotRead
+```
+
+```bash
+grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/NewSnapshotFreeze
+```
+
+```bash
+grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/GetSnapshotFreeze
+```
+
+```bash
+grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/RemoveSnapshotFreeze
+```
+
+Explain a filter:
+
+```bash
+grpcurl -plaintext -d '{"filter": "age >= 30", "keys": [{"keyspace": "users", "key": "bob"}]}' \
+  localhost:50051 morodb.v1.MoroDB/ExplainFilterKVs
+```
+
+Watch a keyspace, specific keys, values matching a filter, or everything (empty request). As over HTTP, a key that expires sends no change, `expires_at` is only set for keys that expire, and a watch with a `filter` never gets deletes:
+
+```bash
+grpcurl -plaintext -d '{"keyspace": "users"}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"keys": {"keys": [{"keyspace": "users", "key": "alice"}]}}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+With `include_initial`, the first response holds the current values of the keys, missing and expired keys left out. It requires `keys`:
+
+```bash
+grpcurl -plaintext -d '{"keys": {"keys": [{"keyspace": "users", "key": "alice"}]}, "include_initial": true}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"keyspace": "users", "filter": "age >= 30"}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+```bash
+grpcurl -plaintext -d '{"filter": "age >= 30"}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+```bash
+grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+Settings:
+
+```bash
+grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/GetSettings
+```
+
+```bash
+grpcurl -plaintext -d '{"compression": false}' localhost:50051 morodb.v1.MoroDB/SetSettings
+```
