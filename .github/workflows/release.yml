@@ -31,8 +31,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run Build
-        run: go build ./...
+      - name: Install arm64 C compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
 
       - name: Set up Node
         uses: actions/setup-node@v7
@@ -50,5 +50,6 @@ jobs:
         run: >-
           npx --yes
           -p semantic-release@26
+          -p @semantic-release/exec@8
           -p @codedependant/semantic-release-docker@8
           semantic-release

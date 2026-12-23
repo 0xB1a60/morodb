@@ -20,7 +20,20 @@ plugins:
         - subject: "*"
           release: patch
   - "@semantic-release/release-notes-generator"
-  - "@semantic-release/github"
+  # runs before the release is published, a failed build stops it
+  - - "@semantic-release/exec"
+    - prepareCmd: >-
+        export CGO_ENABLED=1 &&
+        GOARCH=amd64
+        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-amd64 ./cmd/client &&
+        GOARCH=arm64 CC=aarch64-linux-gnu-gcc
+        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-arm64 ./cmd/client
+  - - "@semantic-release/github"
+    - assets:
+        - path: release/morodb-linux-amd64
+          label: morodb-linux-amd64
+        - path: release/morodb-linux-arm64
+          label: morodb-linux-arm64
   - - "@codedependant/semantic-release-docker"
     - dockerRegistry: ghcr.io
       # quoted, otherwise YAML reads it as a hex number (727648)
