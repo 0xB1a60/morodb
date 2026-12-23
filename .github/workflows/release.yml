@@ -50,6 +50,7 @@ jobs:
         run: >-
           npx --yes
           -p semantic-release@26
+          -p conventional-changelog-conventionalcommits@10
           -p @semantic-release/exec@8
           -p @codedependant/semantic-release-docker@8
           semantic-release

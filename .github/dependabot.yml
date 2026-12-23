@@ -15,7 +15,9 @@ updates:
       prefix: "chore(deps):"
 
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github"
     schedule:
       interval: "daily"
     commit-message:

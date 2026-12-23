@@ -19,7 +19,22 @@ plugins:
           release: minor
         - subject: "*"
           release: patch
-  - "@semantic-release/release-notes-generator"
+  # the default preset lists only feat, fix, perf and revert commits
+  - - "@semantic-release/release-notes-generator"
+    - preset: conventionalcommits
+      presetConfig:
+        types:
+          - { type: feat, section: Features }
+          - { type: fix, section: Bug Fixes }
+          - { type: perf, section: Performance }
+          - { type: revert, section: Reverts }
+          - { type: refactor, section: Refactoring }
+          - { type: docs, section: Documentation }
+          - { type: style, section: Style }
+          - { type: test, section: Tests }
+          - { type: build, section: Build }
+          - { type: ci, section: CI }
+          - { type: chore, section: Chores }
   # runs before the release is published, a failed build stops it
   - - "@semantic-release/exec"
     - prepareCmd: >-
@@ -27,9 +42,14 @@ plugins:
         GOARCH=amd64
         go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-amd64 ./cmd/client &&
         GOARCH=arm64 CC=aarch64-linux-gnu-gcc
-        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-arm64 ./cmd/client
+        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-arm64 ./cmd/client &&
+        docker buildx build -f .github/darwin.Dockerfile --build-arg APP_VERSION=${nextRelease.version} --output release .
   - - "@semantic-release/github"
     - assets:
+        - path: release/morodb-darwin-amd64
+          label: morodb-darwin-amd64
+        - path: release/morodb-darwin-arm64
+          label: morodb-darwin-arm64
         - path: release/morodb-linux-amd64
           label: morodb-linux-amd64
         - path: release/morodb-linux-arm64

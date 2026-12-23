@@ -114,3 +114,10 @@ jobs:
           tags: morodb:latest
           # same platforms and runner as the release, arm64 is cross-compiled
           platforms: linux/amd64,linux/arm64
+
+      - name: Build macOS binaries
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./.github/darwin.Dockerfile
+          push: false
