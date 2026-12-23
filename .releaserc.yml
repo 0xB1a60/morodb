@@ -20,7 +20,19 @@ plugins:
         - subject: "*"
           release: patch
   - "@semantic-release/release-notes-generator"
-  - "@semantic-release/github"
+  # gives the version to the release workflow, runs in a dry run too
+  - - "@semantic-release/exec"
+    - verifyReleaseCmd: echo "version=${nextRelease.version}" >> "$GITHUB_OUTPUT"
+  - - "@semantic-release/github"
+    - assets:
+        - path: release/morodb-darwin-amd64
+          label: morodb-darwin-amd64
+        - path: release/morodb-darwin-arm64
+          label: morodb-darwin-arm64
+        - path: release/morodb-linux-amd64
+          label: morodb-linux-amd64
+        - path: release/morodb-linux-arm64
+          label: morodb-linux-arm64
   - - "@codedependant/semantic-release-docker"
     - dockerRegistry: ghcr.io
       # quoted, otherwise YAML reads it as a hex number (727648)
