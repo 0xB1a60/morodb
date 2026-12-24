@@ -44,6 +44,11 @@ type PutObjectOptions struct {
 
 	UseMultipart bool
 
+	// DisableResend sends the object once, an upload that fails is not sent again. Cannot be used with UseMultipart.
+	// With IfNoneMatch, an object that was stored but whose reply was lost is refused when it is sent again, which
+	// looks as if someone else has written it
+	DisableResend bool
+
 	IfMatch     *string
 	IfNoneMatch *string
 

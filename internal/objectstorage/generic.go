@@ -207,6 +207,9 @@ func (gc *genericClient) PutObject(ctx context.Context, objectName string, reade
 	if opts.IfMatch != nil && opts.IfNoneMatch != nil {
 		log.Panic("BUG: cannot use both IfMatch and IfNoneMatch")
 	}
+	if opts.DisableResend && opts.UseMultipart {
+		log.Panic("BUG: cannot use both DisableResend and UseMultipart")
+	}
 
 	putOpts := minio.PutObjectOptions{
 		ContentType:      opts.ContentType,
@@ -220,7 +223,13 @@ func (gc *genericClient) PutObject(ctx context.Context, objectName string, reade
 		putOpts.SetMatchETagExcept(*opts.IfNoneMatch)
 	}
 
-	_, err := gc.client.PutObject(ctx, gc.opts.BucketName, objectName, reader, int64(size), putOpts)
+	var body io.Reader = reader
+	if opts.DisableResend {
+		// there is no option for it, but a body that cannot seek is sent only once
+		body = struct{ io.Reader }{reader}
+	}
+
+	_, err := gc.client.PutObject(ctx, gc.opts.BucketName, objectName, body, int64(size), putOpts)
 	if err != nil {
 		return toMinioAbstractError(err)
 	}

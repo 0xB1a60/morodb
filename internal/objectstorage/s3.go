@@ -199,6 +199,9 @@ func (s3c *s3Client) PutObject(ctx context.Context, objectName string, reader io
 	if opts.IfMatch != nil && opts.IfNoneMatch != nil {
 		log.Panic("BUG: cannot use both IfMatch and IfNoneMatch")
 	}
+	if opts.DisableResend && opts.UseMultipart {
+		log.Panic("BUG: cannot use both DisableResend and UseMultipart")
+	}
 
 	if opts.UseMultipart {
 		out, err := s3c.tmClient.UploadObject(ctx, &transfermanager.UploadObjectInput{
@@ -218,6 +221,13 @@ func (s3c *s3Client) PutObject(ctx context.Context, objectName string, reader io
 
 		s3c.storeServerTimeFromMetadata(out.ResultMetadata)
 	} else {
+		var callOpts []func(*s3.Options)
+		if opts.DisableResend {
+			callOpts = append(callOpts, func(o *s3.Options) {
+				o.RetryMaxAttempts = 1
+			})
+		}
+
 		out, err := s3c.client.PutObject(ctx, &s3.PutObjectInput{
 			Bucket:        new(s3c.opts.BucketName),
 			Key:           new(objectName),
@@ -227,7 +237,7 @@ func (s3c *s3Client) PutObject(ctx context.Context, objectName string, reader io
 			IfNoneMatch:   opts.IfNoneMatch,
 			ContentType:   &opts.ContentType,
 			ContentLength: new(int64(size)),
-		})
+		}, callOpts...)
 		if err != nil {
 			s3c.storeServerTimeFromErr(err)
 			return toAbstractError(err)
