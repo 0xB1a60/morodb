@@ -1,0 +1,13 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkSet/1KB-4         	    1881	    664827 ns/op	  101167 B/op	     297 allocs/op
+BenchmarkSet/5KB-4         	    1820	    687734 ns/op	  101186 B/op	     297 allocs/op
+BenchmarkSet/10KB-4        	    1759	    705104 ns/op	  101107 B/op	     296 allocs/op
+BenchmarkSet/100KB-4       	    1364	    899291 ns/op	  105832 B/op	     296 allocs/op
+BenchmarkSet/1MB-4         	     387	   3127971 ns/op	 1313220 B/op	     300 allocs/op
+BenchmarkSet/10MB-4        	      46	  26083680 ns/op	12658452 B/op	     306 allocs/op
+BenchmarkSet/16MB-4        	      30	  39968177 ns/op	20070110 B/op	     308 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	10.148s

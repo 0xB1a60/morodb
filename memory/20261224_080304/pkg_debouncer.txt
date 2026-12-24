@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/debouncer
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkDo-4            	 5407308	       224.1 ns/op	     136 B/op	       2 allocs/op
+BenchmarkDo_Parallel-4   	 3835419	       303.1 ns/op	     136 B/op	       2 allocs/op
+BenchmarkDoFlush-4       	 5316337	       222.7 ns/op	     136 B/op	       2 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/debouncer	4.342s

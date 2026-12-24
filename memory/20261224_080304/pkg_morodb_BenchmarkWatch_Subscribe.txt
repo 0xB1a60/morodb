@@ -1,0 +1,7 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkWatch_Subscribe-4   	  431089	      2630 ns/op	    1275 B/op	      18 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	1.210s
