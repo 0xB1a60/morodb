@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
+	"github.com/0xB1a60/morodb/pkg/jqf"
 )
 
 func TestValidateKVSet(t *testing.T) {
@@ -247,6 +248,46 @@ func TestValidateKVSet_Delete(t *testing.T) {
 		require.Error(t, err)
 		require.ErrorContains(t, err, "expires at must not be set when deleting")
 	})
+}
+
+func TestValidateKVSet_ExpectedPrecondition(t *testing.T) {
+	t.Parallel()
+
+	filter, err := jqf.Parse("n = 1")
+	require.NoError(t, err)
+	value := JSON(`{}`)
+
+	for _, tc := range []struct {
+		name     string
+		values   []KVSet
+		expected string
+	}{
+		{"set", []KVSet{{Keyspace: "ks", Key: "k", Value: value, ExpectedPrecondition: filter}}, ""},
+		{"delete", []KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedPrecondition: filter}}, ""},
+		{"with expected version on another key", []KVSet{
+			{Keyspace: "ks", Key: "a", Value: value, ExpectedPrecondition: filter},
+			{Keyspace: "ks", Key: "b", Value: value, ExpectedVersion: new(uint64(1))},
+		}, ""},
+		{"empty filter", []KVSet{{Keyspace: "ks", Key: "k", Value: value, ExpectedPrecondition: &jqf.Filter{}}}, "must not be empty for key: k"},
+		{"with expected version", []KVSet{
+			{Keyspace: "ks", Key: "k", Value: value, ExpectedPrecondition: filter, ExpectedVersion: new(uint64(1))},
+		}, "not both, for key: k"},
+		{"with zero expected version", []KVSet{
+			{Keyspace: "ks", Key: "k", Value: value, ExpectedPrecondition: filter, ExpectedVersion: new(uint64(0))},
+		}, "not both, for key: k"},
+		{"delete with expected version", []KVSet{
+			{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedPrecondition: filter, ExpectedVersion: new(uint64(1))},
+		}, "not both, for key: k"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateKVSet(tc.values)
+			if tc.expected == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.expected)
+		})
+	}
 }
 
 func TestValidateKVSet_ExpiresAt(t *testing.T) {

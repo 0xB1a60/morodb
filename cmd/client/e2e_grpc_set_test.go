@@ -48,7 +48,7 @@ func TestGrpc_Set_MultipleKeyspaces(t *testing.T) {
 	existing := grpcSetKey(t, first, "existing", `{"n":1}`)
 	version := grpcSet(t, second,
 		&morodbv1.KVSet{Key: "new", Value: []byte(value)},
-		&morodbv1.KVSet{Key: "existing", Value: []byte(`{"n":2}`), ExpectedVersion: &existing},
+		&morodbv1.KVSet{Key: "existing", Value: []byte(`{"n":2}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: existing}},
 		&morodbv1.KVSet{Keyspace: other, Key: "new", Value: []byte(`{"n":3}`)},
 	)
 	require.Greater(t, version, existing)
@@ -70,7 +70,7 @@ func TestGrpc_Set_VersionMismatch(t *testing.T) {
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	set := func(expected uint64, isDeleted bool) error {
-		kv := &morodbv1.KVSet{Keyspace: keyspaceName(t), Key: "key", IsDeleted: isDeleted, ExpectedVersion: &expected}
+		kv := &morodbv1.KVSet{Keyspace: keyspaceName(t), Key: "key", IsDeleted: isDeleted, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: expected}}
 		if !isDeleted {
 			kv.Value = []byte(`{"n":2}`)
 		}
@@ -78,15 +78,15 @@ func TestGrpc_Set_VersionMismatch(t *testing.T) {
 		return err
 	}
 
-	requireGrpcError(t, set(1, false), codes.InvalidArgument, "does not exist")
+	requireGrpcError(t, set(1, false), codes.FailedPrecondition, "does not exist")
 
-	created := grpcSet(t, first, &morodbv1.KVSet{Key: "key", Value: []byte(`{"n":1}`), ExpectedVersion: new(uint64(0))})
-	requireGrpcError(t, set(0, false), codes.InvalidArgument, "already exists")
+	created := grpcSet(t, first, &morodbv1.KVSet{Key: "key", Value: []byte(`{"n":1}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}})
+	requireGrpcError(t, set(0, false), codes.FailedPrecondition, "already exists")
 
 	current := grpcSetKey(t, first, "key", `{"n":1}`)
 	require.Greater(t, current, created)
-	requireGrpcError(t, set(created, false), codes.InvalidArgument, "differs from the current version")
-	requireGrpcError(t, set(created, true), codes.InvalidArgument, "differs from the current version")
+	requireGrpcError(t, set(created, false), codes.FailedPrecondition, "differs from the current version")
+	requireGrpcError(t, set(created, true), codes.FailedPrecondition, "differs from the current version")
 
 	// nothing was written
 	kvs := grpcGet(t, first, "key")
@@ -109,20 +109,20 @@ func TestGrpc_Set_Atomic(t *testing.T) {
 	ks := keyspaceName(t)
 	values := []*morodbv1.KVSet{
 		{Keyspace: ks, Key: "new", Value: []byte(`{"n":2}`)},
-		{Keyspace: ks, Key: "removed", IsDeleted: true, ExpectedVersion: &removed},
-		{Keyspace: ks, Key: "existing", Value: []byte(`{"n":2}`), ExpectedVersion: new(uint64(0))},
+		{Keyspace: ks, Key: "removed", IsDeleted: true, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: removed}},
+		{Keyspace: ks, Key: "existing", Value: []byte(`{"n":2}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
 	}
 
 	// a single mismatch rejects all changes
 	_, err := second.SetKVs(t.Context(), &morodbv1.SetKVsRequest{Values: values})
-	requireGrpcError(t, err, codes.InvalidArgument, "already exists")
+	requireGrpcError(t, err, codes.FailedPrecondition, "already exists")
 
 	kvs := grpcGet(t, first, "existing", "new", "removed")
 	require.Len(t, kvs, 2)
 	requireGrpcKV(t, kvs[0], "existing", existing, `{"n":1}`)
 	requireGrpcKV(t, kvs[1], "removed", removed, `{"n":1}`)
 
-	values[2].ExpectedVersion = &existing
+	values[2].Expected = &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: existing}
 	version := grpcSet(t, second, values...)
 
 	kvs = grpcGet(t, first, "existing", "new", "removed")
@@ -138,7 +138,7 @@ func TestGrpc_Set_ConcurrentConditional(t *testing.T) {
 	requests := make([]*morodbv1.SetKVsRequest, 10)
 	for i := range requests {
 		requests[i] = &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{
-			{Keyspace: keyspaceName(t), Key: "key", Value: []byte(`{"n":1}`), ExpectedVersion: new(uint64(0))},
+			{Keyspace: keyspaceName(t), Key: "key", Value: []byte(`{"n":1}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
 		}}
 	}
 	_, errs := grpcSetConcurrently(t, requests, newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance))
@@ -149,7 +149,7 @@ func TestGrpc_Set_ConcurrentConditional(t *testing.T) {
 			winners++
 			continue
 		}
-		requireGrpcError(t, err, codes.InvalidArgument, "already exists")
+		requireGrpcError(t, err, codes.FailedPrecondition, "already exists")
 	}
 	require.Equal(t, 1, winners)
 }
@@ -180,7 +180,7 @@ func TestGrpc_Set_Batch(t *testing.T) {
 		requireGrpcKV(t, kv, fmt.Sprintf("key%d", i), versions[i], `{"n":1}`)
 	}
 
-	requests[0].Values[0].ExpectedVersion = new(uint64(1))
+	requests[0].Values[0].Expected = &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 1}
 	_, err := client.SetKVs(t.Context(), requests[0])
 	requireGrpcError(t, err, codes.InvalidArgument, "batch does not support")
 }
@@ -301,4 +301,27 @@ func TestGrpc_Set_SharedWithHttp(t *testing.T) {
 	res := newGetRequest(t, secondInstance, kvPath(t, "get", "grpc"))
 	requireStatus(t, res, http.StatusOK)
 	require.Equal(t, `{"n":2}`, dumpBody(t, res))
+}
+
+func TestGrpc_Set_ExpectedPrecondition(t *testing.T) {
+	t.Parallel()
+
+	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
+	set := func(value string, precondition string) error {
+		_, err := second.SetKVs(t.Context(), &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{
+			{Keyspace: keyspaceName(t), Key: "key", Value: []byte(value), Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: precondition}},
+		}})
+		return err
+	}
+
+	requireGrpcError(t, set(`{"n":2}`, "n = 1"), codes.FailedPrecondition, "does not exist")
+	current := grpcSetKey(t, first, "key", `{"n":1}`)
+	requireGrpcError(t, set(`{"n":2}`, "n = 2"), codes.FailedPrecondition, "does not match")
+
+	kvs := grpcGet(t, first, "key")
+	require.Len(t, kvs, 1)
+	requireGrpcKV(t, kvs[0], "key", current, `{"n":1}`)
+
+	require.NoError(t, set(`{"n":2}`, "n = 1"))
+	require.Equal(t, `{"n":2}`, string(grpcGet(t, first, "key")[0].GetValue()))
 }

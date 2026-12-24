@@ -98,15 +98,15 @@ func TestSet_VersionMismatch(t *testing.T) {
 		return newPostRequest(t, secondInstance, kvPath(t, "set", "key")+params, body)
 	}
 
-	requireError(t, set("?expect-version=1", value), http.StatusBadRequest, "does not exist")
+	requireError(t, set("?expect-version=1", value), http.StatusPreconditionFailed, "does not exist")
 
 	first := setConditionalKV(t, firstInstance, "key", map[string]any{"n": 1}, 0)
-	requireError(t, set("?expect-version=0", value), http.StatusBadRequest, "already exists")
+	requireError(t, set("?expect-version=0", value), http.StatusPreconditionFailed, "already exists")
 
 	current := setKV(t, firstInstance, "key", map[string]any{"n": 1})
 	require.Greater(t, current, first)
-	requireError(t, set(fmt.Sprintf("?expect-version=%d", first), value), http.StatusBadRequest, "differs from the current version")
-	requireError(t, set(fmt.Sprintf("?delete=true&expect-version=%d", first), nil), http.StatusBadRequest, "differs from the current version")
+	requireError(t, set(fmt.Sprintf("?expect-version=%d", first), value), http.StatusPreconditionFailed, "differs from the current version")
+	requireError(t, set(fmt.Sprintf("?delete=true&expect-version=%d", first), nil), http.StatusPreconditionFailed, "differs from the current version")
 
 	// nothing was written
 	requireKV(t, firstInstance, "key", current, `{"n":1}`)
@@ -131,7 +131,7 @@ func TestSet_Atomic(t *testing.T) {
 	getUrl := fmt.Sprintf("/kvs/get?%s=existing&%s=new&%s=removed", ks, ks, ks)
 
 	// a single mismatch rejects all changes
-	requireError(t, newJSONPostRequest(t, secondInstance, "/kvs/set", kvSets), http.StatusBadRequest, "already exists")
+	requireError(t, newJSONPostRequest(t, secondInstance, "/kvs/set", kvSets), http.StatusPreconditionFailed, "already exists")
 
 	kvs := bodyAsT[[]endpoints.KVVersioned](t, newGetRequest(t, firstInstance, getUrl))
 	require.Len(t, kvs, 2)
@@ -165,7 +165,7 @@ func TestSet_ConcurrentConditional(t *testing.T) {
 			winners++
 			continue
 		}
-		require.Equal(t, http.StatusBadRequest, status, string(bodies[i]))
+		require.Equal(t, http.StatusPreconditionFailed, status, string(bodies[i]))
 		require.Contains(t, string(bodies[i]), "already exists")
 	}
 	require.Equal(t, 1, winners)
@@ -338,4 +338,42 @@ func TestSet_LargeValue(t *testing.T) {
 
 	res := newPostRequest(t, firstInstance, kvPath(t, "set", "key"), toJson(t, map[string]any{"v": strings.Repeat("a", 16<<20)}))
 	requireError(t, res, http.StatusBadRequest, "value too large")
+}
+
+func TestSet_ExpectedPrecondition(t *testing.T) {
+	t.Parallel()
+
+	ks := keyspaceName(t)
+	pending := "?expect-precondition=" + url.QueryEscape(`status = "pending"`)
+
+	requireError(t, newPostRequest(t, secondInstance, kvPath(t, "set", "key")+pending, []byte(`{}`)),
+		http.StatusPreconditionFailed, "does not exist")
+
+	created := setKV(t, firstInstance, "key", map[string]any{"status": "pending"})
+	running := setKVWithParams(t, secondInstance, "key", map[string]any{"status": "running"}, pending)
+	require.Greater(t, running, created)
+
+	requireError(t, newPostRequest(t, firstInstance, kvPath(t, "set", "key")+pending+"&delete=true", nil),
+		http.StatusPreconditionFailed, "does not match")
+
+	kvSets := []endpoints.KVSet{
+		{Keyspace: ks, Key: "new", Value: []byte(`{"n":1}`)},
+		{Keyspace: ks, Key: "key", Value: []byte(`{"status":"done"}`), ExpectedPrecondition: new(`status = "pending"`)},
+	}
+	res := newJSONPostRequest(t, firstInstance, "/kvs/set", kvSets)
+	requireStatus(t, res, http.StatusPreconditionFailed)
+	failed := bodyAsT[endpoints.PreconditionFailedResponse](t, res).Failures
+	require.Len(t, failed, 1)
+	require.Equal(t, ks, failed[0].Keyspace)
+	require.Equal(t, "key", failed[0].Key)
+	require.Equal(t, running, failed[0].CurrentVersion)
+	require.NotEmpty(t, failed[0].Reason)
+
+	// nothing was written
+	requireKV(t, secondInstance, "key", running, `{"status":"running"}`)
+	requireStatus(t, newGetRequest(t, secondInstance, kvPath(t, "get", "new")), http.StatusNotFound)
+
+	kvSets[1].ExpectedPrecondition = new(`status = "running"`)
+	requireStatus(t, newJSONPostRequest(t, firstInstance, "/kvs/set", kvSets), http.StatusOK)
+	requireStatus(t, newGetRequest(t, secondInstance, kvPath(t, "get", "new")), http.StatusOK)
 }

@@ -674,10 +674,11 @@ func (c *Client) Set(ctx context.Context, compression bool,
 	}
 
 	putOpts := objectstorage.PutObjectOptions{
-		UseMultipart: false,
-		IfNoneMatch:  new("*"),
-		UserMetadata: mc.ToObject(),
-		ContentType:  "application/vnd.sqlite3",
+		UseMultipart:  false,
+		DisableResend: true,
+		IfNoneMatch:   new("*"),
+		UserMetadata:  mc.ToObject(),
+		ContentType:   "application/vnd.sqlite3",
 	}
 
 	reader, err := c.vfsClient.Reader(tempPath)

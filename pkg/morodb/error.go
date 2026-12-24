@@ -10,6 +10,7 @@ type ErrKind int
 const (
 	KindUser ErrKind = iota
 	KindRetriesExhausted
+	KindPreconditionFailed
 )
 
 type Error struct {
@@ -31,6 +32,10 @@ func (e Error) IsUser() bool {
 
 func (e Error) IsRetriesExhausted() bool {
 	return e.Kind == KindRetriesExhausted
+}
+
+func (e Error) IsPreconditionFailed() bool {
+	return e.Kind == KindPreconditionFailed
 }
 
 func isUserErr(err error) bool {

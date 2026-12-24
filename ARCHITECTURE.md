@@ -83,7 +83,18 @@ This includes:
 - When multiple writes in a batch have the same keyspace and key, only the last one is stored. The previous ones are dropped and logged, but their callers still get a successful result.
 - All writes in a batch share one version and one outcome. If the batch fails, it fails for every caller.
 - A batched write waits for its batch to be flushed, which by default is after 5 seconds or when the batch reaches 128 MiB.
-- `ExpectedVersion` cannot be used with batching.
+- `ExpectedVersion` and `ExpectedPrecondition` cannot be used with batching.
+
+### Conditional writes
+
+A value in a set can require something of the current state of its key:
+
+- `ExpectedVersion`: the key must have this version, `0` means that it must not exist.
+- `ExpectedPrecondition`: the current value must match a [JQF](#jqf-json-query-filter) filter, for example `status = "pending"`. A key that does not exist or has expired never matches, not even with `not present`.
+
+A value can have only one of them. If any key does not match, nothing in the set is written and every key that did not match is reported. They only check the keys being written.
+
+The check and the write are atomic: when anything else is written in between, the keys are read and checked again. Expiry and `within` are evaluated at the time of the check.
 
 ### TTL (Time To Live)
 
@@ -200,14 +211,14 @@ During periods of high write activity, MinIO and Silo are preferred over alterna
 | Value size | 16 MiB |
 | Total size of a single set | 512 MiB |
 | Keys in a single get, exist, explain, compare and set or watch | 10,240 |
-| Keys with `ExpectedVersion` in a single set | 10,240 |
+| Keys with `ExpectedVersion` or `ExpectedPrecondition` in a single set | 10,240 |
 | HTTP and gRPC request size | 1 GiB |
 | Keys in a single list page (HTTP) | 1,000 by default, `0` for no limit |
 | Keys in a single list page (gRPC) | no limit by default |
 | MCP request size | 64 MiB |
 | Keys in a single list page (MCP) | 100 by default, at most 1,000 |
 
-A set without `ExpectedVersion` has no limit on the number of keys, only on its total size. With `ExpectedVersion` the current versions have to be read first, so the limit for reading keys applies.
+A set without `ExpectedVersion` and `ExpectedPrecondition` has no limit on the number of keys, only on its total size. With them the current values have to be read first, so the limit for reading keys applies.
 
 An MCP list page also ends once its values reach 1 MiB, as the results end up in the context of a model. A single value bigger than that is still returned.
 

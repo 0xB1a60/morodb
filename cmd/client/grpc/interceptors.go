@@ -41,6 +41,8 @@ func toStatusErr(ctx context.Context, method string, err error) error {
 		switch {
 		case dbErr.IsUser():
 			return status.Error(codes.InvalidArgument, dbErr.Error())
+		case dbErr.IsPreconditionFailed():
+			return status.Error(codes.FailedPrecondition, dbErr.Error())
 		case dbErr.IsRetriesExhausted():
 			return status.Error(codes.Unavailable, dbErr.Error())
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/batcher"
+	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -44,18 +45,11 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		return nil, userErr(err)
 	}
 
-	kvGets := make([]types.KVGet, 0, len(values))
-	for _, set := range values {
-		if set.ExpectedVersion != nil {
-			kvGets = append(kvGets, types.KVGet{
-				Keyspace: set.Keyspace,
-				Key:      set.Key,
-			})
-		}
-	}
+	expected := newPreconditions(values)
+	kvGets := expected.keys()
 
 	if cfg.Batch && len(kvGets) != 0 {
-		return nil, userErrFmt("batch does not support values with ExpectedVersion")
+		return nil, userErrFmt("batch does not support values with ExpectedVersion or ExpectedPrecondition")
 	}
 
 	ctx, span := d.tracer.Start(ctx, "SetKVs")
@@ -138,35 +132,13 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 			return 0, retry.Unrecoverable(err)
 		}
 
-		keyMappedKVs := make(map[types.KVGet]types.KV, len(kvs))
-		for _, kv := range kvs {
-			keyMappedKVs[types.KVGet{Keyspace: kv.Keyspace, Key: kv.Key}] = kv
-		}
-
-		for _, set := range values {
-			if set.ExpectedVersion == nil {
-				continue
-			}
-
-			kv, exist := keyMappedKVs[types.KVGet{Keyspace: set.Keyspace, Key: set.Key}]
-			if *set.ExpectedVersion == 0 && exist {
-				return 0, retry.Unrecoverable(userErrFmt("setting key %s as new: it already exists", set.Key))
-			}
-
-			if *set.ExpectedVersion != 0 && !exist {
-				return 0, retry.Unrecoverable(userErrFmt("setting key %s with version %d: key does not exist",
-					set.Key, *set.ExpectedVersion))
-			}
-
-			if *set.ExpectedVersion != kv.Version {
-				return 0, retry.Unrecoverable(userErrFmt("setting key %s: expected version %d differs from the current version %d",
-					set.Key, *set.ExpectedVersion, kv.Version))
-			}
-		}
-
-		// detect staleness
+		// detect staleness, before a mismatch is reported because of it
 		if d.changelogClient.GetLatestKnownVersion() != sm.Version {
 			return 0, changelog.ErrConflict
+		}
+
+		if err = expected.check(kvs, jqf.EvalContext{Now: d.objectStorageClient.ServerTime()}); err != nil {
+			return 0, retry.Unrecoverable(err)
 		}
 
 		version, err := d.changelogClient.Set(ctx, sm.Settings.Compression, &sm.Version,

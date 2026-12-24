@@ -1,6 +1,7 @@
 package endpoints
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
+	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -33,6 +35,11 @@ type KVSet struct {
 	// At most 10240 items in a single request can have it.
 	ExpectedVersion *uint64 `json:"expected_version"`
 
+	// jqf filter expression, only write if the current value of the key matches it.
+	// A key that does not exist never matches. Cannot be combined with expected_version.
+	// Has the same limits as expected_version.
+	ExpectedPrecondition *string `json:"expected_precondition,omitempty"`
+
 	// JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
 	// is replaced by the time of the write, as an RFC3339 string in UTC.
@@ -47,6 +54,20 @@ type SetVersion struct {
 	Version uint64 `json:"version" validate:"required"`
 }
 
+type PreconditionFailedResponse struct {
+	Error string `json:"error" validate:"required"`
+	// Every key that did not match its expected version or precondition
+	Failures []PreconditionFailure `json:"failures" validate:"required"`
+}
+
+type PreconditionFailure struct {
+	Keyspace string `json:"keyspace" validate:"required"`
+	Key      string `json:"key" validate:"required"`
+	// 0 when the key does not exist
+	CurrentVersion uint64 `json:"current_version" validate:"required"`
+	Reason         string `json:"reason" validate:"required"`
+}
+
 // setKey godoc
 //
 //	@Summary      Set a single key
@@ -57,6 +78,8 @@ type SetVersion struct {
 //	@Description  Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
 //	@Description  Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
 //	@Description  An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
+//	@Description  Use expect-precondition to only write if the key's current value matches a jqf filter, e.g. `status = "pending"`.
+//	@Description  A key that does not exist never matches. expect-precondition cannot be combined with expect-version or X-BATCH.
 //	@Description  With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
 //	@Description  Use expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. `2026-12-31T23:59:59Z`, any fraction of a second is dropped)
 //	@Description  or after a TTL in seconds, written as `+` followed by an integer greater than 0.
@@ -70,11 +93,13 @@ type SetVersion struct {
 //	@Param        key             path    string  true   "Key to set"
 //	@Param        delete          query   bool    false  "Delete the key instead of setting it"  default(false)
 //	@Param        expect-version  query   uint64  false  "Only apply the write if the key's current version equals this value; 0 means the key must not exist"
+//	@Param        expect-precondition  query   string  false  "jqf filter expression (URL-encoded), only apply the write if the key's current value matches it"
 //	@Param        expires-at      query   string  false  "Expiry: an RFC3339 timestamp in UTC with a precision of seconds, or + (URL-encoded as %2B) followed by a number of seconds"
 //	@Param        body            body    object  false  "JSON object to store (max 16 MiB). Required unless delete is true, in which case it must be empty"
-//	@Param        X-BATCH         header  bool    false  "Apply the write using batch mode; cannot be combined with expected versions"  default(false)
+//	@Param        X-BATCH         header  bool    false  "Apply the write using batch mode; cannot be combined with an expected version or precondition"  default(false)
 //	@Success      200  {object}  SetVersion     "Version assigned to the key"
-//	@Failure      400  {object}  ErrorResponse  "Invalid query parameter, header or body, or user error (e.g. version mismatch)"
+//	@Failure      400  {object}  ErrorResponse  "Invalid query parameter, header or body, or user error"
+//	@Failure      412  {object}  PreconditionFailedResponse  "The key does not match expect-version or expect-precondition, nothing was written"
 //	@Failure      413  {object}  map[string]string  "Request body over 1GB; the body is an object with a message field"
 //	@Failure      500  {object}  ErrorResponse  "Internal server error"
 //	@Failure      503  {object}  ErrorResponse  "Retries exhausted; the request may be retried"
@@ -89,6 +114,11 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 
 	const expectVersionQueryParam = "expect-version"
 	expectVersion, err := uint64QueryParam(c, expectVersionQueryParam)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorBody(err))
+	}
+
+	expectPrecondition, err := expectPreconditionFromQuery(c)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
@@ -111,16 +141,17 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 
 	res, err := e.db.SetKVs(c.Request().Context(), []types.KVSet{
 		{
-			Keyspace:        c.Param(keyspacePathParam),
-			Key:             c.Param(keyPathParam),
-			ExpectedVersion: expectVersion,
-			Value:           body,
-			IsDeleted:       isDeleted,
-			ExpiresAt:       expMarker,
+			Keyspace:             c.Param(keyspacePathParam),
+			Key:                  c.Param(keyPathParam),
+			ExpectedVersion:      expectVersion,
+			ExpectedPrecondition: expectPrecondition,
+			Value:                body,
+			IsDeleted:            isDeleted,
+			ExpiresAt:            expMarker,
 		},
 	}, setOpts...)
 	if err != nil {
-		return respondError(c, err)
+		return respondSetError(c, err)
 	}
 
 	return c.JSON(http.StatusOK, SetVersion{
@@ -133,11 +164,11 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 //	@Summary      Set multiple keys (request body)
 //	@Description  Creates, updates or deletes one or more keys across one or more keyspaces in a single call.
 //	@Description  The request body is a JSON array; each item names a keyspace and key and carries its own value,
-//	@Description  deletion flag, expected version and expiry.
+//	@Description  deletion flag, expected version, expected precondition and expiry.
 //	@Description  An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
 //	@Description  is replaced by the time of the write, as an RFC3339 string in UTC.
 //	@Description  At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
-//	@Description  At most 10240 items can have an expected version.
+//	@Description  At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
 //	@Description  With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
 //	@Description  Returns a single version for the whole write.
 //	@Description  Both PUT and POST are accepted.
@@ -145,9 +176,10 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 //	@Accept       json
 //	@Produce      json
 //	@Param        body     body    []KVSet  true   "Keys to set or delete"
-//	@Param        X-BATCH  header  bool     false  "Apply the write using batch mode; cannot be combined with expected versions"  default(false)
+//	@Param        X-BATCH  header  bool     false  "Apply the write using batch mode; cannot be combined with expected versions or preconditions"  default(false)
 //	@Success      200  {object}  SetVersion     "Version assigned to the write"
-//	@Failure      400  {object}  ErrorResponse  "Invalid request body or header, or user error (e.g. version mismatch)"
+//	@Failure      400  {object}  ErrorResponse  "Invalid request body or header, or user error"
+//	@Failure      412  {object}  PreconditionFailedResponse  "A key does not match its expected version or precondition, nothing was written"
 //	@Failure      413  {object}  map[string]string  "Request body over 1GB; the body is an object with a message field"
 //	@Failure      500  {object}  ErrorResponse  "Internal server error"
 //	@Failure      503  {object}  ErrorResponse  "Retries exhausted; the request may be retried"
@@ -164,22 +196,54 @@ func (e *Endpoints) setFromBody(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	res, err := e.db.SetKVs(c.Request().Context(), lo.Map(body, func(item KVSet, index int) types.KVSet {
-		return types.KVSet{
-			Keyspace:        item.Keyspace,
-			Key:             item.Key,
-			Value:           types.JSON(item.Value),
-			IsDeleted:       item.IsDeleted,
-			ExpectedVersion: item.ExpectedVersion,
-			ExpiresAt:       toExpireMarker(item.ExpiresAt),
+	values := make([]types.KVSet, 0, len(body))
+	for _, item := range body {
+		var expectedPrecondition *jqf.Filter
+		if item.ExpectedPrecondition != nil {
+			expectedPrecondition, err = jqf.Parse(*item.ExpectedPrecondition)
+			if err != nil {
+				return c.JSON(http.StatusBadRequest,
+					errorBody(fmt.Errorf("parsing expected precondition of key %s: %w", item.Key, err)))
+			}
 		}
-	}), setOpts...)
+
+		values = append(values, types.KVSet{
+			Keyspace:             item.Keyspace,
+			Key:                  item.Key,
+			Value:                types.JSON(item.Value),
+			IsDeleted:            item.IsDeleted,
+			ExpectedVersion:      item.ExpectedVersion,
+			ExpectedPrecondition: expectedPrecondition,
+			ExpiresAt:            toExpireMarker(item.ExpiresAt),
+		})
+	}
+
+	res, err := e.db.SetKVs(c.Request().Context(), values, setOpts...)
 	if err != nil {
-		return respondError(c, err)
+		return respondSetError(c, err)
 	}
 
 	return c.JSON(http.StatusOK, SetVersion{
 		Version: res.Version,
+	})
+}
+
+func respondSetError(c *echo.Context, err error) error {
+	preconditionErr, ok := errors.AsType[*morodb.PreconditionError](err)
+	if !ok {
+		return respondError(c, err)
+	}
+
+	return c.JSON(http.StatusPreconditionFailed, PreconditionFailedResponse{
+		Error: err.Error(),
+		Failures: lo.Map(preconditionErr.Failures, func(item morodb.PreconditionFailure, _ int) PreconditionFailure {
+			return PreconditionFailure{
+				Keyspace:       item.Keyspace,
+				Key:            item.Key,
+				CurrentVersion: item.CurrentVersion,
+				Reason:         item.Reason,
+			}
+		}),
 	})
 }
 
@@ -206,6 +270,20 @@ func setOptions(c *echo.Context) ([]morodb.SetOption, error) {
 		}, nil
 	}
 	return nil, nil
+}
+
+func expectPreconditionFromQuery(c *echo.Context) (*jqf.Filter, error) {
+	const expectPreconditionQueryParam = "expect-precondition"
+	// an empty one is rejected, ignoring it would write without the condition
+	if !c.QueryParams().Has(expectPreconditionQueryParam) {
+		return nil, nil
+	}
+
+	filter, err := jqf.Parse(c.QueryParam(expectPreconditionQueryParam))
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", expectPreconditionQueryParam, err)
+	}
+	return filter, nil
 }
 
 func expireMarkerFromQuery(c *echo.Context) (*expiremarker.ExpireMarker, error) {

@@ -108,8 +108,10 @@ func TestGrpc_InvalidInput(t *testing.T) {
 		{"set not an object", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: []byte(`[1]`)}), "invalid value"},
 		{"set duplicate", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}, &morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}), "duplicate key"},
 		{"set delete with value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Value: value}), "value must not be set"},
-		{"set delete new", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, ExpectedVersion: new(uint64(0))}), "must be greater than zero"},
+		{"set delete new", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}}), "must be greater than zero"},
 		{"set delete expires", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5}}), "expires at must not be set"},
+		{"set expected_precondition", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: "age >"}}), "invalid expected_precondition"},
+		{"set expected_precondition empty", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: ""}}), "invalid expected_precondition"},
 		{"set zero ttl", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_TtlSeconds{}}), "ttl must be bigger than 0"},
 		{"set expires_at", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{
 			ExpiresAt: &timestamppb.Timestamp{Nanos: -1},

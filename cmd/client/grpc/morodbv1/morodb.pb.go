@@ -78,9 +78,9 @@ type KV struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Keyspace string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
 	Key      string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Version  uint64                 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
 	// JSON object
-	Value   []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Version uint64 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
+	Value []byte `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`
 	// Not set when the key does not expire
 	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -131,18 +131,18 @@ func (x *KV) GetKey() string {
 	return ""
 }
 
-func (x *KV) GetValue() []byte {
-	if x != nil {
-		return x.Value
-	}
-	return nil
-}
-
 func (x *KV) GetVersion() uint64 {
 	if x != nil {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *KV) GetValue() []byte {
+	if x != nil {
+		return x.Value
+	}
+	return nil
 }
 
 func (x *KV) GetExpiresAt() *timestamppb.Timestamp {
@@ -681,7 +681,7 @@ type SetKVsRequest struct {
 	// Group with concurrent writes: higher throughput, but the call takes longer.
 	// If concurrent writes in the same batch have the same key, only the last one is stored.
 	// The earlier ones are dropped, but their calls still succeed.
-	// Cannot be combined with expected_version
+	// Cannot be combined with expected_version or expected_precondition
 	Batch         bool `protobuf:"varint,2,opt,name=batch,proto3" json:"batch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -740,10 +740,13 @@ type KVSet struct {
 	// is replaced by the time of the write, as an RFC3339 string in UTC
 	Value     []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
 	IsDeleted bool   `protobuf:"varint,4,opt,name=is_deleted,json=isDeleted,proto3" json:"is_deleted,omitempty"`
-	// Only write if this is the current version of the key, 0 means that the key must not exist.
-	// Nothing is written if any key does not match.
-	// At most 10240 values in a single request can have it
-	ExpectedVersion *uint64 `protobuf:"varint,5,opt,name=expected_version,json=expectedVersion,proto3,oneof" json:"expected_version,omitempty"`
+	// Nothing is written if any key does not match, at most 10240 values in a single request can have one
+	//
+	// Types that are valid to be assigned to Expected:
+	//
+	//	*KVSet_ExpectedVersion
+	//	*KVSet_ExpectedPrecondition
+	Expected isKVSet_Expected `protobuf_oneof:"expected"`
 	// When the key expires, must not be set when is_deleted is true
 	//
 	// Types that are valid to be assigned to Expires:
@@ -813,11 +816,29 @@ func (x *KVSet) GetIsDeleted() bool {
 	return false
 }
 
+func (x *KVSet) GetExpected() isKVSet_Expected {
+	if x != nil {
+		return x.Expected
+	}
+	return nil
+}
+
 func (x *KVSet) GetExpectedVersion() uint64 {
-	if x != nil && x.ExpectedVersion != nil {
-		return *x.ExpectedVersion
+	if x != nil {
+		if x, ok := x.Expected.(*KVSet_ExpectedVersion); ok {
+			return x.ExpectedVersion
+		}
 	}
 	return 0
+}
+
+func (x *KVSet) GetExpectedPrecondition() string {
+	if x != nil {
+		if x, ok := x.Expected.(*KVSet_ExpectedPrecondition); ok {
+			return x.ExpectedPrecondition
+		}
+	}
+	return ""
 }
 
 func (x *KVSet) GetExpires() isKVSet_Expires {
@@ -845,18 +866,36 @@ func (x *KVSet) GetTtlSeconds() uint64 {
 	return 0
 }
 
+type isKVSet_Expected interface {
+	isKVSet_Expected()
+}
+
+type KVSet_ExpectedVersion struct {
+	// Only write if this is the current version of the key, 0 means that the key must not exist
+	ExpectedVersion uint64 `protobuf:"varint,5,opt,name=expected_version,json=expectedVersion,proto3,oneof"`
+}
+
+type KVSet_ExpectedPrecondition struct {
+	// jqf expression, only write if the current value of the key matches it. A key that does not exist never matches
+	ExpectedPrecondition string `protobuf:"bytes,6,opt,name=expected_precondition,json=expectedPrecondition,proto3,oneof"`
+}
+
+func (*KVSet_ExpectedVersion) isKVSet_Expected() {}
+
+func (*KVSet_ExpectedPrecondition) isKVSet_Expected() {}
+
 type isKVSet_Expires interface {
 	isKVSet_Expires()
 }
 
 type KVSet_ExpiresAt struct {
 	// The precision is in seconds
-	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3,oneof"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expires_at,json=expiresAt,proto3,oneof"`
 }
 
 type KVSet_TtlSeconds struct {
 	// Seconds from the time of the write, must be greater than 0
-	TtlSeconds uint64 `protobuf:"varint,7,opt,name=ttl_seconds,json=ttlSeconds,proto3,oneof"`
+	TtlSeconds uint64 `protobuf:"varint,8,opt,name=ttl_seconds,json=ttlSeconds,proto3,oneof"`
 }
 
 func (*KVSet_ExpiresAt) isKVSet_Expires() {}
@@ -1103,13 +1142,13 @@ func (x *WatchKVsResponse) GetValues() []*WatchedKV {
 }
 
 type WatchedKV struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Keyspace string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
-	Key      string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Keyspace  string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
+	Key       string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Version   uint64                 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	IsDeleted bool                   `protobuf:"varint,4,opt,name=is_deleted,json=isDeleted,proto3" json:"is_deleted,omitempty"`
 	// JSON object, empty when is_deleted is true
-	Value     []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	Version   uint64 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
-	IsDeleted bool   `protobuf:"varint,5,opt,name=is_deleted,json=isDeleted,proto3" json:"is_deleted,omitempty"`
+	Value []byte `protobuf:"bytes,5,opt,name=value,proto3" json:"value,omitempty"`
 	// Not set when the key does not expire. Once it expires, a delete is sent only when specific keys are watched
 	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1160,13 +1199,6 @@ func (x *WatchedKV) GetKey() string {
 	return ""
 }
 
-func (x *WatchedKV) GetValue() []byte {
-	if x != nil {
-		return x.Value
-	}
-	return nil
-}
-
 func (x *WatchedKV) GetVersion() uint64 {
 	if x != nil {
 		return x.Version
@@ -1179,6 +1211,13 @@ func (x *WatchedKV) GetIsDeleted() bool {
 		return x.IsDeleted
 	}
 	return false
+}
+
+func (x *WatchedKV) GetValue() []byte {
+	if x != nil {
+		return x.Value
+	}
+	return nil
 }
 
 func (x *WatchedKV) GetExpiresAt() *timestamppb.Timestamp {
@@ -1550,7 +1589,7 @@ func (x *NewSnapshotReadResponse) GetSnapshot() *Snapshot {
 
 type GetSnapshotReadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2097,9 +2136,9 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x03key\x18\x02 \x01(\tR\x03key\"\x9d\x01\n" +
 	"\x02KV\x12\x1a\n" +
 	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\fR\x05value\x12\x18\n" +
-	"\aversion\x18\x04 \x01(\x04R\aversion\x129\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x04R\aversion\x12\x14\n" +
+	"\x05value\x18\x04 \x01(\fR\x05value\x129\n" +
 	"\n" +
 	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"@\n" +
 	"\x14ListKeyspacesRequest\x12(\n" +
@@ -2137,20 +2176,22 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\v2\r.morodb.v1.KVR\x05value\"O\n" +
 	"\rSetKVsRequest\x12(\n" +
 	"\x06values\x18\x01 \x03(\v2\x10.morodb.v1.KVSetR\x06values\x12\x14\n" +
-	"\x05batch\x18\x02 \x01(\bR\x05batch\"\x9a\x02\n" +
+	"\x05batch\x18\x02 \x01(\bR\x05batch\"\xc5\x02\n" +
 	"\x05KVSet\x12\x1a\n" +
 	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\fR\x05value\x12\x1d\n" +
 	"\n" +
-	"is_deleted\x18\x04 \x01(\bR\tisDeleted\x12.\n" +
-	"\x10expected_version\x18\x05 \x01(\x04H\x01R\x0fexpectedVersion\x88\x01\x01\x12;\n" +
+	"is_deleted\x18\x04 \x01(\bR\tisDeleted\x12+\n" +
+	"\x10expected_version\x18\x05 \x01(\x04H\x00R\x0fexpectedVersion\x125\n" +
+	"\x15expected_precondition\x18\x06 \x01(\tH\x00R\x14expectedPrecondition\x12;\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\texpiresAt\x12!\n" +
-	"\vttl_seconds\x18\a \x01(\x04H\x00R\n" +
-	"ttlSecondsB\t\n" +
-	"\aexpiresB\x13\n" +
-	"\x11_expected_version\"*\n" +
+	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampH\x01R\texpiresAt\x12!\n" +
+	"\vttl_seconds\x18\b \x01(\x04H\x01R\n" +
+	"ttlSecondsB\n" +
+	"\n" +
+	"\bexpectedB\t\n" +
+	"\aexpires\"*\n" +
 	"\x0eSetKVsResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\"\xcf\x01\n" +
 	"\x0fWatchKVsRequest\x12\x1c\n" +
@@ -2167,11 +2208,11 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x06values\x18\x01 \x03(\v2\x14.morodb.v1.WatchedKVR\x06values\"\xc3\x01\n" +
 	"\tWatchedKV\x12\x1a\n" +
 	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\fR\x05value\x12\x18\n" +
-	"\aversion\x18\x04 \x01(\x04R\aversion\x12\x1d\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x04R\aversion\x12\x1d\n" +
 	"\n" +
-	"is_deleted\x18\x05 \x01(\bR\tisDeleted\x129\n" +
+	"is_deleted\x18\x04 \x01(\bR\tisDeleted\x12\x14\n" +
+	"\x05value\x18\x05 \x01(\fR\x05value\x129\n" +
 	"\n" +
 	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x7f\n" +
 	"\x17ExplainFilterKVsRequest\x12\x16\n" +
@@ -2193,9 +2234,9 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x06frozen\x18\x02 \x01(\bR\x06frozen\"\x18\n" +
 	"\x16NewSnapshotReadRequest\"J\n" +
 	"\x17NewSnapshotReadResponse\x12/\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\".\n" +
+	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"(\n" +
 	"\x16GetSnapshotReadRequest\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02idJ\x04\b\x01\x10\x02\"J\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"J\n" +
 	"\x17GetSnapshotReadResponse\x12/\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"\x1a\n" +
 	"\x18NewSnapshotFreezeRequest\"L\n" +
@@ -2362,6 +2403,8 @@ func file_morodbv1_morodb_proto_init() {
 	}
 	file_morodbv1_morodb_proto_msgTypes[10].OneofWrappers = []any{}
 	file_morodbv1_morodb_proto_msgTypes[13].OneofWrappers = []any{
+		(*KVSet_ExpectedVersion)(nil),
+		(*KVSet_ExpectedPrecondition)(nil),
 		(*KVSet_ExpiresAt)(nil),
 		(*KVSet_TtlSeconds)(nil),
 	}

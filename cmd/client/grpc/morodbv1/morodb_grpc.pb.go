@@ -43,8 +43,9 @@ const (
 //
 // Errors:
 //
-//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. expected_version does not match,
-//	                  or compaction is running for SetSettings, NewSnapshotFreeze and GetSnapshotFreeze)
+//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
+//	                  NewSnapshotFreeze and GetSnapshotFreeze)
+//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
 //
@@ -264,8 +265,9 @@ func (c *moroDBClient) SetSettings(ctx context.Context, in *SetSettingsRequest, 
 //
 // Errors:
 //
-//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. expected_version does not match,
-//	                  or compaction is running for SetSettings, NewSnapshotFreeze and GetSnapshotFreeze)
+//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
+//	                  NewSnapshotFreeze and GetSnapshotFreeze)
+//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
 //

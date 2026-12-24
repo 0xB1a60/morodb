@@ -145,13 +145,26 @@ func (s *Service) SetKVs(ctx context.Context, req *morodbv1.SetKVsRequest) (*mor
 			return nil, err
 		}
 
+		var expectedVersion *uint64
+		var expectedPrecondition *jqf.Filter
+		switch expected := item.GetExpected().(type) {
+		case *morodbv1.KVSet_ExpectedVersion:
+			expectedVersion = &expected.ExpectedVersion
+		case *morodbv1.KVSet_ExpectedPrecondition:
+			expectedPrecondition, err = jqf.Parse(expected.ExpectedPrecondition)
+			if err != nil {
+				return nil, status.Errorf(codes.InvalidArgument, "invalid expected_precondition for key: %s: %v", item.GetKey(), err)
+			}
+		}
+
 		values = append(values, types.KVSet{
-			Keyspace:        item.GetKeyspace(),
-			Key:             item.GetKey(),
-			Value:           item.GetValue(),
-			IsDeleted:       item.GetIsDeleted(),
-			ExpectedVersion: item.ExpectedVersion,
-			ExpiresAt:       expiresAt,
+			Keyspace:             item.GetKeyspace(),
+			Key:                  item.GetKey(),
+			Value:                item.GetValue(),
+			IsDeleted:            item.GetIsDeleted(),
+			ExpectedVersion:      expectedVersion,
+			ExpectedPrecondition: expectedPrecondition,
+			ExpiresAt:            expiresAt,
 		})
 	}
 

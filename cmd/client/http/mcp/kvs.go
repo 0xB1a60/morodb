@@ -210,17 +210,18 @@ type ExpiresAt struct {
 }
 
 type KVSet struct {
-	Keyspace        string                 `json:"keyspace" jsonschema:"keyspace to write to, created if it does not exist"`
-	Key             string                 `json:"key"`
-	Value           sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC"`
-	IsDeleted       bool                   `json:"is_deleted,omitempty" jsonschema:"delete the key, value and expires_at must be omitted"`
-	ExpectedVersion *uint64                `json:"expected_version,omitempty" jsonschema:"only write if this is the current version of the key, 0 means the key must not exist. If any key does not match nothing is written. At most 10240 values in a single call can have it"`
-	ExpiresAt       *ExpiresAt             `json:"expires_at,omitempty" jsonschema:"when the key expires, set either time or ttl. Without it the key never expires"`
+	Keyspace             string                 `json:"keyspace" jsonschema:"keyspace to write to, created if it does not exist"`
+	Key                  string                 `json:"key"`
+	Value                sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC"`
+	IsDeleted            bool                   `json:"is_deleted,omitempty" jsonschema:"delete the key, value and expires_at must be omitted"`
+	ExpectedVersion      *uint64                `json:"expected_version,omitempty" jsonschema:"only write if this is the current version of the key, 0 means the key must not exist. If any key does not match nothing is written. At most 10240 values in a single call can have it or expected_precondition"`
+	ExpectedPrecondition *string                `json:"expected_precondition,omitempty" jsonschema:"jqf expression, see the filter of list_kvs. Only write if the current value of the key matches it, a key that does not exist never matches. Cannot be combined with expected_version. If any key does not match nothing is written"`
+	ExpiresAt            *ExpiresAt             `json:"expires_at,omitempty" jsonschema:"when the key expires, set either time or ttl. Without it the key never expires"`
 }
 
 type SetKVsInput struct {
 	Values []KVSet `json:"values" jsonschema:"changes to apply, at least one and without duplicate keys"`
-	Batch  bool    `json:"batch,omitempty" jsonschema:"group with concurrent writes: higher throughput, but the call takes longer. If concurrent writes have the same key only the last one is stored, the earlier ones are dropped but their calls still succeed. Cannot be used with expected_version"`
+	Batch  bool    `json:"batch,omitempty" jsonschema:"group with concurrent writes: higher throughput, but the call takes longer. If concurrent writes have the same key only the last one is stored, the earlier ones are dropped but their calls still succeed. Cannot be used with expected_version or expected_precondition"`
 }
 
 type VersionOutput struct {
@@ -235,13 +236,22 @@ func (t *tools) setKVs(ctx context.Context, in SetKVsInput) (*VersionOutput, err
 			return nil, err
 		}
 
+		var expectedPrecondition *jqf.Filter
+		if item.ExpectedPrecondition != nil {
+			expectedPrecondition, err = jqf.Parse(*item.ExpectedPrecondition)
+			if err != nil {
+				return nil, invalidInput("invalid expected_precondition for key: %s: %w", item.Key, err)
+			}
+		}
+
 		values = append(values, types.KVSet{
-			Keyspace:        item.Keyspace,
-			Key:             item.Key,
-			Value:           types.JSON(item.Value),
-			IsDeleted:       item.IsDeleted,
-			ExpectedVersion: item.ExpectedVersion,
-			ExpiresAt:       expiresAt,
+			Keyspace:             item.Keyspace,
+			Key:                  item.Key,
+			Value:                types.JSON(item.Value),
+			IsDeleted:            item.IsDeleted,
+			ExpectedVersion:      item.ExpectedVersion,
+			ExpectedPrecondition: expectedPrecondition,
+			ExpiresAt:            expiresAt,
 		})
 	}
 

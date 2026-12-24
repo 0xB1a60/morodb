@@ -471,3 +471,20 @@ func TestMcp_InvalidInput(t *testing.T) {
 		})
 	}
 }
+
+func TestMcp_SetExpectedPrecondition(t *testing.T) {
+	t.Parallel()
+
+	session := newMcpSession(t, firstInstance)
+	in := lmcp.SetKVsInput{Values: []lmcp.KVSet{
+		{Keyspace: keyspaceName(t), Key: "key", Value: []byte(`{"n":2}`), ExpectedPrecondition: new("n = 1")},
+	}}
+
+	require.Contains(t, callToolErr(t, session, "set_kvs", in), "does not exist")
+	setKV(t, firstInstance, "key", map[string]any{"n": 1})
+	callTool[lmcp.VersionOutput](t, session, "set_kvs", in)
+	require.Contains(t, callToolErr(t, session, "set_kvs", in), "does not match")
+
+	in.Values[0].ExpectedPrecondition = new("n >")
+	require.Contains(t, callToolErr(t, session, "set_kvs", in), "invalid expected_precondition")
+}

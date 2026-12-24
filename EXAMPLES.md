@@ -122,13 +122,32 @@ _, err = db.SetKVs(ctx, []types.KVSet{
 })
 ```
 
-A version that does not match is a user error:
+### Set with an expected precondition
+
+`ExpectedPrecondition` only writes when the current value of the key matches a filter. A key that does not exist never matches. It cannot be combined with `ExpectedVersion` on the same key.
 
 ```go
-if dbErr, ok := errors.AsType[*morodb.Error](err); ok && dbErr.IsUser() {
-	fmt.Println("rejected:", dbErr)
+pending, err := jqf.Parse(`status = "pending"`)
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "jobs", Key: "job1", Value: types.JSON(`{"status":"running"}`), ExpectedPrecondition: pending},
+})
+```
+
+When a version or a precondition does not match nothing is written, and the error has every key that did not match:
+
+```go
+if failed, ok := errors.AsType[*morodb.PreconditionError](err); ok {
+	for _, failure := range failed.Failures {
+		fmt.Println(failure.Keyspace, failure.Key, failure.CurrentVersion, failure.Reason)
+	}
 }
 ```
+
+`IsPreconditionFailed` of `morodb.Error` reports the same without the keys.
 
 `IsRetriesExhausted` reports that the write lost every retry to concurrent writes, it can be retried.
 
@@ -415,6 +434,26 @@ curl -X PUT -H 'Content-Type: application/json' localhost:8080/kvs/set -d '[
 ]'
 ```
 
+Delete only if the current value matches a filter. `-G` sends the data as query parameters:
+
+```bash
+curl -G -X PUT localhost:8080/kvs/set/jobs/job1 --data-urlencode 'expect-precondition=status = "done"' -d 'delete=true'
+```
+
+The same condition in a body, here to claim a pending job:
+
+```bash
+curl -X PUT -H 'Content-Type: application/json' localhost:8080/kvs/set -d '[
+  {"keyspace": "jobs", "key": "job1", "value": {"status": "running"}, "expected_precondition": "status = \"pending\""}
+]'
+```
+
+When a version or a precondition does not match, the status is `412` and nothing is written:
+
+```json
+{"error":"setting values: precondition failed for jobs/job1: the value at version 7 does not match the expected precondition","failures":[{"keyspace":"jobs","key":"job1","current_version":7,"reason":"the value at version 7 does not match the expected precondition"}]}
+```
+
 Batched, with the concurrent writes of the instance:
 
 ```bash
@@ -612,7 +651,7 @@ The change stays pending until the next compaction:
 
 The standalone application serves gRPC on port `50051` (`MORODB_GRPC_PORT`), defined in [`morodb.proto`](cmd/client/grpc/morodbv1/morodb.proto). Server reflection is enabled, so tools such as [grpcurl](https://github.com/fullstorydev/grpcurl) need no proto file.
 
-Status codes: `INVALID_ARGUMENT` for user errors, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
+Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
 
 ### Go client
 
@@ -680,12 +719,13 @@ for {
 grpcurl -plaintext localhost:50051 list morodb.v1.MoroDB
 ```
 
-Set, with an expected version, a TTL and a delete:
+Set, with an expected version, an expected precondition, a TTL and a delete:
 
 ```bash
 grpcurl -plaintext -d '{"values": [
   {"keyspace": "users", "key": "alice", "value": "eyJuYW1lIjoiQWxpY2UiLCJhZ2UiOjMwfQ=="},
   {"keyspace": "users", "key": "carol", "value": "eyJuYW1lIjoiQ2Fyb2wifQ==", "expected_version": 0},
+  {"keyspace": "jobs", "key": "job1", "value": "eyJzdGF0dXMiOiJydW5uaW5nIn0=", "expected_precondition": "status = \"pending\""},
   {"keyspace": "sessions", "key": "abc123", "value": "eyJ1c2VyIjoiYWxpY2UifQ==", "ttl_seconds": 3600},
   {"keyspace": "sessions", "key": "def456", "is_deleted": true}
 ]}' localhost:50051 morodb.v1.MoroDB/SetKVs
