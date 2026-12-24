@@ -19,6 +19,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/vfs"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -1193,4 +1194,63 @@ func requireSync(t testing.TB, db *DatabaseTestImpl) changelog.StorageMetadata {
 	sm, err := db.changelogClient.Sync()
 	require.NoError(t, err)
 	return sm
+}
+
+// Windows reserves these names for devices, so their local directories are named differently there
+func TestCompact_ReservedWindowsNamesAsKeyspaces(t *testing.T) {
+	t.Parallel()
+
+	keyspaces := []string{"con", "nul", "aux", "com1"}
+	objectStorage := NewMemoryObjectStorage(false)
+	dataDir := t.TempDir()
+
+	open := func() *DatabaseImpl {
+		db, err := Open(t.Context(), ObjectStorageConfig{},
+			WithDataDirectory(dataDir), withCustomObjectStorageClient(objectStorage))
+		require.NoError(t, err)
+		return db.(*DatabaseImpl)
+	}
+	set := func(db *DatabaseImpl, keyspace string) {
+		_, err := db.SetKVs(t.Context(), []types.KVSet{
+			{Keyspace: keyspace, Key: "key", Value: toJson(t, map[string]any{"id": uuid.NewString()})},
+		})
+		require.NoError(t, err)
+	}
+	requireReadable := func(db *DatabaseImpl) {
+		for _, keyspace := range keyspaces {
+			kvs, err := db.GetKVs(t.Context(), []types.KVGet{{Keyspace: keyspace, Key: "key"}})
+			require.NoError(t, err)
+			require.Len(t, kvs, 1)
+		}
+	}
+
+	db := open()
+	// twice, so that the second compaction rewrites the existing blocks
+	for range 2 {
+		for _, keyspace := range keyspaces {
+			set(db, keyspace)
+		}
+		// the last changelog is kept after a compaction, so it must not be the one with the keys
+		set(db, "other")
+
+		_, err := db.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
+		require.NoError(t, err)
+		requireReadable(db)
+	}
+	require.NoError(t, db.Close(t.Context()))
+
+	// the names in the object storage are the original ones
+	stored := make(map[string]struct{})
+	for object, err := range objectStorage.ListObjects(t.Context(), objectstorage.ListObjectsOptions{Prefix: new(block.Dir + "/")}) {
+		require.NoError(t, err)
+		stored[strings.Split(object.Key, "/")[1]] = struct{}{}
+	}
+	for _, keyspace := range keyspaces {
+		require.Contains(t, stored, keyspace)
+	}
+
+	// the local blocks are kept and used after a restart
+	db = open()
+	requireReadable(db)
+	require.NoError(t, db.Close(t.Context()))
 }

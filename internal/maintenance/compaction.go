@@ -229,8 +229,6 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 		}
 	}
 
-	compactionPath := c.vfsClient.Resolve(compactionDir)
-
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.NumCPU())
 
@@ -261,7 +259,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 				return fmt.Errorf("copying block: %w", err)
 			}
 
-			blockPath := filepath.Join(compactionPath, keyspaceDir, blockFile.Name) + block.FileExtension
+			blockPath := c.vfsClient.Resolve(compactionDir, keyspaceDir, blockFile.Name) + block.FileExtension
 
 			wb, err := writeblock.Load(gCtx, c.tracer, blockPath, &blockFile)
 			if err != nil {
@@ -288,8 +286,6 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 // addBlocksForNewKeyspaces adds an empty block for each keyspace the log has live keys for but no block yet
 func (c *Client) addBlocksForNewKeyspaces(ctx context.Context, ml *mergelog.MergeLog, blocksByKeyspace map[string][]*writeblock.Block,
 	takenBlockNames *primitive.SyncMap[string, struct{}]) error {
-	compactionPath := c.vfsClient.Resolve(compactionDir)
-
 	for _, keyspace := range ml.Keyspaces() {
 		if _, ok := blocksByKeyspace[keyspace]; ok {
 			continue
@@ -309,7 +305,7 @@ func (c *Client) addBlocksForNewKeyspaces(ctx context.Context, ml *mergelog.Merg
 			return fmt.Errorf("creating compaction directory of keyspace %s: %w", keyspace, err)
 		}
 
-		blockPath := filepath.Join(compactionPath, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
+		blockPath := c.vfsClient.Resolve(compactionDir, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
 
 		wb, err := writeblock.Load(ctx, c.tracer, blockPath, nil)
 		if err != nil {

@@ -27,7 +27,7 @@ func (lfs *LocalFS) ListFiles(dir string) (map[string]os.FileInfo, error) {
 		}
 
 		for _, entry := range entries {
-			relPath := path.Join(current, entry.Name())
+			relPath := path.Join(current, fromDiskName(entry.Name()))
 
 			if entry.IsDir() {
 				dirs = append(dirs, relPath)
