@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"runtime"
 	"sort"
 	"sync/atomic"
 	"testing"
@@ -741,6 +742,10 @@ func (f *failingStatStorage) StatObject(ctx context.Context, objectName string) 
 
 func TestList_FilterWithIterationError(t *testing.T) {
 	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("a log is downloaded after its write on Windows, which already gives its write timestamp, so there is no stat to fail")
+	}
 
 	objectStorage := &failingStatStorage{memoryObjectStorage: NewMemoryObjectStorage(false)}
 

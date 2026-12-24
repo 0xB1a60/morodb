@@ -53,16 +53,10 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("fails when base dir is not writable", func(t *testing.T) {
-		if os.Getuid() == 0 {
-			t.Skip("skipping permission test when running as root")
-		}
-
-		parent := t.TempDir()
-		baseDir := filepath.Join(parent, "readonly")
-		require.NoError(t, os.Mkdir(baseDir, 0555))
-		t.Cleanup(func() {
-			_ = os.Chmod(baseDir, 0755)
-		})
+		// a directory in place of the test file makes writing it fail on every system and for every user,
+		// permissions do not: Windows ignores them on directories and root bypasses them
+		baseDir := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(baseDir, ".writetest"), 0755))
 
 		_, err := New(baseDir)
 		require.Error(t, err)
