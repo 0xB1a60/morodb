@@ -608,6 +608,10 @@ func (c *Client) downloadChange(ctx context.Context, version uint64) (*MetadataC
 	}
 
 	mc := ParseObjectMetadata(logObject.Info.Metadata)
+
+	if err = checksum.Verify(c.vfsClient.Resolve(filePath), *mc.Checksum); err != nil {
+		return nil, fmt.Errorf("verifying downloaded log file(%s): %w", filePath, err)
+	}
 	c.pendingMetadata.Store(position, mc)
 
 	c.rememberWriteTimestamp(version, logObject.Info.LastModified)

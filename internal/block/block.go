@@ -301,7 +301,7 @@ func (c *Client) ensureLocal(ctx context.Context, filePath string, expectedCheck
 	}
 
 	if err = checksum.Verify(c.vfsClient.Resolve(filePath), expectedChecksum); err != nil {
-		log.Panicf("BUG: downloaded file is corrupted(%s): %v", filePath, err)
+		return fmt.Errorf("verifying downloaded file(%s): %w", filePath, err)
 	}
 	return nil
 }
