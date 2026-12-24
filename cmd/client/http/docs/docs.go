@@ -881,7 +881,7 @@ const docTemplate = `{
         },
         "/kvs/set": {
             "put": {
-                "description": "Creates, updates or deletes one or more keys across one or more keyspaces in a single call.\nThe request body is a JSON array; each item names a keyspace and key and carries its own value,\ndeletion flag, expected version and expiry.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside a value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nAt least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.\nAt most 10240 items can have an expected version.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nReturns a single version for the whole write.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates or deletes one or more keys across one or more keyspaces in a single call.\nThe request body is a JSON array; each item names a keyspace and key and carries its own value,\ndeletion flag, expected version, expected precondition and expiry.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside a value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nAt least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.\nAt most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nReturns a single version for the whole write.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -908,7 +908,7 @@ const docTemplate = `{
                     {
                         "type": "boolean",
                         "default": false,
-                        "description": "Apply the write using batch mode; cannot be combined with expected versions",
+                        "description": "Apply the write using batch mode; cannot be combined with expected versions or preconditions",
                         "name": "X-BATCH",
                         "in": "header"
                     }
@@ -921,9 +921,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request body or header, or user error (e.g. version mismatch)",
+                        "description": "Invalid request body or header, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "A key does not match its expected version or precondition, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
                     },
                     "413": {
@@ -950,7 +956,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates, updates or deletes one or more keys across one or more keyspaces in a single call.\nThe request body is a JSON array; each item names a keyspace and key and carries its own value,\ndeletion flag, expected version and expiry.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside a value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nAt least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.\nAt most 10240 items can have an expected version.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nReturns a single version for the whole write.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates or deletes one or more keys across one or more keyspaces in a single call.\nThe request body is a JSON array; each item names a keyspace and key and carries its own value,\ndeletion flag, expected version, expected precondition and expiry.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside a value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nAt least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.\nAt most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nReturns a single version for the whole write.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -977,7 +983,7 @@ const docTemplate = `{
                     {
                         "type": "boolean",
                         "default": false,
-                        "description": "Apply the write using batch mode; cannot be combined with expected versions",
+                        "description": "Apply the write using batch mode; cannot be combined with expected versions or preconditions",
                         "name": "X-BATCH",
                         "in": "header"
                     }
@@ -990,9 +996,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request body or header, or user error (e.g. version mismatch)",
+                        "description": "Invalid request body or header, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "A key does not match its expected version or precondition, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
                     },
                     "413": {
@@ -1021,7 +1033,7 @@ const docTemplate = `{
         },
         "/kvs/set/{keyspace}/{key}": {
             "put": {
-                "description": "Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:\na JSON object of at most 16 MiB, with no whitespace before the opening brace.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside the value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nUse the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.\nUse expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.\nAn expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nUse expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. ` + "`" + `2026-12-31T23:59:59Z` + "`" + `, any fraction of a second is dropped)\nor after a TTL in seconds, written as ` + "`" + `+` + "`" + ` followed by an integer greater than 0.\nThe ` + "`" + `+` + "`" + ` must be URL-encoded, e.g. ` + "`" + `expires-at=%2B60` + "`" + ` for 60 seconds.\nReturns the new version of the key.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:\na JSON object of at most 16 MiB, with no whitespace before the opening brace.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside the value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nUse the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.\nUse expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.\nAn expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.\nUse expect-precondition to only write if the key's current value matches a jqf filter, e.g. ` + "`" + `status = \"pending\"` + "`" + `.\nA key that does not exist never matches. expect-precondition cannot be combined with expect-version or X-BATCH.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nUse expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. ` + "`" + `2026-12-31T23:59:59Z` + "`" + `, any fraction of a second is dropped)\nor after a TTL in seconds, written as ` + "`" + `+` + "`" + ` followed by an integer greater than 0.\nThe ` + "`" + `+` + "`" + ` must be URL-encoded, e.g. ` + "`" + `expires-at=%2B60` + "`" + ` for 60 seconds.\nReturns the new version of the key.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1063,6 +1075,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "jqf filter expression (URL-encoded), only apply the write if the key's current value matches it",
+                        "name": "expect-precondition",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Expiry: an RFC3339 timestamp in UTC with a precision of seconds, or + (URL-encoded as %2B) followed by a number of seconds",
                         "name": "expires-at",
                         "in": "query"
@@ -1078,7 +1096,7 @@ const docTemplate = `{
                     {
                         "type": "boolean",
                         "default": false,
-                        "description": "Apply the write using batch mode; cannot be combined with expected versions",
+                        "description": "Apply the write using batch mode; cannot be combined with an expected version or precondition",
                         "name": "X-BATCH",
                         "in": "header"
                     }
@@ -1091,9 +1109,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid query parameter, header or body, or user error (e.g. version mismatch)",
+                        "description": "Invalid query parameter, header or body, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "The key does not match expect-version or expect-precondition, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
                     },
                     "413": {
@@ -1120,7 +1144,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:\na JSON object of at most 16 MiB, with no whitespace before the opening brace.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside the value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nUse the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.\nUse expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.\nAn expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nUse expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. ` + "`" + `2026-12-31T23:59:59Z` + "`" + `, any fraction of a second is dropped)\nor after a TTL in seconds, written as ` + "`" + `+` + "`" + ` followed by an integer greater than 0.\nThe ` + "`" + `+` + "`" + ` must be URL-encoded, e.g. ` + "`" + `expires-at=%2B60` + "`" + ` for 60 seconds.\nReturns the new version of the key.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:\na JSON object of at most 16 MiB, with no whitespace before the opening brace.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside the value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nUse the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.\nUse expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.\nAn expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.\nUse expect-precondition to only write if the key's current value matches a jqf filter, e.g. ` + "`" + `status = \"pending\"` + "`" + `.\nA key that does not exist never matches. expect-precondition cannot be combined with expect-version or X-BATCH.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nUse expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. ` + "`" + `2026-12-31T23:59:59Z` + "`" + `, any fraction of a second is dropped)\nor after a TTL in seconds, written as ` + "`" + `+` + "`" + ` followed by an integer greater than 0.\nThe ` + "`" + `+` + "`" + ` must be URL-encoded, e.g. ` + "`" + `expires-at=%2B60` + "`" + ` for 60 seconds.\nReturns the new version of the key.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1162,6 +1186,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "jqf filter expression (URL-encoded), only apply the write if the key's current value matches it",
+                        "name": "expect-precondition",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Expiry: an RFC3339 timestamp in UTC with a precision of seconds, or + (URL-encoded as %2B) followed by a number of seconds",
                         "name": "expires-at",
                         "in": "query"
@@ -1177,7 +1207,7 @@ const docTemplate = `{
                     {
                         "type": "boolean",
                         "default": false,
-                        "description": "Apply the write using batch mode; cannot be combined with expected versions",
+                        "description": "Apply the write using batch mode; cannot be combined with an expected version or precondition",
                         "name": "X-BATCH",
                         "in": "header"
                     }
@@ -1190,9 +1220,15 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid query parameter, header or body, or user error (e.g. version mismatch)",
+                        "description": "Invalid query parameter, header or body, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "The key does not match expect-version or expect-precondition, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
                     },
                     "413": {
@@ -1605,6 +1641,10 @@ const docTemplate = `{
                 "keyspace"
             ],
             "properties": {
+                "expected_precondition": {
+                    "description": "jqf filter expression, only write if the current value of the key matches it.\nA key that does not exist never matches. Cannot be combined with expected_version.\nHas the same limits as expected_version.",
+                    "type": "string"
+                },
                 "expected_version": {
                     "description": "Only write if the current version equals this value. 0 means that the key must not exist.\nCannot be 0 when deleting, and cannot be combined with X-BATCH.\nAt most 10240 items in a single request can have it.",
                     "type": "integer"
@@ -1761,6 +1801,49 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "endpoints.PreconditionFailedResponse": {
+            "type": "object",
+            "required": [
+                "error",
+                "failures"
+            ],
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "failures": {
+                    "description": "Every key that did not match its expected version or precondition",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.PreconditionFailure"
+                    }
+                }
+            }
+        },
+        "endpoints.PreconditionFailure": {
+            "type": "object",
+            "required": [
+                "current_version",
+                "key",
+                "keyspace",
+                "reason"
+            ],
+            "properties": {
+                "current_version": {
+                    "description": "0 when the key does not exist",
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "keyspace": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
                 }
             }
         },

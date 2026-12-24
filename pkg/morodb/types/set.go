@@ -5,6 +5,7 @@ import (
 
 	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
+	"github.com/0xB1a60/morodb/pkg/jqf"
 )
 
 type KVSet struct {
@@ -15,12 +16,17 @@ type KVSet struct {
 	IsDeleted bool
 
 	// ExpectedVersion is the version the key must currently have, 0 means the key should not exist.
-	// At most 10240 values in a single set can have it.
+	// At most 10240 values in a single set can have it or ExpectedPrecondition.
 	ExpectedVersion *uint64
-	ExpiresAt       *expiremarker.ExpireMarker
+
+	// ExpectedPrecondition is a filter the current value of the key must match. It never matches a key that does not
+	// exist or has expired, not even with a "not present" condition. Cannot be combined with ExpectedVersion.
+	ExpectedPrecondition *jqf.Filter
+
+	ExpiresAt *expiremarker.ExpireMarker
 }
 
-// KVCompareAndSet is a KVSet without ExpectedVersion, as compare and set
+// KVCompareAndSet is a KVSet without ExpectedVersion and ExpectedPrecondition, as compare and set
 // already guarantees that nothing has changed since the keys were read.
 type KVCompareAndSet struct {
 	Keyspace string
@@ -87,6 +93,16 @@ func ValidateKVSet(values []KVSet) error {
 			return fmt.Errorf("duplicate key detected: %s/%s", value.Keyspace, value.Key)
 		}
 		idx[ck] = struct{}{}
+
+		if value.ExpectedPrecondition != nil {
+			if value.ExpectedPrecondition.Raw == "" {
+				return fmt.Errorf("expected precondition must not be empty for key: %s", value.Key)
+			}
+
+			if value.ExpectedVersion != nil {
+				return fmt.Errorf("either expected version or expected precondition must be specified, not both, for key: %s", value.Key)
+			}
+		}
 
 		if value.IsDeleted {
 			if value.ExpectedVersion != nil && *value.ExpectedVersion == 0 {

@@ -20,6 +20,8 @@ func statusCode(err error) int {
 		switch {
 		case dbErr.IsUser():
 			return http.StatusBadRequest
+		case dbErr.IsPreconditionFailed():
+			return http.StatusPreconditionFailed
 		case dbErr.IsRetriesExhausted():
 			return http.StatusServiceUnavailable
 		default:

@@ -45,6 +45,12 @@ definitions:
     type: object
   endpoints.KVSet:
     properties:
+      expected_precondition:
+        description: |-
+          jqf filter expression, only write if the current value of the key matches it.
+          A key that does not exist never matches. Cannot be combined with expected_version.
+          Has the same limits as expected_version.
+        type: string
       expected_version:
         description: |-
           Only write if the current version equals this value. 0 means that the key must not exist.
@@ -161,6 +167,36 @@ definitions:
     - key
     - value
     - version
+    type: object
+  endpoints.PreconditionFailedResponse:
+    properties:
+      error:
+        type: string
+      failures:
+        description: Every key that did not match its expected version or precondition
+        items:
+          $ref: '#/definitions/endpoints.PreconditionFailure'
+        type: array
+    required:
+    - error
+    - failures
+    type: object
+  endpoints.PreconditionFailure:
+    properties:
+      current_version:
+        description: 0 when the key does not exist
+        type: integer
+      key:
+        type: string
+      keyspace:
+        type: string
+      reason:
+        type: string
+    required:
+    - current_version
+    - key
+    - keyspace
+    - reason
     type: object
   endpoints.ReadSettingsResult:
     properties:
@@ -916,11 +952,11 @@ paths:
       description: |-
         Creates, updates or deletes one or more keys across one or more keyspaces in a single call.
         The request body is a JSON array; each item names a keyspace and key and carries its own value,
-        deletion flag, expected version and expiry.
+        deletion flag, expected version, expected precondition and expiry.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
-        At most 10240 items can have an expected version.
+        At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
         Returns a single version for the whole write.
         Both PUT and POST are accepted.
@@ -935,7 +971,7 @@ paths:
           type: array
       - default: false
         description: Apply the write using batch mode; cannot be combined with expected
-          versions
+          versions or preconditions
         in: header
         name: X-BATCH
         type: boolean
@@ -947,10 +983,14 @@ paths:
           schema:
             $ref: '#/definitions/endpoints.SetVersion'
         "400":
-          description: Invalid request body or header, or user error (e.g. version
-            mismatch)
+          description: Invalid request body or header, or user error
           schema:
             $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: A key does not match its expected version or precondition,
+            nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
         "413":
           description: Request body over 1GB; the body is an object with a message
             field
@@ -975,11 +1015,11 @@ paths:
       description: |-
         Creates, updates or deletes one or more keys across one or more keyspaces in a single call.
         The request body is a JSON array; each item names a keyspace and key and carries its own value,
-        deletion flag, expected version and expiry.
+        deletion flag, expected version, expected precondition and expiry.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
-        At most 10240 items can have an expected version.
+        At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
         Returns a single version for the whole write.
         Both PUT and POST are accepted.
@@ -994,7 +1034,7 @@ paths:
           type: array
       - default: false
         description: Apply the write using batch mode; cannot be combined with expected
-          versions
+          versions or preconditions
         in: header
         name: X-BATCH
         type: boolean
@@ -1006,10 +1046,14 @@ paths:
           schema:
             $ref: '#/definitions/endpoints.SetVersion'
         "400":
-          description: Invalid request body or header, or user error (e.g. version
-            mismatch)
+          description: Invalid request body or header, or user error
           schema:
             $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: A key does not match its expected version or precondition,
+            nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
         "413":
           description: Request body over 1GB; the body is an object with a message
             field
@@ -1040,6 +1084,8 @@ paths:
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
+        Use expect-precondition to only write if the key's current value matches a jqf filter, e.g. `status = "pending"`.
+        A key that does not exist never matches. expect-precondition cannot be combined with expect-version or X-BATCH.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
         Use expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. `2026-12-31T23:59:59Z`, any fraction of a second is dropped)
         or after a TTL in seconds, written as `+` followed by an integer greater than 0.
@@ -1068,6 +1114,11 @@ paths:
         in: query
         name: expect-version
         type: integer
+      - description: jqf filter expression (URL-encoded), only apply the write if
+          the key's current value matches it
+        in: query
+        name: expect-precondition
+        type: string
       - description: 'Expiry: an RFC3339 timestamp in UTC with a precision of seconds,
           or + (URL-encoded as %2B) followed by a number of seconds'
         in: query
@@ -1080,8 +1131,8 @@ paths:
         schema:
           type: object
       - default: false
-        description: Apply the write using batch mode; cannot be combined with expected
-          versions
+        description: Apply the write using batch mode; cannot be combined with an
+          expected version or precondition
         in: header
         name: X-BATCH
         type: boolean
@@ -1093,10 +1144,14 @@ paths:
           schema:
             $ref: '#/definitions/endpoints.SetVersion'
         "400":
-          description: Invalid query parameter, header or body, or user error (e.g.
-            version mismatch)
+          description: Invalid query parameter, header or body, or user error
           schema:
             $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: The key does not match expect-version or expect-precondition,
+            nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
         "413":
           description: Request body over 1GB; the body is an object with a message
             field
@@ -1126,6 +1181,8 @@ paths:
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
+        Use expect-precondition to only write if the key's current value matches a jqf filter, e.g. `status = "pending"`.
+        A key that does not exist never matches. expect-precondition cannot be combined with expect-version or X-BATCH.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
         Use expires-at to make the key expire, either at an absolute UTC time (RFC3339, e.g. `2026-12-31T23:59:59Z`, any fraction of a second is dropped)
         or after a TTL in seconds, written as `+` followed by an integer greater than 0.
@@ -1154,6 +1211,11 @@ paths:
         in: query
         name: expect-version
         type: integer
+      - description: jqf filter expression (URL-encoded), only apply the write if
+          the key's current value matches it
+        in: query
+        name: expect-precondition
+        type: string
       - description: 'Expiry: an RFC3339 timestamp in UTC with a precision of seconds,
           or + (URL-encoded as %2B) followed by a number of seconds'
         in: query
@@ -1166,8 +1228,8 @@ paths:
         schema:
           type: object
       - default: false
-        description: Apply the write using batch mode; cannot be combined with expected
-          versions
+        description: Apply the write using batch mode; cannot be combined with an
+          expected version or precondition
         in: header
         name: X-BATCH
         type: boolean
@@ -1179,10 +1241,14 @@ paths:
           schema:
             $ref: '#/definitions/endpoints.SetVersion'
         "400":
-          description: Invalid query parameter, header or body, or user error (e.g.
-            version mismatch)
+          description: Invalid query parameter, header or body, or user error
           schema:
             $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: The key does not match expect-version or expect-precondition,
+            nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
         "413":
           description: Request body over 1GB; the body is an object with a message
             field

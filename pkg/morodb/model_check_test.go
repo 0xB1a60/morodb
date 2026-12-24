@@ -79,6 +79,7 @@ func TestModelCheck(t *testing.T) {
 	}{
 		{weight: 30, run: m.set},
 		{weight: 10, run: m.setExpectedVersion},
+		{weight: 10, run: m.setExpectedPrecondition},
 		{weight: 10, run: m.compareAndSet},
 		{weight: 3, run: m.concurrent},
 		{weight: 20, run: m.get},
@@ -218,7 +219,33 @@ func (m *modelCheck) setExpectedVersion() {
 	}})
 	if isWrong {
 		require.Error(m.t, err)
-		require.True(m.t, isUserErr(err), err)
+		requirePreconditionFailed(m.t, err)
+		return
+	}
+	require.NoError(m.t, err)
+	m.written(res.Version)
+	m.apply(key, value)
+}
+
+func (m *modelCheck) setExpectedPrecondition() {
+	i, key, value := m.instance(), m.key(), m.value()
+
+	// a key that does not exist never matches
+	current, exist := m.state[key]
+	expected := current.n
+	isWrong := m.rnd.IntN(2) == 0
+	if isWrong {
+		expected++
+	}
+	m.logf("set on %d: %v with expected precondition n = %d, wrong: %t, exist: %t", i, key, expected, isWrong, exist)
+
+	res, err := m.dbs[i].SetKVs(m.t.Context(), []types.KVSet{{
+		Keyspace: key.Keyspace, Key: key.Key, Value: value.value, ExpiresAt: value.expiresAt(),
+		ExpectedPrecondition: mustFilter(m.t, fmt.Sprintf("n = %d", expected)),
+	}})
+	if isWrong || !exist {
+		failures := requirePreconditionFailed(m.t, err)
+		require.Equal(m.t, current.version, failures[0].CurrentVersion)
 		return
 	}
 	require.NoError(m.t, err)

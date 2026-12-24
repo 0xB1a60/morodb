@@ -63,9 +63,11 @@ func TestError_IsRetriesExhausted(t *testing.T) {
 func TestError_KindsAreMutuallyExclusive(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []ErrKind{KindUser, KindRetriesExhausted} {
+	for _, kind := range []ErrKind{KindUser, KindRetriesExhausted, KindPreconditionFailed} {
 		e := Error{Kind: kind}
-		require.NotEqual(t, e.IsUser(), e.IsRetriesExhausted())
+		require.Equal(t, kind == KindUser, e.IsUser())
+		require.Equal(t, kind == KindRetriesExhausted, e.IsRetriesExhausted())
+		require.Equal(t, kind == KindPreconditionFailed, e.IsPreconditionFailed())
 	}
 }
 

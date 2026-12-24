@@ -9,8 +9,9 @@ option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1
 // MoroDB exposes the database. Values are always raw JSON objects.
 //
 // Errors:
-//   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. expected_version does not match,
-//                     or compaction is running for SetSettings, NewSnapshotFreeze and GetSnapshotFreeze)
+//   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
+//                     NewSnapshotFreeze and GetSnapshotFreeze)
+//   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //   INTERNAL          anything else
 //
@@ -77,9 +78,9 @@ message Key {
 message KV {
   string keyspace = 1;
   string key = 2;
+  uint64 version = 3;
   // JSON object
-  bytes value = 3;
-  uint64 version = 4;
+  bytes value = 4;
   // Not set when the key does not expire
   google.protobuf.Timestamp expires_at = 5;
 }
@@ -149,7 +150,7 @@ message SetKVsRequest {
   // Group with concurrent writes: higher throughput, but the call takes longer.
   // If concurrent writes in the same batch have the same key, only the last one is stored.
   // The earlier ones are dropped, but their calls still succeed.
-  // Cannot be combined with expected_version
+  // Cannot be combined with expected_version or expected_precondition
   bool batch = 2;
 }
 
@@ -161,16 +162,19 @@ message KVSet {
   // is replaced by the time of the write, as an RFC3339 string in UTC
   bytes value = 3;
   bool is_deleted = 4;
-  // Only write if this is the current version of the key, 0 means that the key must not exist.
-  // Nothing is written if any key does not match.
-  // At most 10240 values in a single request can have it
-  optional uint64 expected_version = 5;
+  // Nothing is written if any key does not match, at most 10240 values in a single request can have one
+  oneof expected {
+    // Only write if this is the current version of the key, 0 means that the key must not exist
+    uint64 expected_version = 5;
+    // jqf expression, only write if the current value of the key matches it. A key that does not exist never matches
+    string expected_precondition = 6;
+  }
   // When the key expires, must not be set when is_deleted is true
   oneof expires {
     // The precision is in seconds
-    google.protobuf.Timestamp expires_at = 6;
+    google.protobuf.Timestamp expires_at = 7;
     // Seconds from the time of the write, must be greater than 0
-    uint64 ttl_seconds = 7;
+    uint64 ttl_seconds = 8;
   }
 }
 
@@ -206,10 +210,10 @@ message WatchKVsResponse {
 message WatchedKV {
   string keyspace = 1;
   string key = 2;
+  uint64 version = 3;
+  bool is_deleted = 4;
   // JSON object, empty when is_deleted is true
-  bytes value = 3;
-  uint64 version = 4;
-  bool is_deleted = 5;
+  bytes value = 5;
   // Not set when the key does not expire. Once it expires, a delete is sent only when specific keys are watched
   google.protobuf.Timestamp expires_at = 6;
 }
@@ -252,8 +256,7 @@ message NewSnapshotReadResponse {
 }
 
 message GetSnapshotReadRequest {
-  reserved 1;
-  string id = 2;
+  string id = 1;
 }
 
 message GetSnapshotReadResponse {
