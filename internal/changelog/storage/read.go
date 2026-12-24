@@ -133,6 +133,36 @@ func (s *Storage) GetBetweenVersions(ctx context.Context, lowVersion, highVersio
 	return result, nil
 }
 
+// changedKeysQuery is answered from the index alone, the values are not read
+const changedKeysQuery = "SELECT keyspace, key FROM kvs WHERE version > ? AND version <= ?"
+
+// ForEachChangedKey calls fn with the keys changed between the versions, a key changed more than once is repeated
+func (s *Storage) ForEachChangedKey(ctx context.Context, lowVersion, highVersion uint64, fn func(key types.KVGet)) error {
+	s.metrics.markRead(ctx)
+
+	rows, err := s.db.QueryContext(ctx, changedKeysQuery, lowVersion, highVersion)
+	if err != nil {
+		return fmt.Errorf("querying changed keys: %w", err)
+	}
+
+	for rows.Next() {
+		var key types.KVGet
+		if err := rows.Scan(&key.Keyspace, &key.Key); err != nil {
+			return errors.Join(fmt.Errorf("scanning changed keys: %w", err), rows.Close())
+		}
+		fn(key)
+	}
+
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating changed keys: %w", err)
+	}
+
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("closing rows: %w", err)
+	}
+	return nil
+}
+
 // scanChange scans a row of changeColumns, value is the buffer the raw value is scanned into, reused between rows
 func scanChange(rows *sql.Rows, value *sql.RawBytes) (Change, error) {
 	var compressionType compression.Type

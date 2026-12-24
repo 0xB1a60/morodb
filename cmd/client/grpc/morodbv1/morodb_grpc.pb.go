@@ -64,8 +64,7 @@ type MoroDBClient interface {
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
 	// The stream never ends successfully: when it fails changes may have been missed,
 	// so read the current state again after re-watching.
-	// A key that expires does not produce a change, only sets and deletes do,
-	// and a change that has already expired when it is read is skipped.
+	// When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
 	WatchKVs(ctx context.Context, in *WatchKVsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchKVsResponse], error)
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
 	ExplainFilterKVs(ctx context.Context, in *ExplainFilterKVsRequest, opts ...grpc.CallOption) (*ExplainFilterKVsResponse, error)
@@ -286,8 +285,7 @@ type MoroDBServer interface {
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
 	// The stream never ends successfully: when it fails changes may have been missed,
 	// so read the current state again after re-watching.
-	// A key that expires does not produce a change, only sets and deletes do,
-	// and a change that has already expired when it is read is skipped.
+	// When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
 	WatchKVs(*WatchKVsRequest, grpc.ServerStreamingServer[WatchKVsResponse]) error
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
 	ExplainFilterKVs(context.Context, *ExplainFilterKVsRequest) (*ExplainFilterKVsResponse, error)

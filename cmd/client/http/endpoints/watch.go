@@ -30,7 +30,7 @@ type WatchKV struct {
 	IsDeleted bool   `json:"is_deleted,omitempty"`
 	Version   uint64 `json:"version" validate:"required"`
 
-	// Only present for keys that expire. Expiring does not produce a change, so no change is sent when the key expires
+	// Only present for keys that expire. Once it expires, a delete is sent only when specific keys are watched
 	ExpiresAt *time.Time `json:"expires_at,omitempty" format:"date-time"`
 }
 
@@ -48,8 +48,7 @@ type WatchKV struct {
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
-//	@Description  A key that expires does not produce a change, only sets and deletes do,
-//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  Nothing is sent when a key expires, watch the specific key to be told about it.
 //	@Description  The stream stays open until the client disconnects or the server closes it.
 //	@Tags         watch
 //	@Produce      text/event-stream
@@ -91,8 +90,7 @@ func (e *Endpoints) watchKeyspace(c *echo.Context) error {
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
-//	@Description  A key that expires does not produce a change, only sets and deletes do,
-//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  A key that expires is sent as a delete, with the version it was last set at.
 //	@Description  The stream stays open until the client disconnects or the server closes it.
 //	@Tags         watch
 //	@Produce      text/event-stream
@@ -140,8 +138,7 @@ func (e *Endpoints) watchKey(c *echo.Context) error {
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
-//	@Description  A key that expires does not produce a change, only sets and deletes do,
-//	@Description  and a change that has already expired when it is read is skipped.
+//	@Description  When keys are given, a key that expires is sent as a delete, with the version it was last set at.
 //	@Description  The stream stays open until the client disconnects or the server closes it.
 //	@Tags         watch
 //	@Produce      text/event-stream
@@ -282,7 +279,7 @@ func isWebSocketExpectedDisconnect(err error) bool {
 		errors.Is(err, context.Canceled)
 }
 
-func watchResultToWatchKvs(change morodb.WatchResult[types.WatchedKV]) []WatchKV {
+func watchResultToWatchKvs(change types.WatchResult) []WatchKV {
 	return lo.Map(change.Values, func(item types.WatchedKV, _ int) WatchKV {
 		return toWatchKV(item)
 	})
@@ -364,7 +361,7 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 	}
 }
 
-func formatServerSentEvent(change morodb.WatchResult[types.WatchedKV]) ([]string, error) {
+func formatServerSentEvent(change types.WatchResult) ([]string, error) {
 	if change.Err != nil {
 		return nil, change.Err
 	}

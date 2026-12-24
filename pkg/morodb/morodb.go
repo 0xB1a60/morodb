@@ -44,7 +44,7 @@ type Database interface {
 	ExistKVs(ctx context.Context, keys []types.KVGet, opts ...ExistOption) ([]types.KeyVersioned, error)
 	GetKVs(ctx context.Context, keys []types.KVGet, opts ...GetOption) ([]types.KV, error)
 	ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.LazyKV, error]
-	WatchKVs(ctx context.Context, gf types.WatchFilter, opts ...WatchOption) (<-chan WatchResult[types.WatchedKV], error)
+	WatchKVs(ctx context.Context, gf types.WatchFilter, opts ...WatchOption) (<-chan types.WatchResult, error)
 	SetKVs(ctx context.Context, values []types.KVSet, opts ...SetOption) (*SetResult, error)
 	CompareAndSetKVs(ctx context.Context, keys []types.KVGet, applyFunc func([]types.KV) ([]types.KVCompareAndSet, error)) (*SetResult, error)
 	ExplainFilterKVs(ctx context.Context, filter jqf.Filter, keys []types.KVGet, opts ...ExplainFilterOption) ([]types.TracedKV, error)

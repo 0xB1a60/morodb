@@ -35,8 +35,7 @@ service MoroDB {
   // WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
   // The stream never ends successfully: when it fails changes may have been missed,
   // so read the current state again after re-watching.
-  // A key that expires does not produce a change, only sets and deletes do,
-  // and a change that has already expired when it is read is skipped.
+  // When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
   rpc WatchKVs(WatchKVsRequest) returns (stream WatchKVsResponse);
 
   // ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
@@ -211,7 +210,7 @@ message WatchedKV {
   bytes value = 3;
   uint64 version = 4;
   bool is_deleted = 5;
-  // Not set when the key does not expire. Expiring does not produce a change, so no change is sent when the key expires
+  // Not set when the key does not expire. Once it expires, a delete is sent only when specific keys are watched
   google.protobuf.Timestamp expires_at = 6;
 }
 

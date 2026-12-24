@@ -87,7 +87,7 @@ function hint() {
   chosen = undefined;
   detail.replaceChildren(h('p', { className: 'muted' }, 'Pick a change to see its full value.'),
     h('div', { className: 'note' }, 'If the connection drops, changes may be missed. The list marks where that happened.'),
-    h('div', { className: 'note' }, 'A key that expires shows no change, only sets and deletes do.'));
+    h('div', { className: 'note' }, 'A key that expires is shown as deleted only when specific keys are watched.'));
 }
 
 const wait = (ms, signal) => new Promise((resolve) => {

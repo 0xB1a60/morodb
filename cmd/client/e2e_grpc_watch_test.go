@@ -142,6 +142,21 @@ func TestGrpc_Watch_ExpiresAt(t *testing.T) {
 	requireWithinHour(t, change.GetExpiresAt().AsTime())
 }
 
+func TestGrpc_Watch_KeyExpires(t *testing.T) {
+	t.Parallel()
+
+	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
+	version := grpcSet(t, second, &morodbv1.KVSet{
+		Key: "key", Value: []byte(`{"n":1}`), Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5},
+	})
+
+	// expires without being changed after the watch has started
+	w := newGrpcWatch(t, first, &morodbv1.WatchKVsRequest{
+		Target: &morodbv1.WatchKVsRequest_Keys{Keys: &morodbv1.WatchKeys{Keys: grpcKeys(t, "key")}},
+	})
+	requireGrpcDeleted(t, w.take(t, 1)["key"], version)
+}
+
 // a client that leaves must not affect the others
 func TestGrpc_Watch_Disconnect(t *testing.T) {
 	t.Parallel()

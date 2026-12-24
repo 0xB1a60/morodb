@@ -205,8 +205,8 @@ definitions:
   endpoints.WatchKV:
     properties:
       expires_at:
-        description: Only present for keys that expire. Expiring does not produce
-          a change, so no change is sent when the key expires
+        description: Only present for keys that expire. Once it expires, a delete
+          is sent only when specific keys are watched
         format: date-time
         type: string
       is_deleted:
@@ -1222,8 +1222,7 @@ paths:
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
-        A key that expires does not produce a change, only sets and deletes do,
-        and a change that has already expired when it is read is skipped.
+        When keys are given, a key that expires is sent as a delete, with the version it was last set at.
         The stream stays open until the client disconnects or the server closes it.
       parameters:
       - collectionFormat: multi
@@ -1297,8 +1296,7 @@ paths:
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
-        A key that expires does not produce a change, only sets and deletes do,
-        and a change that has already expired when it is read is skipped.
+        Nothing is sent when a key expires, watch the specific key to be told about it.
         The stream stays open until the client disconnects or the server closes it.
       parameters:
       - description: Keyspace to watch
@@ -1368,8 +1366,7 @@ paths:
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
-        A key that expires does not produce a change, only sets and deletes do,
-        and a change that has already expired when it is read is skipped.
+        A key that expires is sent as a delete, with the version it was last set at.
         The stream stays open until the client disconnects or the server closes it.
       parameters:
       - description: Keyspace containing the key

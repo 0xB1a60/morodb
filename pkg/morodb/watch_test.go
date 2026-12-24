@@ -522,7 +522,7 @@ func TestWatch_ManyInstancesStartWatchingAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	watches := make([]<-chan WatchResult[types.WatchedKV], 0, len(dbs)-1)
+	watches := make([]<-chan types.WatchResult, 0, len(dbs)-1)
 	for _, db := range dbs[1:] {
 		watch, err := db.WatchKVs(ctx, types.WatchAll())
 		require.NoError(t, err)

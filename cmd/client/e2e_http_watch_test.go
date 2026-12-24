@@ -378,6 +378,16 @@ func TestWatch_ExpiresAt(t *testing.T) {
 	})
 }
 
+func TestWatch_KeyExpires(t *testing.T) {
+	forEachTransport(t, func(t *testing.T, tc watchTestCase) {
+		w := newWatcher(t, tc, "/"+keyspaceName(t)+"/key", "key", map[string]any{"n": 0})
+
+		version := setKVWithParams(t, secondInstance, "key", map[string]any{"n": 1}, "?expires-at="+url.QueryEscape("+10"))
+		requireChange(t, w.take(t, 1)["key"], version, `{"n":1}`)
+		requireDeleted(t, w.take(t, 1)["key"], version)
+	})
+}
+
 // a client that leaves must not affect the others
 func TestWatch_Disconnect(t *testing.T) {
 	forEachTransport(t, func(t *testing.T, tc watchTestCase) {

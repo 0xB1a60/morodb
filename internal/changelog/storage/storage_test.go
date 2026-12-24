@@ -12,6 +12,7 @@ import (
 
 	"github.com/0xB1a60/morodb/internal/vfs/localfs"
 	"github.com/0xB1a60/morodb/internal/vtracker"
+	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
 // The replay log PRAGMAs (wal_autocheckpoint=0, checksum_verification=OFF, mmap_size=0) are connection settings,
@@ -66,4 +67,41 @@ func TestNew_CancelledDoesNotLeakDatabase(t *testing.T) {
 	_, err = New(ctx, noop.NewMeterProvider(), fs, nil, time.Hour)
 	require.ErrorIs(t, err, context.Canceled)
 	goleak.VerifyNone(t, existing)
+}
+
+func TestForEachChangedKey(t *testing.T) {
+	t.Parallel()
+
+	fs, err := localfs.New(t.TempDir())
+	require.NoError(t, err)
+
+	tracker := vtracker.New()
+	defer tracker.Close()
+
+	s, err := New(t.Context(), noop.NewMeterProvider(), fs, tracker, time.Hour)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, s.Close())
+	}()
+
+	for version, key := range []string{"before", "a", "b", "a", "after"} {
+		_, err = s.db.ExecContext(t.Context(),
+			"INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression) VALUES ('default', ?, '{}', 0, ?, 0)", key, version+1)
+		require.NoError(t, err)
+	}
+
+	keys := make([]string, 0)
+	err = s.ForEachChangedKey(t.Context(), 1, 4, func(key types.KVGet) {
+		require.Equal(t, "default", key.Keyspace)
+		keys = append(keys, key.Key)
+	})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"a", "b", "a"}, keys)
+
+	// the values must not be read, as they can be large
+	var id, parent, unused int
+	var plan string
+	err = s.db.QueryRowContext(t.Context(), "EXPLAIN QUERY PLAN "+changedKeysQuery, 1, 4).Scan(&id, &parent, &unused, &plan)
+	require.NoError(t, err)
+	require.Contains(t, plan, "COVERING INDEX")
 }
