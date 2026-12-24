@@ -1220,6 +1220,7 @@ paths:
         In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
         If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        The stream is then closed, as the changes after the last received one can be missed.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
         When keys are given, a key that expires is sent as a delete, with the version it was last set at.
@@ -1294,6 +1295,7 @@ paths:
         In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
         If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        The stream is then closed, as the changes after the last received one can be missed.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
         Nothing is sent when a key expires, watch the specific key to be told about it.
@@ -1364,6 +1366,7 @@ paths:
         In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
         If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
         and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+        The stream is then closed, as the changes after the last received one can be missed.
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
         A key that expires is sent as a delete, with the version it was last set at.

@@ -130,7 +130,7 @@ func (c *Client) nextAwaited(now time.Duration) *consumer {
 	return cons
 }
 
-// closeUnresponsive closes the consumers that have not taken a result within the send timeout.
+// closeUnresponsive closes, with ErrCannotKeepUp, the consumers that have not taken a result within the send timeout.
 // A consumer that took the awaited one gets the whole timeout again for the next that is still pending,
 // so only a consumer that is slow but not stuck can take longer, up to twice the timeout
 func (c *Client) closeUnresponsive() {
@@ -150,7 +150,7 @@ func (c *Client) closeUnresponsive() {
 		taken := cons.sent - uint64(len(cons.ch))
 		switch {
 		case taken < cons.awaited:
-			c.closeConsumerLocked(cons, nil)
+			c.closeConsumerLocked(cons, ErrCannotKeepUp)
 		case taken < cons.sent:
 			cons.awaited = taken + 1
 			c.await(cons)

@@ -1191,7 +1191,6 @@ func TestList_ValueFilter_WithinAtMaximumDurationDoesNotOverflow(t *testing.T) {
 	require.Equal(t, []string{"k"}, found, "within parsed as %s", f.Root.Conditions[0].Value)
 }
 
-// TODO One of the 5 -race runs flagged an older race that this test now reaches, the one I mentioned at the start. In Load, the goroutines add to c.readBlocks while holding only the local mu. At the same time, an eviction from a ListKeyspaces still running calls removeBlockAndIndex, which reads the same map while holding c.blockLoadMu. Since the two sides use different locks, Go can crash on a "concurrent map read and map write". The fix is small: add to the map in Load while holding c.blockLoadMu instead of the local mu.
 func TestList_CompactionAndReloadDuringList(t *testing.T) {
 	t.Parallel()
 

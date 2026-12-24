@@ -48,7 +48,7 @@ func (s *Service) WatchKVs(req *morodbv1.WatchKVsRequest, stream grpc.ServerStre
 				if ctx.Err() != nil {
 					return status.FromContextError(ctx.Err()).Err()
 				}
-				return status.Error(codes.Unavailable, "watch was closed, the client is too slow or the database is closing")
+				return status.Error(codes.Unavailable, "watch was closed, the database is closing")
 			}
 
 			if change.Err != nil {
