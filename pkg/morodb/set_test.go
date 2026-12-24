@@ -371,7 +371,13 @@ func TestSet_Multiple(t *testing.T) {
 		}
 	}()
 
-	for range 500 {
+	rounds := 500
+	if currentConfig.ChaosMode {
+		// the delays make the other writer win most of the time, 500 rounds take hours
+		rounds = 50
+	}
+
+	for range rounds {
 		set, err := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",

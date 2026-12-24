@@ -28,7 +28,7 @@ type objectNode struct {
 }
 
 type memoryObjectStorage struct {
-	randomJitter bool
+	chaosMode bool
 
 	mu      sync.RWMutex
 	objects map[string]*objectNode
@@ -41,10 +41,10 @@ type memoryObjectStorage struct {
 	removeObjectsCounter atomic.Uint64
 }
 
-func NewMemoryObjectStorage(randomJitter bool) *memoryObjectStorage {
+func NewMemoryObjectStorage(chaosMode bool) *memoryObjectStorage {
 	return &memoryObjectStorage{
-		randomJitter: randomJitter,
-		objects:      make(map[string]*objectNode),
+		chaosMode: chaosMode,
+		objects:   make(map[string]*objectNode),
 	}
 }
 
@@ -52,37 +52,87 @@ func (m *memoryObjectStorage) Server() objectstorage.ServerInfo {
 	return objectstorage.ServerInfo{}
 }
 
-func (m *memoryObjectStorage) doRandomJitter() {
-	if !m.randomJitter {
-		return
+// chaos delays the call at random, and fails it when its context ends before or during the delay
+func (m *memoryObjectStorage) chaos(ctx context.Context) error {
+	if !m.chaosMode {
+		return nil
 	}
 
-	n := rand.Intn(10)
-	if n == 0 {
-		sleepMs := rand.Intn(1000) + 1
-		time.Sleep(time.Duration(sleepMs) * time.Millisecond)
+	// 10% of the calls are delayed by up to a second, 1% by up to 10 seconds
+	var delay time.Duration
+	n := rand.Intn(100)
+	if n < 10 {
+		delay = time.Duration(rand.Intn(1000)+1) * time.Millisecond
 	}
 
 	if n == 10 {
-		sleepMs := rand.Intn(10000) + 1
-		time.Sleep(time.Duration(sleepMs) * time.Millisecond)
+		delay = time.Duration(rand.Intn(10000)+1) * time.Millisecond
 	}
+
+	if delay != 0 {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+		}
+	}
+	return ctx.Err()
+}
+
+// shortReader returns less than asked for, as a network connection does: a random part of what is left, at times after
+// a pause, and the end of the body either with the last bytes or after them
+type shortReader struct {
+	reader *bytes.Reader
+}
+
+func (s *shortReader) Read(p []byte) (int, error) {
+	if s.reader.Len() == 0 {
+		return 0, io.EOF
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+
+	if rand.Intn(100) == 0 {
+		time.Sleep(time.Duration(rand.Intn(20)+1) * time.Millisecond)
+	}
+
+	// a tenth of a big body, so that it does not take forever
+	limit := min(len(p), max(16, s.reader.Len()/10))
+	n, err := s.reader.Read(p[:rand.Intn(limit)+1])
+	if err == nil && s.reader.Len() == 0 && rand.Intn(2) == 0 {
+		err = io.EOF
+	}
+	return n, err
+}
+
+func (m *memoryObjectStorage) body(object *objectNode) io.ReadCloser {
+	reader := bytes.NewReader(object.Body)
+	if m.chaosMode {
+		return io.NopCloser(&shortReader{reader: reader})
+	}
+	return io.NopCloser(reader)
 }
 
 func (m *memoryObjectStorage) ServerTime() time.Time {
 	return time.Now().UTC().Truncate(time.Second)
 }
 
-func (m *memoryObjectStorage) CreateBucket(_ context.Context) error {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) CreateBucket(ctx context.Context) error {
+	if err := m.chaos(ctx); err != nil {
+		return err
+	}
 
 	m.createBucketCounter.Add(1)
 
 	return nil
 }
 
-func (m *memoryObjectStorage) ListObjects(_ context.Context, opts objectstorage.ListObjectsOptions) iter.Seq2[*objectstorage.ObjectInfo, error] {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) ListObjects(ctx context.Context, opts objectstorage.ListObjectsOptions) iter.Seq2[*objectstorage.ObjectInfo, error] {
+	if err := m.chaos(ctx); err != nil {
+		return func(yield func(*objectstorage.ObjectInfo, error) bool) {
+			yield(nil, err)
+		}
+	}
 
 	m.listObjectsCounter.Add(1)
 
@@ -125,8 +175,10 @@ func (m *memoryObjectStorage) ListObjects(_ context.Context, opts objectstorage.
 	}
 }
 
-func (m *memoryObjectStorage) StatObject(_ context.Context, objectName string) (*objectstorage.DetailedObjectInfo, error) {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) StatObject(ctx context.Context, objectName string) (*objectstorage.DetailedObjectInfo, error) {
+	if err := m.chaos(ctx); err != nil {
+		return nil, err
+	}
 
 	m.statObjectCounter.Add(1)
 
@@ -140,8 +192,10 @@ func (m *memoryObjectStorage) StatObject(_ context.Context, objectName string) (
 	return toObjectNode(objectName, *object), nil
 }
 
-func (m *memoryObjectStorage) GetObject(_ context.Context, objectName string) (*objectstorage.ObjectWithBody, error) {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) GetObject(ctx context.Context, objectName string) (*objectstorage.ObjectWithBody, error) {
+	if err := m.chaos(ctx); err != nil {
+		return nil, err
+	}
 
 	m.getObjectCounter.Add(1)
 
@@ -154,14 +208,16 @@ func (m *memoryObjectStorage) GetObject(_ context.Context, objectName string) (*
 	}
 
 	res := &objectstorage.ObjectWithBody{
-		Body: io.NopCloser(bytes.NewReader(object.Body)),
+		Body: m.body(object),
 		Info: *toObjectNode(objectName, *object),
 	}
 	return res, nil
 }
 
-func (m *memoryObjectStorage) PutObject(_ context.Context, objectName string, reader io.ReadSeeker, size uint64, opts objectstorage.PutObjectOptions) error {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) PutObject(ctx context.Context, objectName string, reader io.ReadSeeker, size uint64, opts objectstorage.PutObjectOptions) error {
+	if err := m.chaos(ctx); err != nil {
+		return err
+	}
 
 	m.putObjectCounter.Add(1)
 
@@ -197,8 +253,10 @@ func (m *memoryObjectStorage) PutObject(_ context.Context, objectName string, re
 	return nil
 }
 
-func (m *memoryObjectStorage) RemoveObjects(_ context.Context, objectNames []string) error {
-	m.doRandomJitter()
+func (m *memoryObjectStorage) RemoveObjects(ctx context.Context, objectNames []string) error {
+	if err := m.chaos(ctx); err != nil {
+		return err
+	}
 
 	m.removeObjectsCounter.Add(max(uint64(len(objectNames)/1000), 1))
 

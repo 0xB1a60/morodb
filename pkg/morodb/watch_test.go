@@ -547,19 +547,21 @@ func TestWatch_ManyInstancesStartWatchingAtOnce(t *testing.T) {
 		}
 	}
 
-	// let the registrations reach the locker
-	time.Sleep(3 * time.Second)
+	// the registrations reach the locker in the background, the chaos mode delays them
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		lockerObject, err := dbs[0].objectStorageClient.GetObject(t.Context(), "locker.json")
+		if !assert.NoError(c, err) {
+			return
+		}
 
-	lockerObject, err := dbs[0].objectStorageClient.GetObject(t.Context(), "locker.json")
-	require.NoError(t, err)
+		raw, err := io.ReadAll(lockerObject.Body)
+		assert.NoError(c, err)
+		assert.NoError(c, lockerObject.Body.Close())
 
-	raw, err := io.ReadAll(lockerObject.Body)
-	require.NoError(t, err)
-	require.NoError(t, lockerObject.Body.Close())
-
-	var current locker.Locker
-	require.NoError(t, sonic.Unmarshal(raw, &current))
-	require.Len(t, current.Watchers, len(watches))
+		var current locker.Locker
+		assert.NoError(c, sonic.Unmarshal(raw, &current))
+		assert.Len(c, current.Watchers, len(watches))
+	}, 2*time.Minute, 500*time.Millisecond)
 }
 
 func TestWatch_ValueFilterWithoutRawIsRejected(t *testing.T) {
