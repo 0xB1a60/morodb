@@ -145,22 +145,22 @@ func TestMain(m *testing.M) {
 
 	exitCode := m.Run()
 
-	if err := firstAppC.Terminate(ctx); err != nil {
+	if err = firstAppC.Terminate(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "err terminating first app container: %v\n", err)
 		os.Exit(1)
 	}
 
-	if err := secondAppC.Terminate(ctx); err != nil {
+	if err = secondAppC.Terminate(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "err terminating second app container: %v\n", err)
 		os.Exit(1)
 	}
 
-	if err := siloC.Terminate(ctx); err != nil {
+	if err = siloC.Terminate(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "err terminating silo container: %v\n", err)
 		os.Exit(1)
 	}
 
-	if err := dockerNetwork.Remove(ctx); err != nil {
+	if err = dockerNetwork.Remove(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "err removing docker network: %v\n", err)
 		os.Exit(1)
 	}

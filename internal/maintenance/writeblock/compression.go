@@ -26,9 +26,9 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
 	defer func() {
-		if err := nextStmt.Close(); err != nil {
+		if closeErr := nextStmt.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing next statement",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 
@@ -109,9 +109,9 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
 	defer func() {
-		if err := nextStmt.Close(); err != nil {
+		if closeErr := nextStmt.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing next statement",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 

@@ -201,9 +201,9 @@ func (wb *Block) RemoveExpired(ctx context.Context, expiredBefore time.Time) err
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
 	defer func() {
-		if err := nextStmt.Close(); err != nil {
+		if closeErr := nextStmt.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing next statement",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 

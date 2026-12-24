@@ -60,7 +60,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 	}
 
 	return func(yield func(*types.LazyKV, error) bool) {
-		ctx, span := d.tracer.Start(ctx, "ListKVs")
+		innerCtx, span := d.tracer.Start(ctx, "ListKVs")
 		defer span.End()
 
 		d.inflightCounter.Add(1)
@@ -87,7 +87,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			}
 		}
 
-		readBlocks, releaseBlocks, err := d.blockClient.ReadBlocks(ctx, sm, keyspace)
+		readBlocks, releaseBlocks, err := d.blockClient.ReadBlocks(innerCtx, sm, keyspace)
 		if err != nil {
 			yield(nil, primitive.ReportSpan(span,
 				fmt.Errorf("reading blocks: %w", err)))
@@ -127,7 +127,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			compiledValueFilter = new(jqf.Compile(*cfg.ValueFilter))
 		}
 
-		mergeIter, err := mergeiter.New(ctx, sm, d.changelogClient, readBlocks, opts)
+		mergeIter, err := mergeiter.New(innerCtx, sm, d.changelogClient, readBlocks, opts)
 		if err != nil {
 			yield(nil, primitive.ReportSpan(span,
 				fmt.Errorf("opening merge iterator: %w", err)))
@@ -135,13 +135,13 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 		}
 		defer func() {
 			if err = mergeIter.Close(); err != nil {
-				slog.ErrorContext(ctx, "closing merge iterator",
+				slog.ErrorContext(innerCtx, "closing merge iterator",
 					"err", err)
 			}
 		}()
 
 		for {
-			item, err := mergeIter.Next(ctx)
+			item, err := mergeIter.Next(innerCtx)
 
 			// no more data
 			if item == nil && err == nil {
@@ -155,7 +155,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			}
 
 			if compiledValueFilter != nil {
-				val, err := item.ValueFunc(ctx)
+				val, err := item.ValueFunc(innerCtx)
 				if err != nil {
 					yield(nil, err)
 					return

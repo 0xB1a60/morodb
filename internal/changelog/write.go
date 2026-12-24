@@ -133,9 +133,9 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 			metadata := storage.KVMetadata{
 				WriteTimestampPaths: analysis.WriteTimestampPaths,
 			}
-			metadataRaw, err := cbor.Marshal(metadata)
-			if err != nil {
-				return fmt.Errorf("marshaling metadata: %w", err)
+			metadataRaw, marshalErr := cbor.Marshal(metadata)
+			if marshalErr != nil {
+				return fmt.Errorf("marshaling metadata: %w", marshalErr)
 			}
 			metadataB = metadataRaw
 		}
@@ -153,9 +153,9 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 		value := change.Value
 		releaseValue := func() {}
 		if compressionType != compression.None {
-			compressed, err := compression.Compress(change.Value, compressionType)
-			if err != nil {
-				return fmt.Errorf("compressing value: %w", err)
+			compressed, compressErr := compression.Compress(change.Value, compressionType)
+			if compressErr != nil {
+				return fmt.Errorf("compressing value: %w", compressErr)
 			}
 			value = compressed.B
 			releaseValue = compressed.Reuse

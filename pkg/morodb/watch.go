@@ -64,9 +64,9 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 
 	switch {
 	case cfg.IncludeInitial:
-		kvs, err := d.getAt(ctx, wf.Keys, sm)
-		if err != nil {
-			return nil, fmt.Errorf("reading initial values: %w", err)
+		kvs, getErr := d.getAt(ctx, wf.Keys, sm)
+		if getErr != nil {
+			return nil, fmt.Errorf("reading initial values: %w", getErr)
 		}
 
 		slices.SortFunc(kvs, func(a, b types.KV) int {
@@ -92,9 +92,9 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 		}
 	case len(wf.Keys) != 0:
 		// the keys that already exist can expire without being changed
-		kvs, err := d.existAt(ctx, wf.Keys, sm)
-		if err != nil {
-			return nil, fmt.Errorf("reading expire times: %w", err)
+		kvs, existErr := d.existAt(ctx, wf.Keys, sm)
+		if existErr != nil {
+			return nil, fmt.Errorf("reading expire times: %w", existErr)
 		}
 
 		for _, kv := range kvs {

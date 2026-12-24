@@ -54,9 +54,9 @@ func Enable(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("acquiring connection: %w", err)
 	}
 	defer func() {
-		if err := conn.Close(); err != nil {
+		if closeErr := conn.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing connection",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 

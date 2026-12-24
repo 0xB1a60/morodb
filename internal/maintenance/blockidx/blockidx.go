@@ -82,11 +82,11 @@ func (b *Builder) build(ctx context.Context, name string) (*string, error) {
 		return nil, err
 	}
 
-	if err := filter.Save(f); err != nil {
+	if err = filter.Save(f); err != nil {
 		return nil, errors.Join(fmt.Errorf("saving file: %w", err), f.Close())
 	}
 
-	if err := f.Close(); err != nil {
+	if err = f.Close(); err != nil {
 		return nil, fmt.Errorf("closing file: %w", err)
 	}
 
@@ -105,10 +105,10 @@ func readKeyHashes(ctx context.Context, filePath string) ([]uint64, error) {
 	}
 
 	defer func() {
-		if err := db.Close(); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
 			// the error is not fatal as we are only reading
 			slog.ErrorContext(ctx, "err closing block",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 

@@ -401,7 +401,7 @@ func (c *Client) Sync() (StorageMetadata, error) {
 				return StorageMetadata{}, fmt.Errorf("adding first changelog: %w", err)
 			}
 
-			if err := c.storage.MarkLoadedWithVersion(processChangesCtx, 1); err != nil {
+			if err = c.storage.MarkLoadedWithVersion(processChangesCtx, 1); err != nil {
 				return StorageMetadata{}, fmt.Errorf("marking loaded with version 1: %w", err)
 			}
 
@@ -582,9 +582,9 @@ func (c *Client) downloadChange(ctx context.Context, version uint64) (*MetadataC
 			return new(mc), nil
 		}
 
-		logObjectInfo, err := c.objectStorageClient.StatObject(ctx, filePath)
-		if err != nil {
-			return nil, fmt.Errorf("getting stat of %s: %w", filePath, err)
+		logObjectInfo, statErr := c.objectStorageClient.StatObject(ctx, filePath)
+		if statErr != nil {
+			return nil, fmt.Errorf("getting stat of %s: %w", filePath, statErr)
 		}
 
 		mc := ParseObjectMetadata(logObjectInfo.Metadata)

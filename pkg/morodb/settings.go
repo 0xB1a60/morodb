@@ -96,9 +96,9 @@ func (d *DatabaseImpl) SetSettings(ctx context.Context, opts ...SettingsChangeOp
 	}
 
 	version, err := retry.NewWithData[uint64](d.setRetryOpts...).Do(func() (uint64, error) {
-		sm, err := d.changelogClient.Sync()
-		if err != nil {
-			return 0, retry.Unrecoverable(fmt.Errorf("syncing changelog: %w", err))
+		sm, syncErr := d.changelogClient.Sync()
+		if syncErr != nil {
+			return 0, retry.Unrecoverable(fmt.Errorf("syncing changelog: %w", syncErr))
 		}
 
 		// detect staleness
@@ -107,28 +107,28 @@ func (d *DatabaseImpl) SetSettings(ctx context.Context, opts ...SettingsChangeOp
 		}
 
 		// decided on every attempt, as a compaction can apply the pending values in the meantime
-		nextSettingsCompression, err := nextSettingChange("compression",
+		nextSettingsCompression, nextErr := nextSettingChange("compression",
 			sm.Settings.Compression, sm.NextSettingsCompression, change.Compression)
-		if err != nil {
-			return 0, retry.Unrecoverable(err)
+		if nextErr != nil {
+			return 0, retry.Unrecoverable(nextErr)
 		}
 
-		nextSettingsBlockIndex, err := nextSettingChange("block index",
+		nextSettingsBlockIndex, nextErr := nextSettingChange("block index",
 			sm.Settings.BlockIndex, sm.NextSettingsBlockIndex, change.BlockIndex)
-		if err != nil {
-			return 0, retry.Unrecoverable(err)
+		if nextErr != nil {
+			return 0, retry.Unrecoverable(nextErr)
 		}
 
-		version, err := d.changelogClient.Set(ctx, sm.Settings.Compression, &sm.Version,
+		version, setErr := d.changelogClient.Set(ctx, sm.Settings.Compression, &sm.Version,
 			nil, &changelog.MetadataChange{
 				NextSettingsCompression: nextSettingsCompression,
 				NextSettingsBlockIndex:  nextSettingsBlockIndex,
 			}, nil, false)
-		if err != nil {
-			if errors.Is(err, changelog.ErrConflict) {
-				return 0, err
+		if setErr != nil {
+			if errors.Is(setErr, changelog.ErrConflict) {
+				return 0, setErr
 			}
-			return 0, retry.Unrecoverable(err)
+			return 0, retry.Unrecoverable(setErr)
 		}
 		return version, nil
 	})

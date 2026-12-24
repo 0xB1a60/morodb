@@ -222,8 +222,8 @@ func TestSetSettings_CurrentValueCancelsPendingChange(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, db := range dbs {
-		res, err := db.GetSettings(t.Context())
-		require.NoError(t, err)
+		res, getErr := db.GetSettings(t.Context())
+		require.NoError(t, getErr)
 		require.Equal(t, &GetSettingsResult{Compression: true, BlockIndex: true}, res)
 	}
 
@@ -412,14 +412,14 @@ func TestSettings_ChangeDuringCompactionIsRejected(t *testing.T) {
 
 	compactionErrCh := make(chan error, 1)
 	go func() {
-		_, err := firstDb.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
-		compactionErrCh <- err
+		_, compactErr := firstDb.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
+		compactionErrCh <- compactErr
 	}()
 
 	// wait for the compaction to hold the lock, under load it can take longer than any fixed sleep
 	require.Eventually(t, func() bool {
-		running, err := firstDb.lockerClient.IsCompactionRunning(t.Context())
-		return err == nil && running
+		running, lockErr := firstDb.lockerClient.IsCompactionRunning(t.Context())
+		return lockErr == nil && running
 	}, 10*time.Second, 10*time.Millisecond, "the compaction did not take the lock")
 
 	// cancelling the pending change is rejected while the compaction runs

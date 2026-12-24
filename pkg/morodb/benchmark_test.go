@@ -641,8 +641,8 @@ func BenchmarkGetSnapshotFreeze(b *testing.B) {
 	b.ResetTimer()
 
 	for range b.N {
-		got, err := firstDb.GetSnapshotFreeze(b.Context(), *id)
-		require.NoError(b, err)
+		got, getErr := firstDb.GetSnapshotFreeze(b.Context(), *id)
+		require.NoError(b, getErr)
 		require.NotNil(b, got)
 	}
 

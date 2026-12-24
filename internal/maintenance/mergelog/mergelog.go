@@ -166,10 +166,10 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 		return false, fmt.Errorf("opening database %s: %w", ml.path, err)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
 			// the error is not fatal as we are only reading
 			slog.ErrorContext(ctx, "err closing merge log",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 
@@ -242,9 +242,9 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
 	defer func() {
-		if err := nextStmt.Close(); err != nil {
+		if closeErr := nextStmt.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing next statement",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 
@@ -362,9 +362,9 @@ func (ml *MergeLog) expire(ctx context.Context, db *sql.DB, expiredBefore time.T
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
 	defer func() {
-		if err := nextStmt.Close(); err != nil {
+		if closeErr := nextStmt.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing next statement",
-				"err", err)
+				"err", closeErr)
 		}
 	}()
 

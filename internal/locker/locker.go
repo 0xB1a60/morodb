@@ -128,7 +128,7 @@ func (c *Client) fetchLocker(ctx context.Context) (*Locker, *string, error) {
 	}
 
 	var locker Locker
-	if err := decoder.NewStreamDecoder(lockerObject.Body).Decode(&locker); err != nil {
+	if err = decoder.NewStreamDecoder(lockerObject.Body).Decode(&locker); err != nil {
 		return nil, nil, fmt.Errorf("decoding locker: %w", err)
 	}
 

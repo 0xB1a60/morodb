@@ -279,13 +279,13 @@ func TestSet_ExpiresAt(t *testing.T) {
 	require.NotNil(t, version)
 
 	checkValue := func() {
-		get, err := firstDb.GetKVs(t.Context(), []types.KVGet{
+		get, getErr := firstDb.GetKVs(t.Context(), []types.KVGet{
 			{
 				Keyspace: "default",
 				Key:      "key1",
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, getErr)
 		require.Len(t, get, 1)
 
 		require.NotNil(t, get[0].ExpiresAt)
@@ -650,7 +650,7 @@ func TestSet_ExpiredLogCompacted(t *testing.T) {
 		key := uuid.NewString()
 		keys = append(keys, key)
 
-		v, err := secondDb.SetKVs(t.Context(), []types.KVSet{
+		v, setErr := secondDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",
 				Key:      key,
@@ -660,7 +660,7 @@ func TestSet_ExpiredLogCompacted(t *testing.T) {
 				}),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, *v)
 	}
 

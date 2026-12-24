@@ -341,9 +341,9 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 				c.Logger().ErrorContext(ctx, "err formatting event",
 					"err", err)
 
-				if _, err := fmt.Fprint(w, formatEventError(err)); err != nil {
+				if _, writeErr := fmt.Fprint(w, formatEventError(err)); writeErr != nil {
 					c.Logger().DebugContext(ctx, "write error event",
-						"err", err)
+						"err", writeErr)
 					return nil
 				}
 			}

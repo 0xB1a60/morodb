@@ -246,7 +246,7 @@ func TestCompactBlock_CloseOpen(t *testing.T) {
 		key := uuid.NewString()
 		keys = append(keys, key)
 
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",
 				Key:      key,
@@ -255,7 +255,7 @@ func TestCompactBlock_CloseOpen(t *testing.T) {
 				}),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 

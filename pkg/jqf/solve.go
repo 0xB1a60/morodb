@@ -717,20 +717,20 @@ func (s *solver) satisfiableFormula(f formula) bool {
 			if s.exhausted() {
 				return true
 			}
-			f := pending[len(pending)-1]
+			next := pending[len(pending)-1]
 			pending = pending[:len(pending)-1]
 			switch {
-			case f.leaf:
-				if !s.satisfiable(append(relatedLits(picked, f.l), f.l), false) {
+			case next.leaf:
+				if !s.satisfiable(append(relatedLits(picked, next.l), next.l), false) {
 					return false
 				}
-				picked = append(slices.Clip(picked), f.l)
-			case f.or:
-				found = append(found, f)
+				picked = append(slices.Clip(picked), next.l)
+			case next.or:
+				found = append(found, next)
 			default:
 				// reversed, so the first kid is taken first
 				pending = slices.Clip(pending)
-				for _, v := range slices.Backward(f.kids) {
+				for _, v := range slices.Backward(next.kids) {
 					pending = append(pending, v)
 				}
 			}

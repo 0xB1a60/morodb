@@ -116,7 +116,7 @@ func (d *Distributor) redistribute(ctx context.Context) error {
 		return fmt.Errorf("opening distributor %s: %w", filePath, err)
 	}
 
-	if err := d.plan(ctx, db, filePath); err != nil {
+	if err = d.plan(ctx, db, filePath); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing distributor",
 				"err", closeErr)
@@ -260,7 +260,7 @@ func (d *Distributor) finishBlock(ctx context.Context, location int, wb *writebl
 		// the emptied block is not part of the new blocks, if it is left in the compaction directory
 		// it is skipped when moved (the old block with the same name is still in the blocks),
 		// so the compaction directory is not empty and removing it fails
-		if err := d.removeBlockFiles(wb); err != nil {
+		if err = d.removeBlockFiles(wb); err != nil {
 			return nil, fmt.Errorf("removing emptied block (%d): %w", location, err)
 		}
 		return nil, nil
@@ -278,14 +278,14 @@ func (d *Distributor) finishBlock(ctx context.Context, location int, wb *writebl
 	}
 
 	if unchanged {
-		blockFile, err := d.keepBlock(ctx, wb)
-		if err != nil {
-			return nil, fmt.Errorf("keeping unchanged block (%d): %w", location, err)
+		blockFile, keepErr := d.keepBlock(ctx, wb)
+		if keepErr != nil {
+			return nil, fmt.Errorf("keeping unchanged block (%d): %w", location, keepErr)
 		}
 		return blockFile, nil
 	}
 
-	if err := wb.Close(ctx, true); err != nil {
+	if err = wb.Close(ctx, true); err != nil {
 		return nil, fmt.Errorf("closing block (%d): %w", location, err)
 	}
 

@@ -517,8 +517,8 @@ func TestWatch_SlowSSEClient(t *testing.T) {
 	// the headers are sent with the first change, so the probe is written until they are received
 	resCh := make(chan *http.Response, 1)
 	go func() {
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
+		res, doErr := http.DefaultClient.Do(req)
+		if doErr != nil {
 			res = nil
 		}
 		resCh <- res
@@ -563,8 +563,8 @@ func TestWatch_SlowWebsocketClient(t *testing.T) {
 	// the handshake is completed before the subscription, so the probe is written until the first message is received
 	readCh := make(chan error, 1)
 	go func() {
-		_, _, err := conn.Read(t.Context())
-		readCh <- err
+		_, _, readErr := conn.Read(t.Context())
+		readCh <- readErr
 	}()
 	for received := false; !received; {
 		setKV(t, firstInstance, "probe", map[string]any{"n": 0})

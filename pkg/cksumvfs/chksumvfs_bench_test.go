@@ -175,7 +175,7 @@ func BenchmarkSelect(b *testing.B) {
 					id            int64
 					name, payload sql.RawBytes
 				)
-				if err := r.Scan(&id, &name, &payload); err != nil {
+				if err = r.Scan(&id, &name, &payload); err != nil {
 					_ = r.Close()
 					require.NoError(b, err)
 				}
