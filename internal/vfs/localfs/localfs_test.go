@@ -75,22 +75,22 @@ func TestResolve(t *testing.T) {
 	lfs := &LocalFS{baseDir: "/base/dir"}
 
 	t.Run("joins single path", func(t *testing.T) {
-		require.Equal(t, "/base/dir/file.txt", lfs.Resolve("file.txt"))
+		require.Equal(t, filepath.FromSlash("/base/dir/file.txt"), lfs.Resolve("file.txt"))
 	})
 
 	t.Run("joins multiple path segments", func(t *testing.T) {
-		require.Equal(t, "/base/dir/sub/file.txt", lfs.Resolve("sub", "file.txt"))
+		require.Equal(t, filepath.FromSlash("/base/dir/sub/file.txt"), lfs.Resolve("sub", "file.txt"))
 	})
 
 	t.Run("cleans nested relative segments", func(t *testing.T) {
-		require.Equal(t, "/base/dir/file.txt", lfs.Resolve("sub/../file.txt"))
+		require.Equal(t, filepath.FromSlash("/base/dir/file.txt"), lfs.Resolve("sub/../file.txt"))
 	})
 
 	t.Run("returns base dir when no args given", func(t *testing.T) {
-		require.Equal(t, "/base/dir", lfs.Resolve())
+		require.Equal(t, filepath.FromSlash("/base/dir"), lfs.Resolve())
 	})
 
 	t.Run("returns base dir when given empty string", func(t *testing.T) {
-		require.Equal(t, "/base/dir", lfs.Resolve(""))
+		require.Equal(t, filepath.FromSlash("/base/dir"), lfs.Resolve(""))
 	})
 }

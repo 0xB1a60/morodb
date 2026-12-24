@@ -256,7 +256,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 				return fmt.Errorf("copying block: %w", err)
 			}
 
-			blockPath := path.Join(compactionPath, keyspaceDir, blockFile.Name) + block.FileExtension
+			blockPath := filepath.Join(compactionPath, keyspaceDir, blockFile.Name) + block.FileExtension
 
 			wb, err := writeblock.Load(gCtx, c.tracer, blockPath, &blockFile)
 			if err != nil {
@@ -304,7 +304,7 @@ func (c *Client) addBlocksForNewKeyspaces(ctx context.Context, ml *mergelog.Merg
 			return fmt.Errorf("creating compaction directory of keyspace %s: %w", keyspace, err)
 		}
 
-		blockPath := path.Join(compactionPath, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
+		blockPath := filepath.Join(compactionPath, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
 
 		wb, err := writeblock.Load(ctx, c.tracer, blockPath, nil)
 		if err != nil {

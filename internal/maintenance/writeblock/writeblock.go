@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -65,14 +66,12 @@ func Load(ctx context.Context, tracer trace.Tracer, filePath string, previousBlo
 		return nil, fmt.Errorf("executing query while opening block: %w", err)
 	}
 
-	parts := strings.Split(filePath, "/")
-
 	return &Block{
 		tracer:            tracer,
 		previousBlockFile: previousBlockFile,
 		db:                db,
 		path:              filePath,
-		name:              strings.TrimSuffix(parts[len(parts)-1], block.FileExtension),
+		name:              strings.TrimSuffix(filepath.Base(filePath), block.FileExtension),
 	}, nil
 }
 

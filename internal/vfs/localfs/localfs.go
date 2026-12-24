@@ -3,7 +3,6 @@ package localfs
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 )
 
@@ -36,5 +35,5 @@ func New(baseDir string) (*LocalFS, error) {
 }
 
 func (lfs *LocalFS) Resolve(filepaths ...string) string {
-	return path.Join(lfs.baseDir, path.Join(filepaths...))
+	return filepath.Join(lfs.baseDir, filepath.Join(filepaths...))
 }
