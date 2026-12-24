@@ -3,7 +3,7 @@ package localfs
 import (
 	"fmt"
 	"os"
-	"path/filepath"
+	"path"
 )
 
 func (lfs *LocalFS) Mkdir(dir string) error {
@@ -27,7 +27,7 @@ func (lfs *LocalFS) ListFiles(dir string) (map[string]os.FileInfo, error) {
 		}
 
 		for _, entry := range entries {
-			relPath := filepath.Join(current, entry.Name())
+			relPath := path.Join(current, entry.Name())
 
 			if entry.IsDir() {
 				dirs = append(dirs, relPath)
