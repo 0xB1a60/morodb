@@ -46,6 +46,7 @@ type WatchKV struct {
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  The stream is then closed, as the changes after the last received one can be missed.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
 //	@Description  Nothing is sent when a key expires, watch the specific key to be told about it.
@@ -88,6 +89,7 @@ func (e *Endpoints) watchKeyspace(c *echo.Context) error {
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  The stream is then closed, as the changes after the last received one can be missed.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
 //	@Description  A key that expires is sent as a delete, with the version it was last set at.
@@ -136,6 +138,7 @@ func (e *Endpoints) watchKey(c *echo.Context) error {
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
+//	@Description  The stream is then closed, as the changes after the last received one can be missed.
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
 //	@Description  When keys are given, a key that expires is sent as a delete, with the version it was last set at.
@@ -346,6 +349,8 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 						"err", writeErr)
 					return nil
 				}
+				flusher.Flush()
+				return nil
 			}
 
 			for _, event := range events {

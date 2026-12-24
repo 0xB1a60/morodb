@@ -229,9 +229,8 @@ func (c *Client) poll() {
 		wg.Go(func() {
 			kvs, err := c.readChanges(ctx, lowVersion, highVersion, sub)
 			if err != nil {
-				c.sendToConsumers(contentId, change{
-					Err: err,
-				})
+				// polledVersion is already past these changes, so a watch that goes on would miss them
+				c.dropSubscriptions([]uint64{contentId}, err)
 				return
 			}
 
@@ -524,11 +523,6 @@ func (c *Client) sendToConsumers(contentId uint64, ch change) {
 // resultFor returns the part of the change that the consumer does not know yet, false when nothing of it is:
 // the changes after its fromVersion, and the keys that expired after it has subscribed
 func resultFor(ch change, cons *consumer) (types.WatchResult, bool) {
-	// errors are for every consumer
-	if ch.Err != nil {
-		return ch.WatchResult, true
-	}
-
 	isKnownExpiry := func(expiredAt int64) bool {
 		return expiredAt < cons.subscribedAt
 	}

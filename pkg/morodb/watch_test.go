@@ -3,10 +3,12 @@ package morodb
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -20,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
@@ -338,6 +341,7 @@ func TestWatch_Blocked(t *testing.T) {
 	// not read for longer than the send timeout
 	time.Sleep(3 * time.Second)
 
+	require.Equal(t, types.WatchResult{Err: ErrCannotKeepUp}, <-watch)
 	_, open := <-watch
 	require.False(t, open)
 }
@@ -364,6 +368,7 @@ func TestWatch_BlockedDoesNotAffectOthers(t *testing.T) {
 		if i == 2 {
 			time.Sleep(3 * time.Second)
 
+			require.Equal(t, types.WatchResult{Err: ErrCannotKeepUp}, <-blocked)
 			_, open := <-blocked
 			require.False(t, open)
 		}
@@ -840,4 +845,70 @@ func TestWatch_IsClosedWithTheDatabase(t *testing.T) {
 		_, open := <-watch
 		require.False(t, open)
 	}
+}
+
+// a watch that goes on after the error would skip the changes that could not be read
+func TestWatch_ClosedWhenChangesCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	filter, err := jqf.Parse(`k = "v"`)
+	require.NoError(t, err)
+
+	filters := map[string]types.WatchFilter{
+		"all":      types.WatchAll(),
+		"keyspace": types.WatchKeyspace("default"),
+		"value":    types.WatchValue(*filter),
+		"keys":     types.WatchSpecificKeys([]types.KVGet{{Keyspace: "default", Key: "broken"}}),
+	}
+
+	version := setExpiringKeys(t, db, 0, "before")
+
+	watches := make(map[string]<-chan types.WatchResult, len(filters))
+	for name, wf := range filters {
+		watch, watchErr := db.WatchKVs(t.Context(), wf)
+		require.NoError(t, watchErr)
+		watches[name] = watch
+	}
+
+	// a change with metadata that cannot be parsed, it is read together with the next set
+	replayLog, err := sql.Open(extendedsqlite.ReplayLogDriver,
+		extendedsqlite.ConnectionParameters(filepath.Join(db.Dir, "replay.log")).Replay().Build())
+	require.NoError(t, err)
+	_, err = replayLog.ExecContext(t.Context(),
+		`INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression, metadata) VALUES ('default', 'broken', '{"k":"v"}', 0, ?, 0, x'ff')`,
+		version+1)
+	require.NoError(t, err)
+	require.NoError(t, replayLog.Close())
+
+	require.Equal(t, version+1, setExpiringKeys(t, db, 0, "lost"))
+
+	for name, watch := range watches {
+		select {
+		case change := <-watch:
+			require.ErrorContains(t, change.Err, "unmarshaling metadata", name)
+		case <-time.After(2 * time.Minute):
+			require.FailNow(t, "did not receive the error", name)
+		}
+	}
+
+	setExpiringKeys(t, db, 0, "after")
+
+	for name, watch := range watches {
+		select {
+		case change, open := <-watch:
+			require.False(t, open, "%s: went on after the error with %+v", name, change)
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "not closed after the error", name)
+		}
+	}
+
+	// the changes after the ones that could not be read are still delivered to a new watch
+	watch, err := db.WatchKVs(t.Context(), types.WatchAll())
+	require.NoError(t, err)
+	setExpiringKeys(t, db, 0, "again")
+	values := nextWatchValues(t, watch)
+	require.Len(t, values, 1)
+	require.Equal(t, "again", values[0].Key)
 }

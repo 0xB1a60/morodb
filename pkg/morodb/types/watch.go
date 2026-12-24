@@ -16,10 +16,12 @@ type WatchResult struct {
 	Values []WatchedKV
 
 	// LowVersion and HighVersion are the versions between which the changes were made. A key that expired is deleted
-	// without a change, so its version is the one it was last set at, which can be before LowVersion
+	// without a change, so its version is the one it was last set at, which can be before LowVersion.
+	// Both are 0 when Err is set, the changes were received up to the HighVersion of the last result without an error
 	LowVersion  uint64
 	HighVersion uint64
 
+	// Err is why the watch ended, the channel is closed after it
 	Err error
 }
 

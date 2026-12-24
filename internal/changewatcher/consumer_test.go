@@ -29,6 +29,18 @@ func requireClosed(t *testing.T, ch <-chan types.WatchResult) {
 	}
 }
 
+func requireCannotKeepUp(t *testing.T, ch <-chan types.WatchResult) {
+	t.Helper()
+
+	select {
+	case result := <-ch:
+		require.Equal(t, types.WatchResult{Err: ErrCannotKeepUp}, result)
+	default:
+		require.Fail(t, "no error")
+	}
+	requireClosed(t, ch)
+}
+
 func TestSendTimeout_ResultIsNotTaken(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +58,7 @@ func TestSendTimeout_ResultIsNotTaken(t *testing.T) {
 	elapse(c, time.Second)
 	c.closeUnresponsive()
 
-	requireClosed(t, stuck.ch)
+	requireCannotKeepUp(t, stuck.ch)
 	require.NotContains(t, c.subscriptions, uint64(1))
 	require.False(t, c.keyIndex.has(testKey("a")))
 
@@ -59,7 +71,7 @@ func TestSendTimeout_ResultIsNotTaken(t *testing.T) {
 	require.True(t, c.send(healthy, types.WatchResult{HighVersion: 2}))
 	elapse(c, c.sendTimeout)
 	c.closeUnresponsive()
-	requireClosed(t, healthy.ch)
+	requireCannotKeepUp(t, healthy.ch)
 }
 
 func TestSendTimeout_LaterResultIsNotTaken(t *testing.T) {
@@ -80,7 +92,7 @@ func TestSendTimeout_LaterResultIsNotTaken(t *testing.T) {
 
 	elapse(c, c.sendTimeout)
 	c.closeUnresponsive()
-	requireClosed(t, cons.ch)
+	requireCannotKeepUp(t, cons.ch)
 }
 
 func TestSendTimeout_ClosedConsumerIsSkipped(t *testing.T) {
@@ -117,8 +129,7 @@ func TestSendToConsumers_ConsumerThatCannotKeepUp(t *testing.T) {
 	}
 	c.sendToConsumers(1, change{Values: []types.WatchedKV{{Version: 9}}, HighVersion: 9})
 
-	require.Equal(t, types.WatchResult{Err: ErrCannotKeepUp}, <-cons.ch)
-	requireClosed(t, cons.ch)
+	requireCannotKeepUp(t, cons.ch)
 	require.True(t, released, "the context still holds the consumer")
 	require.Empty(t, c.subscriptions)
 }
@@ -144,5 +155,5 @@ func TestSendTimeout_DoesNotDependOnPolling(t *testing.T) {
 		defer c.mu.RUnlock()
 		return cons.isClosed
 	}, 10*time.Second, 10*time.Millisecond)
-	requireClosed(t, cons.ch)
+	requireCannotKeepUp(t, cons.ch)
 }
