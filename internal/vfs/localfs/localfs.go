@@ -36,5 +36,5 @@ func New(baseDir string) (*LocalFS, error) {
 }
 
 func (lfs *LocalFS) Resolve(filepaths ...string) string {
-	return path.Join(lfs.baseDir, path.Join(filepaths...))
+	return filepath.Join(lfs.baseDir, toDiskPath(path.Join(filepaths...)))
 }

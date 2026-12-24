@@ -43,6 +43,10 @@ plugins:
         go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-amd64 ./cmd/client &&
         GOARCH=arm64 CC=aarch64-linux-gnu-gcc
         go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-linux-arm64 ./cmd/client &&
+        GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc
+        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-windows-amd64.exe ./cmd/client &&
+        GOOS=windows GOARCH=arm64 CC=/opt/llvm-mingw/bin/aarch64-w64-mingw32-clang
+        go build -trimpath -ldflags="-s -w -X main.appVersion=${nextRelease.version}" -o release/morodb-windows-arm64.exe ./cmd/client &&
         docker buildx build -f .github/darwin.Dockerfile --build-arg APP_VERSION=${nextRelease.version} --output release .
   - - "@semantic-release/github"
     - assets:
@@ -54,6 +58,10 @@ plugins:
           label: morodb-linux-amd64
         - path: release/morodb-linux-arm64
           label: morodb-linux-arm64
+        - path: release/morodb-windows-amd64.exe
+          label: morodb-windows-amd64.exe
+        - path: release/morodb-windows-arm64.exe
+          label: morodb-windows-arm64.exe
   - - "@codedependant/semantic-release-docker"
     - dockerRegistry: ghcr.io
       # quoted, otherwise YAML reads it as a hex number (727648)

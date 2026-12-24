@@ -64,6 +64,11 @@ func (l *onDemandLoader) Get(filepath string, loadDB func() (*dbHandle, error)) 
 	return val.(*dbHandle), nil
 }
 
+// Remove closes the database of the file, a handle in use is closed by its last reader
+func (l *onDemandLoader) Remove(filepath string) {
+	l.cache.Remove(filepath)
+}
+
 func (l *onDemandLoader) Purge() {
 	l.cache.Purge()
 }

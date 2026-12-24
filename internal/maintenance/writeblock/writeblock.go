@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -58,21 +59,19 @@ func Load(ctx context.Context, tracer trace.Tracer, filePath string, previousBlo
 
 	pragmas := extendedsqlite.Pragmas().Build()
 	if _, err := db.ExecContext(ctx, pragmas); err != nil {
-		return nil, fmt.Errorf("applying pragmas(%s): %w", pragmas, err)
+		return nil, errors.Join(fmt.Errorf("applying pragmas(%s): %w", pragmas, err), db.Close())
 	}
 
 	if _, err := db.ExecContext(ctx, tableSQL); err != nil {
-		return nil, fmt.Errorf("executing query while opening block: %w", err)
+		return nil, errors.Join(fmt.Errorf("executing query while opening block: %w", err), db.Close())
 	}
-
-	parts := strings.Split(filePath, "/")
 
 	return &Block{
 		tracer:            tracer,
 		previousBlockFile: previousBlockFile,
 		db:                db,
 		path:              filePath,
-		name:              strings.TrimSuffix(parts[len(parts)-1], block.FileExtension),
+		name:              strings.TrimSuffix(filepath.Base(filePath), block.FileExtension),
 	}, nil
 }
 
@@ -183,7 +182,7 @@ func (wb *Block) Close(ctx context.Context, vacuum bool) error {
 	return nil
 }
 
-// CloseDB closes the block without any checks, for a block which is thrown away
+// CloseDB closes the block without any checks, for a block which is thrown away. Closing it again does nothing
 func (wb *Block) CloseDB(ctx context.Context) {
 	if err := wb.db.Close(); err != nil {
 		slog.ErrorContext(ctx, "err closing db",

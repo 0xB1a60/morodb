@@ -8,6 +8,7 @@ import (
 	"log"
 	"log/slog"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -378,21 +379,18 @@ func (c *Client) Sync() (StorageMetadata, error) {
 			}
 
 			_, err := c.Set(processChangesCtx, true, &currentCl.Version, nil, &mc, nil, true)
-			if err != nil {
-				if !errors.Is(err, ErrConflict) {
-					return StorageMetadata{}, fmt.Errorf("writing base: %w", err)
-				}
-
-				// another instance wrote the first changelog first, its log was never written here,
-				// so download it and apply its metadata instead of our own
-				winnerMc, err := c.downloadChange(processChangesCtx, 1)
-				if err != nil {
-					return StorageMetadata{}, fmt.Errorf("downloading first changelog written by another instance: %w", err)
-				}
-				mc = *winnerMc
+			if err != nil && !errors.Is(err, ErrConflict) {
+				return StorageMetadata{}, fmt.Errorf("writing base: %w", err)
 			}
 
-			c.currentChangelog.ApplyChange(mc)
+			// the log is not here when another instance wrote the first changelog first, then its metadata is applied
+			// instead of our own, or on Windows, where Set does not keep it. Otherwise nothing is downloaded
+			firstMc, err := c.downloadChange(processChangesCtx, 1)
+			if err != nil {
+				return StorageMetadata{}, fmt.Errorf("downloading first changelog: %w", err)
+			}
+
+			c.currentChangelog.ApplyChange(*firstMc)
 			c.currentChangelog.Version = 1
 			c.latestChangelogVersion.Store(c.currentChangelog.Version)
 			c.latestChangelogSettings.Store(new(c.currentChangelog.Settings))
@@ -716,6 +714,19 @@ func (c *Client) Set(ctx context.Context, compression bool,
 
 	if err = reader.Close(); err != nil {
 		return 0, fmt.Errorf("closing reader for log (%s): %w", objectPath, err)
+	}
+
+	// Windows does not allow replacing a file that is open. The log is already in the object storage, so a sync can be
+	// downloading or applying it at the same path right now, and failing here would report a stored write as failed.
+	// The log is not kept, the next sync downloads it
+	if runtime.GOOS == "windows" {
+		if err = c.vfsClient.Remove(tempPath); err != nil {
+			// not fatal, it is removed by the periodic cleaning
+			slog.ErrorContext(ctx, "err removing uploaded log",
+				"path", tempPath,
+				"err", err)
+		}
+		return nextVersion, nil
 	}
 
 	if err = c.vfsClient.Move(tempPath, objectPath); err != nil {

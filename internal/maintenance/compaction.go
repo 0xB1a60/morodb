@@ -149,6 +149,8 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("preparing the blocks to rewrite: %w", err))
 	}
+	// the distributor closes every block, this is for the ones left open by an error before it
+	defer closeBlocks(ctx, blocksByKeyspace)
 
 	if err = c.addBlocksForNewKeyspaces(ctx, ml, blocksByKeyspace, takenBlockNames); err != nil {
 		return nil, primitive.ReportSpan(span,
@@ -196,9 +198,14 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 			fmt.Errorf("committing compaction: %w", err))
 	}
 
-	if err = c.moveIntoBlockDir(ctx, distributedBlocks); err != nil {
-		return nil, primitive.ReportSpan(span,
-			fmt.Errorf("moving compacted blocks into place: %w", err))
+	// Windows does not allow replacing a file that is open. The compaction is already committed, so a sync can be
+	// downloading or reading the same blocks right now, and failing here would report a committed compaction as failed.
+	// The blocks are not moved, the next sync downloads them
+	if runtime.GOOS != "windows" {
+		if err = c.moveIntoBlockDir(ctx, distributedBlocks); err != nil {
+			return nil, primitive.ReportSpan(span,
+				fmt.Errorf("moving compacted blocks into place: %w", err))
+		}
 	}
 
 	return &types.CompactionResult{
@@ -223,8 +230,6 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 			changedKeyspaces[blockFile.Keyspace] = struct{}{}
 		}
 	}
-
-	compactionPath := c.vfsClient.Resolve(compactionDir)
 
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.NumCPU())
@@ -256,7 +261,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 				return fmt.Errorf("copying block: %w", err)
 			}
 
-			blockPath := path.Join(compactionPath, keyspaceDir, blockFile.Name) + block.FileExtension
+			blockPath := c.vfsClient.Resolve(compactionDir, keyspaceDir, blockFile.Name) + block.FileExtension
 
 			wb, err := writeblock.Load(gCtx, c.tracer, blockPath, &blockFile)
 			if err != nil {
@@ -264,6 +269,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 			}
 
 			if err := wb.RemoveExpired(gCtx, expiredBefore); err != nil {
+				wb.CloseDB(gCtx)
 				return fmt.Errorf("removing expired keys from block: %w", err)
 			}
 
@@ -275,16 +281,23 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 	}
 
 	if err := g.Wait(); err != nil {
+		closeBlocks(ctx, blocksByKeyspace)
 		return nil, nil, err
 	}
 	return blocksByKeyspace, unchangedBlocks, nil
 }
 
+func closeBlocks(ctx context.Context, blocksByKeyspace map[string][]*writeblock.Block) {
+	for _, blocks := range blocksByKeyspace {
+		for _, wb := range blocks {
+			wb.CloseDB(ctx)
+		}
+	}
+}
+
 // addBlocksForNewKeyspaces adds an empty block for each keyspace the log has live keys for but no block yet
 func (c *Client) addBlocksForNewKeyspaces(ctx context.Context, ml *mergelog.MergeLog, blocksByKeyspace map[string][]*writeblock.Block,
 	takenBlockNames *primitive.SyncMap[string, struct{}]) error {
-	compactionPath := c.vfsClient.Resolve(compactionDir)
-
 	for _, keyspace := range ml.Keyspaces() {
 		if _, ok := blocksByKeyspace[keyspace]; ok {
 			continue
@@ -304,7 +317,7 @@ func (c *Client) addBlocksForNewKeyspaces(ctx context.Context, ml *mergelog.Merg
 			return fmt.Errorf("creating compaction directory of keyspace %s: %w", keyspace, err)
 		}
 
-		blockPath := path.Join(compactionPath, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
+		blockPath := c.vfsClient.Resolve(compactionDir, keyspaceDir, writeblock.NewName(takenBlockNames)) + block.FileExtension
 
 		wb, err := writeblock.Load(ctx, c.tracer, blockPath, nil)
 		if err != nil {

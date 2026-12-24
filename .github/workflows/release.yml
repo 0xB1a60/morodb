@@ -31,8 +31,11 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install arm64 C compiler
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Install Linux arm64 and Windows amd64 C compilers
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64
+
+      - name: Install Windows arm64 C compiler
+        uses: ./.github/actions/llvm-mingw
 
       - name: Set up Node
         uses: actions/setup-node@v7

@@ -72,7 +72,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		}
 
 		if err = cksumvfs.Enable(ctx, db); err != nil {
-			return nil, fmt.Errorf("enabling cksum vfs: %w", err)
+			return nil, errors.Join(fmt.Errorf("enabling cksum vfs: %w", err), db.Close())
 		}
 		return db, nil
 	}
@@ -118,12 +118,12 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 	db.SetMaxIdleConns(20)
 
 	if _, err := db.ExecContext(ctx, strings.Join([]string{table.Metadata, table.Blocks, table.KVs, table.WriteTimestamps}, "; ")); err != nil {
-		return nil, fmt.Errorf("executing query while opening block: %w", err)
+		return nil, errors.Join(fmt.Errorf("executing query while opening block: %w", err), db.Close())
 	}
 
 	keyVersionedStmt, writeTimestampStmt, statements, keysOnlyStatements, err := createPreparedStatements(ctx, db)
 	if err != nil {
-		return nil, fmt.Errorf("preparing statements: %w", err)
+		return nil, errors.Join(fmt.Errorf("preparing statements: %w", err), db.Close())
 	}
 
 	store := &Storage{

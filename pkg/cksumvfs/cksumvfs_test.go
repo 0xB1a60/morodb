@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/mattn/go-sqlite3"
@@ -416,7 +417,11 @@ func TestEnable_PanicsWhenVFSIsNotActive(t *testing.T) {
 
 	ctx := context.Background()
 	// explicitly selecting a different vfs bypasses the checksum vfs
-	db := openDB(t, newDBPath(t), "vfs=unix")
+	defaultVFS := "unix"
+	if runtime.GOOS == "windows" {
+		defaultVFS = "win32"
+	}
+	db := openDB(t, newDBPath(t), "vfs="+defaultVFS)
 	seed(t, ctx, db, 1)
 
 	require.Panics(t, func() {

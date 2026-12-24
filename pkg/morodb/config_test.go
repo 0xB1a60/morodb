@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -343,6 +345,11 @@ func TestOpen_DataDirectoryWithSpecialCharacters(t *testing.T) {
 			db, err := Open(t.Context(), ObjectStorageConfig{},
 				WithDataDirectory(dir),
 				withCustomObjectStorageClient(NewMemoryObjectStorage(false)))
+			if runtime.GOOS == "windows" && strings.Contains(name, "?") {
+				// not allowed in a file name on Windows
+				require.Error(t, err)
+				return
+			}
 			require.NoError(t, err)
 			defer func() {
 				require.NoError(t, db.Close(context.Background()))

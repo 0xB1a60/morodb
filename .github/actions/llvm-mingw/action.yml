@@ -1,0 +1,17 @@
+name: Set up llvm-mingw
+description: Installs the latest C compiler for Windows arm64 in /opt/llvm-mingw, Ubuntu has none
+
+runs:
+  using: composite
+  steps:
+    # not added to the PATH, it has an x86_64-w64-mingw32-gcc too, which would replace the one of Ubuntu
+    - name: Install llvm-mingw
+      shell: bash
+      run: |
+        # releases/latest redirects to releases/tag/<version>
+        latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/mstorsjo/llvm-mingw/releases/latest)
+        version=${latest##*/}
+        echo "llvm-mingw $version"
+        curl -fsSL -o /tmp/llvm-mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/llvm-mingw-$version-ucrt-ubuntu-22.04-x86_64.tar.xz"
+        sudo mkdir -p /opt/llvm-mingw
+        sudo tar -xf /tmp/llvm-mingw.tar.xz -C /opt/llvm-mingw --strip-components=1
