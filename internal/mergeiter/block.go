@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"sync/atomic"
 
 	"github.com/0xB1a60/morodb/internal/block"
+	"github.com/0xB1a60/morodb/internal/compression"
 )
 
 type blockCursor struct {
@@ -23,13 +23,17 @@ type blockCursor struct {
 	key       string
 	version   uint64
 	expiresAt *string
+
+	// value is as stored and valid only until the cursor is advanced or closed
+	value       sql.RawBytes
+	compression compression.Type
 }
 
 func openBlockCursor(ctx context.Context, readBlock *block.ReadBlock, opts Options) (*blockCursor, error) {
-	q := `SELECT key, version, expires_at FROM kvs ORDER BY key`
+	q := `SELECT key, compression, value, version, expires_at FROM kvs ORDER BY key`
 	var args []any
 	if opts.StartKey != nil {
-		q = `SELECT key, version, expires_at FROM kvs WHERE key > ? ORDER BY key`
+		q = `SELECT key, compression, value, version, expires_at FROM kvs WHERE key > ? ORDER BY key`
 		args = []any{*opts.StartKey}
 	}
 
@@ -72,7 +76,7 @@ func (c *blockCursor) advance() error {
 
 	var expiresAt sql.NullString
 
-	if err := c.rows.Scan(&c.key, &c.version, &expiresAt); err != nil {
+	if err := c.rows.Scan(&c.key, &c.compression, &c.value, &c.version, &expiresAt); err != nil {
 		return fmt.Errorf("scanning block row: %w", err)
 	}
 
@@ -90,16 +94,4 @@ func (c *blockCursor) Close() error {
 	}
 
 	return c.rows.Close()
-}
-
-func (c *blockCursor) value(ctx context.Context, key string) (*block.KV, error) {
-	values, err := c.readBlock.Get(ctx, []string{key})
-	if err != nil {
-		return nil, fmt.Errorf("getting value for %q: %w", key, err)
-	}
-
-	if len(values) == 0 {
-		log.Panicf("BUG: key does not exist: %s", key)
-	}
-	return &values[0], nil
 }

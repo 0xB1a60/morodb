@@ -111,16 +111,11 @@ func (s *Service) ListKVs(req *morodbv1.ListKVsRequest, stream grpc.ServerStream
 			return err
 		}
 
-		value, err := kv.ValueFunc(ctx)
-		if err != nil {
-			return err
-		}
-
 		if err = stream.Send(&morodbv1.ListKVsResponse{
 			Value: &morodbv1.KV{
-				Keyspace:  req.GetKeyspace(),
+				Keyspace:  kv.Keyspace,
 				Key:       kv.Key,
-				Value:     value,
+				Value:     kv.Value,
 				Version:   kv.Version,
 				ExpiresAt: toTimestamp(kv.ExpiresAt),
 			},

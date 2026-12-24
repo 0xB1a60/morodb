@@ -272,7 +272,7 @@ func BenchmarkList(b *testing.B) {
 
 			for kv, err := range list {
 				require.NoError(b, err)
-				require.NotNil(b, kv)
+				require.NotEmpty(b, kv.Value)
 			}
 		}
 
@@ -284,7 +284,7 @@ func BenchmarkList(b *testing.B) {
 
 			for kv, err := range list {
 				require.NoError(b, err)
-				require.NotNil(b, kv)
+				require.NotEmpty(b, kv.Value)
 			}
 		}
 	}
@@ -305,7 +305,7 @@ func BenchmarkList_ValueFilter(b *testing.B) {
 
 			for kv, err := range list {
 				require.NoError(b, err)
-				require.NotNil(b, kv)
+				require.NotEmpty(b, kv.Value)
 			}
 		}
 	}

@@ -43,7 +43,7 @@ type ListKVConfig struct {
 	Snapshot *SnapshotRead
 }
 
-func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.LazyKV, error] {
+func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.KV, error] {
 	if d.isClosed() {
 		return errSeq(userErr(ErrClosed))
 	}
@@ -59,7 +59,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 		}
 	}
 
-	return func(yield func(*types.LazyKV, error) bool) {
+	return func(yield func(*types.KV, error) bool) {
 		innerCtx, span := d.tracer.Start(ctx, "ListKVs")
 		defer span.End()
 
@@ -155,20 +155,10 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			}
 
 			if compiledValueFilter != nil {
-				val, err := item.ValueFunc(innerCtx)
-				if err != nil {
-					yield(nil, err)
-					return
-				}
-
-				parsed := gjson.Parse(primitive.BytesToString(val))
+				parsed := gjson.Parse(primitive.BytesToString(item.Value))
 				if !compiledValueFilter.Apply(parsed, evalCtx) {
-					compression.Reuse(val)
+					compression.Reuse(item.Value)
 					continue
-				}
-
-				item.ValueFunc = func(_ context.Context) (types.JSON, error) {
-					return val, nil
 				}
 			}
 
@@ -179,8 +169,8 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 	}
 }
 
-func errSeq(err error) func(yield func(*types.LazyKV, error) bool) {
-	return func(yield func(*types.LazyKV, error) bool) {
+func errSeq(err error) func(yield func(*types.KV, error) bool) {
+	return func(yield func(*types.KV, error) bool) {
 		yield(nil, err)
 	}
 }

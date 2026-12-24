@@ -521,8 +521,7 @@ func TestClose_WaitsForListIteration(t *testing.T) {
 		count++
 
 		// the iteration started before the close, so it must be able to finish
-		_, err = kv.ValueFunc(t.Context())
-		require.NoError(t, err)
+		require.NotEmpty(t, kv.Value)
 	}
 	require.Equal(t, 2, count)
 	require.NoError(t, <-closeErrCh)

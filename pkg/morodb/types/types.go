@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"time"
 
 	"github.com/0xB1a60/morodb/pkg/jqf"
@@ -40,18 +39,6 @@ type TracedKV struct {
 	ExpiresAt *time.Time
 
 	Trace jqf.Trace
-}
-
-type LazyKV struct {
-	Key string
-
-	Version uint64
-
-	ExpiresAt *time.Time
-
-	// ValueFunc loads the value. It must be called only during the iteration, before moving
-	// to the next item, as it uses the iterator. Calling it later can panic.
-	ValueFunc func(ctx context.Context) (JSON, error)
 }
 
 type WatchedKV struct {

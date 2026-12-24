@@ -2,6 +2,7 @@ package mergeiter
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/0xB1a60/morodb/internal/block"
 	"github.com/0xB1a60/morodb/internal/changelog"
+	"github.com/0xB1a60/morodb/internal/changelog/storage"
+	"github.com/0xB1a60/morodb/internal/compression"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -103,7 +106,7 @@ func (it *MergeIter) openBlockFrom(ctx context.Context, idx int) error {
 }
 
 // Next returns the next KV, skipping deleted rows silently.
-func (it *MergeIter) Next(ctx context.Context) (*types.LazyKV, error) {
+func (it *MergeIter) Next(ctx context.Context) (*types.KV, error) {
 	for {
 		// the current block is exhausted, move to the next one with rows
 		if it.currentBlockCursor != nil && it.currentBlockCursor.exhausted {
@@ -120,7 +123,7 @@ func (it *MergeIter) Next(ctx context.Context) (*types.LazyKV, error) {
 			return nil, nil
 		}
 
-		var item *types.LazyKV
+		var item *types.KV
 		var err error
 		if it.logIsNext() {
 			item, err = it.nextFromLog(ctx)
@@ -137,7 +140,7 @@ func (it *MergeIter) Next(ctx context.Context) (*types.LazyKV, error) {
 }
 
 // nextFromLog returns the log cursor row and moves past it, or nil when the row is deleted or expired.
-func (it *MergeIter) nextFromLog(ctx context.Context) (*types.LazyKV, error) {
+func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	key := it.logCursor.key
 	version := it.logCursor.version
 	marker := it.logCursor.expiresAt
@@ -161,32 +164,37 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.LazyKV, error) {
 		expiresAt = resolved
 	}
 
-	item := types.LazyKV{
-		Key:       key,
-		Version:   version,
-		ExpiresAt: expiresAt,
-		ValueFunc: func(ctx context.Context) (types.JSON, error) {
-			change, err := it.logCursor.changelogStorage.GetKeyVersioned(ctx, it.opts.Keyspace, key, version)
-			if err != nil {
-				return nil, err
-			}
-
-			newValue, err := it.changelogClient.ApplyWriteTimestamps(ctx, *change)
-			if err != nil {
-				return nil, fmt.Errorf("applying server timestamps: %w", err)
-			}
-			return newValue, nil
-		},
+	// loaded before advancing, the raw value of the cursor is valid only until then
+	rawValue, err := loadValue(key, it.logCursor.value, it.logCursor.compression)
+	if err != nil {
+		return nil, err
 	}
 
-	if err := it.advanceLog(key); err != nil {
+	value, err := it.changelogClient.ApplyWriteTimestamps(ctx, storage.Change{
+		Value:    rawValue,
+		Version:  version,
+		Metadata: it.logCursor.metadata,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("applying server timestamps: %w", err)
+	}
+
+	item := types.KV{
+		Keyspace:  it.opts.Keyspace,
+		Key:       key,
+		Version:   version,
+		Value:     value,
+		ExpiresAt: expiresAt,
+	}
+
+	if err = it.advanceLog(key); err != nil {
 		return nil, err
 	}
 	return &item, nil
 }
 
 // nextFromBlock returns the block cursor row and moves past it, or nil when the row is expired.
-func (it *MergeIter) nextFromBlock() (*types.LazyKV, error) {
+func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	key := it.currentBlockCursor.key
 	version := it.currentBlockCursor.version
 	marker := it.currentBlockCursor.expiresAt
@@ -199,23 +207,37 @@ func (it *MergeIter) nextFromBlock() (*types.LazyKV, error) {
 		}
 	}
 
-	item := types.LazyKV{
-		Key:       key,
-		Version:   version,
-		ExpiresAt: expiresAt,
-		ValueFunc: func(ctx context.Context) (types.JSON, error) {
-			val, err := it.currentBlockCursor.value(ctx, key)
-			if err != nil {
-				return nil, err
-			}
-			return val.Value, nil
-		},
+	// loaded before advancing, the raw value of the cursor is valid only until then
+	value, err := loadValue(key, it.currentBlockCursor.value, it.currentBlockCursor.compression)
+	if err != nil {
+		return nil, err
 	}
 
-	if err := it.currentBlockCursor.advance(); err != nil {
+	item := types.KV{
+		Keyspace:  it.opts.Keyspace,
+		Key:       key,
+		Version:   version,
+		Value:     value,
+		ExpiresAt: expiresAt,
+	}
+
+	if err = it.currentBlockCursor.advance(); err != nil {
 		return nil, err
 	}
 	return &item, nil
+}
+
+// loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves
+func loadValue(key string, raw sql.RawBytes, compressionType compression.Type) ([]byte, error) {
+	if compressionType == compression.None {
+		return append([]byte(nil), raw...), nil
+	}
+
+	val, err := compression.Decompress(raw, compressionType)
+	if err != nil {
+		return nil, fmt.Errorf("decompressing value of key %s: %w", key, err)
+	}
+	return val.B, nil
 }
 
 // logIsNext reports whether the log cursor holds the smallest key, deleted log rows included:

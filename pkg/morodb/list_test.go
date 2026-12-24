@@ -7,6 +7,7 @@ import (
 	"iter"
 	"runtime"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -371,11 +372,8 @@ func TestList_JQF(t *testing.T) {
 		require.NoError(t, err)
 		count++
 
-		v, err := kv.ValueFunc(t.Context())
-		require.NoError(t, err)
-
 		var rawValue map[string]any
-		err = sonic.Unmarshal(v, &rawValue)
+		err = sonic.Unmarshal(kv.Value, &rawValue)
 		require.NoError(t, err)
 
 		require.Equal(t, changelog.DecodePosition(kv.Key), uint64(rawValue["count"].(float64)))
@@ -942,14 +940,87 @@ func TestList_MultipleBlocks_WithLogChanges(t *testing.T) {
 	for kv, err := range firstDb.ListKVs(t.Context(), "default") {
 		require.NoError(t, err)
 
-		value, err := kv.ValueFunc(t.Context())
-		require.NoError(t, err)
-
 		actualKeys = append(actualKeys, kv.Key)
-		actual[kv.Key] = fromJson[map[string]any](t, value)["id"].(string)
+		actual[kv.Key] = fromJson[map[string]any](t, kv.Value)["id"].(string)
 	}
 	require.Equal(t, expectedKeys, actualKeys)
 	require.Equal(t, expected, actual)
+}
+
+// Values are read from a buffer that is reused by the next row, and the buffers of the values rejected by a filter
+// are reused by the next values, neither can change a value that was already returned.
+func TestList_ValuesStayValidAfterIteration(t *testing.T) {
+	t.Parallel()
+
+	for _, compression := range []bool{true, false} {
+		t.Run(fmt.Sprintf("compression:%t", compression), func(t *testing.T) {
+			t.Parallel()
+
+			dbs := NewDatabases(t, 1)
+			firstDb := dbs[0]
+
+			// on by default, setting it to the current value is an error
+			if !compression {
+				_, err := firstDb.SetSettings(t.Context(), WithSettingCompression(false))
+				require.NoError(t, err)
+				requireCompact(t, firstDb, defaultCompactionConfig)
+			}
+
+			set := func(low int, high int, text string) {
+				values := make([]types.KVSet, 0, high-low)
+				for i := low; i < high; i++ {
+					values = append(values, types.KVSet{
+						Keyspace: "default",
+						Key:      fmt.Sprintf("%03d", i),
+						Value: toJson(t, map[string]any{
+							"n":       i,
+							"even":    i%2 == 0,
+							"text":    strings.Repeat(text, 100+i),
+							"written": writetimestamp.Build(),
+						}),
+					})
+				}
+				_, setErr := firstDb.SetKVs(t.Context(), values)
+				require.NoError(t, setErr)
+			}
+
+			// 0-39 only in the block, 40-59 in both, 60-99 only in the log
+			set(0, 60, "block")
+			requireCompact(t, firstDb, defaultCompactionConfig)
+			set(40, 100, "log")
+
+			f, err := jqf.Parse("even = true")
+			require.NoError(t, err)
+
+			for step, opts := range map[int][]ListKVOption{
+				1: nil,
+				2: {WithListKVValueFilter(*f)},
+			} {
+				kvs := make([]*types.KV, 0, 100)
+				for kv, err := range firstDb.ListKVs(t.Context(), "default", opts...) {
+					require.NoError(t, err)
+					kvs = append(kvs, kv)
+				}
+				require.Len(t, kvs, 100/step)
+
+				for idx, kv := range kvs {
+					i := idx * step
+					text := "block"
+					if i >= 40 {
+						text = "log"
+					}
+
+					require.Equal(t, "default", kv.Keyspace)
+					require.Equal(t, fmt.Sprintf("%03d", i), kv.Key)
+
+					value := fromJson[map[string]any](t, kv.Value)
+					require.EqualValues(t, i, value["n"])
+					require.Equal(t, strings.Repeat(text, 100+i), value["text"])
+					require.True(t, isValidRFC3339(value["written"].(string)))
+				}
+			}
+		})
+	}
 }
 
 func TestList_CompactedAndPartiallyDeleted(t *testing.T) {

@@ -190,34 +190,6 @@ func scanChange(rows *sql.Rows, value *sql.RawBytes) (Change, error) {
 	return c, nil
 }
 
-func (s *Storage) GetKeyVersioned(ctx context.Context, keyspace string, key string, version uint64) (*Change, error) {
-	s.metrics.markRead(ctx)
-
-	row := s.keyVersionedStmt.QueryRowContext(ctx, keyspace, key, version)
-
-	var compressionType compression.Type
-	var expiresAt sql.NullString
-
-	var c Change
-	if err := row.Scan(&compressionType, &c.Value, &c.Version, &c.IsDeleted, &expiresAt, &c.Metadata); err != nil {
-		return nil, fmt.Errorf("scanning versioned change: %w", err)
-	}
-
-	if expiresAt.Valid {
-		c.ExpiresAt = &expiresAt.String
-	}
-
-	if compressionType != compression.None {
-		val, err := compression.Decompress(c.Value, compressionType)
-		if err != nil {
-			return nil, fmt.Errorf("decompressing value of %s/%s: %w", keyspace, key, err)
-		}
-		c.Value = val.B
-	}
-
-	return &c, nil
-}
-
 func (s *Storage) GetKeys(ctx context.Context, lowVersion uint64, highVersion uint64, keys []types.KVGet) ([]KeyChange, error) {
 	s.metrics.markRead(ctx)
 
