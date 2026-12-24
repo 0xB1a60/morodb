@@ -43,6 +43,8 @@ type TestConfig struct {
 	DeployObjectStorage bool `env:"DEPLOY_OBJECT_STORAGE" envDefault:"false"`
 
 	ChaosMode bool `env:"CHAOS_MODE" envDefault:"false"`
+
+	ModelCheckSeed uint64 `env:"MODEL_CHECK_SEED" envDefault:"0"`
 }
 
 var currentConfig TestConfig
