@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math/rand"
 	"os"
 	"os/signal"
 	"sort"
@@ -41,7 +42,9 @@ var (
 type TestConfig struct {
 	DeployObjectStorage bool `env:"DEPLOY_OBJECT_STORAGE" envDefault:"false"`
 
-	RandomJitter bool `env:"RANDOM_JITTER" envDefault:"false"`
+	ChaosMode bool `env:"CHAOS_MODE" envDefault:"false"`
+
+	ModelCheckSeed uint64 `env:"MODEL_CHECK_SEED" envDefault:"0"`
 }
 
 var currentConfig TestConfig
@@ -162,6 +165,32 @@ type DatabaseTestImpl struct {
 	OpenNew func()
 }
 
+// chaosConfig returns random settings that only change how the work is done, not its results
+func chaosConfig(t testing.TB) []OpenOption {
+	if !currentConfig.ChaosMode {
+		return nil
+	}
+
+	// blocks are closed and opened again all the time
+	blockOpenAllowed := uint32(rand.Intn(3) + 1)
+	// the database syncs while the test is using it
+	syncInterval := time.Duration(rand.Intn(50)+1) * time.Millisecond
+	isSyncing := rand.Intn(2) == 0
+
+	t.Logf("chaos config: block open allowed: %d, periodic sync: %t, every %s", blockOpenAllowed, isSyncing, syncInterval)
+
+	return []OpenOption{
+		WithLocalStorage(LocalStorageConfig{
+			BlockOpenAllowed:     blockOpenAllowed,
+			ReplayUpkeepInterval: 10 * time.Minute,
+		}),
+		WithPeriodicSyncer(PeriodicSyncerConfig{
+			Enabled:  isSyncing,
+			Interval: syncInterval,
+		}),
+	}
+}
+
 func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*DatabaseTestImpl {
 	require.NotZero(t, count)
 
@@ -180,8 +209,8 @@ func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*Dat
 
 	var objectStorageCfg ObjectStorageConfig
 	if objectStorageURL != nil {
-		if currentConfig.RandomJitter {
-			t.Errorf("random jitter cannot be enabled for real object storage")
+		if currentConfig.ChaosMode {
+			t.Errorf("chaos mode cannot be enabled for real object storage")
 		}
 
 		objectStorageCfg = ObjectStorageConfig{
@@ -194,7 +223,7 @@ func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*Dat
 			UsePathStyle:    true,
 		}
 	} else {
-		memoryStorage = NewMemoryObjectStorage(currentConfig.RandomJitter)
+		memoryStorage = NewMemoryObjectStorage(currentConfig.ChaosMode)
 
 		if s.verbose {
 			t.Cleanup(func() {
@@ -247,7 +276,7 @@ total cost: $%.6f
 				WithPeriodicSyncer(PeriodicSyncerConfig{
 					Enabled:  false,
 					Interval: 15 * time.Minute,
-				})}, openOpts...)...)
+				})}, append(chaosConfig(t), openOpts...)...)...)
 		require.NoError(t, err)
 		require.NotNil(t, db)
 

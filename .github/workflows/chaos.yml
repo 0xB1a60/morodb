@@ -1,4 +1,4 @@
-name: Random jitter
+name: Chaos
 
 on:
   schedule:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: jitter
+  group: chaos
   cancel-in-progress: false
 
 jobs:
-  jitter:
-    name: Tests (in-memory object storage, random jitter)
+  chaos:
+    name: Tests (in-memory object storage, chaos mode)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -29,17 +29,19 @@ jobs:
 
       - name: Run Tests
         env:
-          TESTS_RANDOM_JITTER: "true"
+          TESTS_CHAOS_MODE: "true"
         run: |
-          mkdir -p jitter
+          mkdir -p chaos
           set -o pipefail
-          go test -v -count=1 -timeout 0 ./pkg/morodb/... 2>&1 | tee "jitter/jitter_$(date -u +%Y%m%d_%H%M%S).txt"
+          # the garbage collector runs often and overwrites the memory it frees, so using it after that is noticed.
+          # with -exec, as only the tests need it and not the compiler
+          go test -v -count=1 -timeout 0 -exec 'env GODEBUG=clobberfree=1 GOGC=10' ./pkg/morodb/... 2>&1 | tee "chaos/chaos_$(date -u +%Y%m%d_%H%M%S).txt"
 
       - name: Upload test output
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: jitter-${{ github.run_number }}-${{ github.sha }}
-          path: jitter/
+          name: chaos-${{ github.run_number }}-${{ github.sha }}
+          path: chaos/
           if-no-files-found: error
           retention-days: 90
