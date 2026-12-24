@@ -90,6 +90,13 @@ func (d *Distributor) Run(ctx context.Context) ([]storage.BlockFile, error) {
 		trace.WithAttributes(attribute.String("keyspace", d.cfg.Keyspace)))
 	defer span.End()
 
+	// finish closes every block, this is for the ones left open by an error
+	defer func() {
+		for _, wb := range d.blocks {
+			wb.CloseDB(ctx)
+		}
+	}()
+
 	if err := d.redistribute(ctx); err != nil {
 		return nil, err
 	}

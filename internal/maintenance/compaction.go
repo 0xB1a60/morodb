@@ -149,6 +149,8 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("preparing the blocks to rewrite: %w", err))
 	}
+	// the distributor closes every block, this is for the ones left open by an error before it
+	defer closeBlocks(ctx, blocksByKeyspace)
 
 	if err = c.addBlocksForNewKeyspaces(ctx, ml, blocksByKeyspace, takenBlockNames); err != nil {
 		return nil, primitive.ReportSpan(span,
@@ -267,6 +269,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 			}
 
 			if err := wb.RemoveExpired(gCtx, expiredBefore); err != nil {
+				wb.CloseDB(gCtx)
 				return fmt.Errorf("removing expired keys from block: %w", err)
 			}
 
@@ -278,9 +281,18 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 	}
 
 	if err := g.Wait(); err != nil {
+		closeBlocks(ctx, blocksByKeyspace)
 		return nil, nil, err
 	}
 	return blocksByKeyspace, unchangedBlocks, nil
+}
+
+func closeBlocks(ctx context.Context, blocksByKeyspace map[string][]*writeblock.Block) {
+	for _, blocks := range blocksByKeyspace {
+		for _, wb := range blocks {
+			wb.CloseDB(ctx)
+		}
+	}
 }
 
 // addBlocksForNewKeyspaces adds an empty block for each keyspace the log has live keys for but no block yet

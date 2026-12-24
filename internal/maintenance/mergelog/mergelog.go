@@ -165,6 +165,13 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 	if err != nil {
 		return false, fmt.Errorf("opening database %s: %w", ml.path, err)
 	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			// the error is not fatal as we are only reading
+			slog.ErrorContext(ctx, "err closing merge log",
+				"err", err)
+		}
+	}()
 
 	row := db.QueryRowContext(ctx, query, args...)
 
@@ -175,10 +182,6 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 
 	if err = row.Err(); err != nil {
 		return false, fmt.Errorf("querying database %s: %w", ml.path, err)
-	}
-
-	if err = db.Close(); err != nil {
-		return false, fmt.Errorf("closing database connection: %w", err)
 	}
 	return exists, nil
 }

@@ -1,12 +1,14 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/metric/noop"
+	"go.uber.org/goleak"
 
 	"github.com/0xB1a60/morodb/internal/vfs/localfs"
 	"github.com/0xB1a60/morodb/internal/vtracker"
@@ -50,4 +52,18 @@ func TestNewAppliesPragmasToEveryConnection(t *testing.T) {
 	for _, conn := range conns {
 		require.NoError(t, conn.Close())
 	}
+}
+
+// not parallel, the goroutines of the other tests would be reported as leaked
+func TestNew_CancelledDoesNotLeakDatabase(t *testing.T) {
+	fs, err := localfs.New(t.TempDir())
+	require.NoError(t, err)
+
+	existing := goleak.IgnoreCurrent()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = New(ctx, noop.NewMeterProvider(), fs, nil, time.Hour)
+	require.ErrorIs(t, err, context.Canceled)
+	goleak.VerifyNone(t, existing)
 }

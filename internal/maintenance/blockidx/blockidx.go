@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 
@@ -65,10 +66,51 @@ func (b *Builder) build(ctx context.Context, name string) (*string, error) {
 	baseFilePath := b.vfsClient.Resolve(b.dir, name)
 	filePath := baseFilePath + block.FileExtension
 
+	keys, err := readKeyHashes(ctx, filePath)
+	if err != nil {
+		return nil, err
+	}
+
+	filter, err := xorfilter.NewBinaryFuse[uint16](keys)
+	if err != nil {
+		return nil, fmt.Errorf("building filter: %w", err)
+	}
+
+	indexFilePath := baseFilePath + block.IndexFileExtension
+	f, err := os.Create(indexFilePath)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := filter.Save(f); err != nil {
+		return nil, errors.Join(fmt.Errorf("saving file: %w", err), f.Close())
+	}
+
+	if err := f.Close(); err != nil {
+		return nil, fmt.Errorf("closing file: %w", err)
+	}
+
+	fileChecksum, err := checksum.Generate(indexFilePath)
+	if err != nil {
+		return nil, fmt.Errorf("generating checksum (%s): %w", indexFilePath, err)
+	}
+
+	return fileChecksum, nil
+}
+
+func readKeyHashes(ctx context.Context, filePath string) ([]uint64, error) {
 	db, err := sql.Open("sqlite3", extendedsqlite.ConnectionParameters(filePath).ReadOnly().Build())
 	if err != nil {
 		return nil, fmt.Errorf("opening block %s: %w", filePath, err)
 	}
+
+	defer func() {
+		if err := db.Close(); err != nil {
+			// the error is not fatal as we are only reading
+			slog.ErrorContext(ctx, "err closing block",
+				"err", err)
+		}
+	}()
 
 	rows, err := db.QueryContext(ctx, "SELECT key FROM kvs")
 	if err != nil {
@@ -91,36 +133,7 @@ func (b *Builder) build(ctx context.Context, name string) (*string, error) {
 	if err := rows.Close(); err != nil {
 		return nil, fmt.Errorf("closing rows: %w", err)
 	}
-
-	filter, err := xorfilter.NewBinaryFuse[uint16](keys)
-	if err != nil {
-		return nil, fmt.Errorf("building filter: %w", err)
-	}
-
-	indexFilePath := baseFilePath + block.IndexFileExtension
-	f, err := os.Create(indexFilePath)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := filter.Save(f); err != nil {
-		return nil, fmt.Errorf("saving file: %w", err)
-	}
-
-	if err := f.Close(); err != nil {
-		return nil, fmt.Errorf("closing file: %w", err)
-	}
-
-	if err := db.Close(); err != nil {
-		return nil, fmt.Errorf("closing db: %w", err)
-	}
-
-	fileChecksum, err := checksum.Generate(indexFilePath)
-	if err != nil {
-		return nil, fmt.Errorf("generating checksum (%s): %w", indexFilePath, err)
-	}
-
-	return fileChecksum, nil
+	return keys, nil
 }
 
 func (b *Builder) upload(ctx context.Context, name string, indexChecksum string) error {

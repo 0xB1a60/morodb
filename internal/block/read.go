@@ -87,7 +87,7 @@ func (c *Client) loadReadBlock(files *blockFiles, blockFile storage.BlockFile, v
 
 				pragmas := extendedsqlite.Pragmas().Build()
 				if _, err := db.ExecContext(ctx, pragmas); err != nil {
-					return nil, fmt.Errorf("applying pragmas(%s): %w", pragmas, err)
+					return nil, errors.Join(fmt.Errorf("applying pragmas(%s): %w", pragmas, err), db.Close())
 				}
 
 				getOneStmt, err := db.PrepareContext(ctx, selectKVsQuery+" WHERE key = ?")
