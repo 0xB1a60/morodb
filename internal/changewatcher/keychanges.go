@@ -50,8 +50,8 @@ func (c *Client) pollKeys(ctx context.Context, lowVersion uint64, highVersion ui
 	for contentId, err := range failed {
 		c.dropSubscriptions([]uint64{contentId}, err)
 	}
-	for contentId, change := range pending {
-		c.sendToConsumers(contentId, *change)
+	for contentId, ch := range pending {
+		c.sendToConsumers(contentId, *ch)
 	}
 }
 
@@ -141,18 +141,18 @@ func (c *Client) resolveKeyChange(ctx context.Context, change storage.Change, no
 
 // collectKeyChanges updates the expiries of the changed keys and groups the changes and the expired keys
 // by the content-id of their subscriptions. The subscriptions in the second result have a change that could not be read
-func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highVersion uint64, now time.Time) (map[uint64]*Change, map[uint64]error) {
+func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highVersion uint64, now time.Time) (map[uint64]*change, map[uint64]error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	pending := make(map[uint64]*Change)
-	pendingOf := func(contentId uint64) *Change {
-		change, ok := pending[contentId]
+	pending := make(map[uint64]*change)
+	pendingOf := func(contentId uint64) *change {
+		ch, ok := pending[contentId]
 		if !ok {
-			change = &Change{LowVersion: lowVersion, HighVersion: highVersion}
-			pending[contentId] = change
+			ch = &change{LowVersion: lowVersion, HighVersion: highVersion}
+			pending[contentId] = ch
 		}
-		return change
+		return ch
 	}
 
 	failed := make(map[uint64]error)
@@ -166,8 +166,8 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 
 		c.keyIndex.setExpiry(kc.key(), kc.kv.Version, kc.expiresAt)
 		c.keyIndex.forEachSubscription(kc.key(), func(contentId uint64) {
-			change := pendingOf(contentId)
-			change.Values = append(change.Values, kc.kv)
+			ch := pendingOf(contentId)
+			ch.Values = append(ch.Values, kc.kv)
 		})
 	}
 
@@ -182,14 +182,14 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 			}
 
 			c.keyIndex.forEachSubscription(key, func(contentId uint64) {
-				change := pendingOf(contentId)
-				change.Values = append(change.Values, types.WatchedKV{
+				ch := pendingOf(contentId)
+				ch.Values = append(ch.Values, types.WatchedKV{
 					Keyspace:  key.Keyspace,
 					Key:       key.Key,
 					Version:   expiry.Version,
 					IsDeleted: true,
 				})
-				change.expiredAt = append(change.expiredAt, expiry.At)
+				ch.expiredAt = append(ch.expiredAt, expiry.At)
 			})
 		}
 	}
@@ -217,11 +217,11 @@ func (c *Client) keySubscriptions() []uint64 {
 func (c *Client) dropSubscriptions(contentIds []uint64, err error) {
 	for _, contentId := range contentIds {
 		c.mu.RLock()
-		consumerIds := slices.Collect(maps.Keys(c.subscriptions[contentId].consumers))
+		consumers := slices.Collect(maps.Values(c.subscriptions[contentId].consumers))
 		c.mu.RUnlock()
 
-		for _, consumerId := range consumerIds {
-			c.dropConsumer(contentId, consumerId, err)
+		for _, cons := range consumers {
+			c.closeConsumer(cons, err)
 		}
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -313,10 +315,9 @@ func TestWatch_Many(t *testing.T) {
 func TestWatch_Blocked(t *testing.T) {
 	t.Parallel()
 
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
 	// the lowest send timeout the config allows, so the blocked watch is closed sooner
-	firstDb.watcherSendTimeout = time.Second
+	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second})))
+	firstDb := dbs[0]
 
 	watch, err := firstDb.WatchKVs(t.Context(), types.WatchAll())
 	require.NoError(t, err)
@@ -344,10 +345,9 @@ func TestWatch_Blocked(t *testing.T) {
 func TestWatch_BlockedDoesNotAffectOthers(t *testing.T) {
 	t.Parallel()
 
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
 	// the lowest send timeout the config allows, so the blocked watch is closed sooner
-	firstDb.watcherSendTimeout = time.Second
+	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second})))
+	firstDb := dbs[0]
 
 	// never read from
 	blocked, err := firstDb.WatchKVs(t.Context(), types.WatchAll())
@@ -683,8 +683,8 @@ func TestWatch_IncludeInitialDoNotRepeatOrMissChanges(t *testing.T) {
 
 	watch, err := watcher.WatchKVs(t.Context(), types.WatchSpecificKeys([]types.KVGet{key}), WithWatchIncludeInitial())
 	require.NoError(t, err)
-	require.NoError(t, g.Wait())
 
+	// not after the writes, they can take longer than the send timeout
 	initial := <-watch
 	require.NoError(t, initial.Err)
 
@@ -696,7 +696,8 @@ func TestWatch_IncludeInitialDoNotRepeatOrMissChanges(t *testing.T) {
 
 	for lastI != writes-1 {
 		select {
-		case change := <-watch:
+		case change, open := <-watch:
+			require.True(t, open)
 			require.NoError(t, change.Err)
 			for _, kv := range change.Values {
 				require.Greater(t, kv.Version, lastVersion, "a change was repeated")
@@ -711,6 +712,7 @@ func TestWatch_IncludeInitialDoNotRepeatOrMissChanges(t *testing.T) {
 			require.FailNow(t, "did not receive the changes")
 		}
 	}
+	require.NoError(t, g.Wait())
 }
 
 func TestWatch_IncludeInitialRequireKeys(t *testing.T) {
@@ -740,5 +742,102 @@ func TestWatch_IncludeInitialRequireKeys(t *testing.T) {
 			require.True(t, ok, "expected a user error, got: %v", err)
 			require.True(t, dbErr.IsUser())
 		})
+	}
+}
+
+// not parallel, the goroutines of the other tests would be counted
+func TestWatch_DoesNotStartGoroutines(t *testing.T) {
+	db := NewDatabases(t, 1)[0]
+	set, err := db.SetKVs(t.Context(), []types.KVSet{{Keyspace: "default", Key: "key", Value: []byte(`{}`)}})
+	require.NoError(t, err)
+	require.NotNil(t, set)
+
+	before := runtime.NumGoroutine()
+
+	const count = 1_000
+	g, _ := errgroup.WithContext(t.Context())
+	for range count {
+		g.Go(func() error {
+			watch, err := db.WatchKVs(t.Context(), types.WatchSpecificKeys([]types.KVGet{{Keyspace: "default", Key: "key"}}), WithWatchIncludeInitial())
+			if err != nil {
+				return err
+			}
+
+			if initial := <-watch; len(initial.Values) != 1 {
+				return fmt.Errorf("unexpected initial values: %+v", initial)
+			}
+			return nil
+		})
+	}
+	require.NoError(t, g.Wait())
+	require.Less(t, runtime.NumGoroutine()-before, count/10)
+}
+
+// not parallel, the goroutines of the other tests would be counted
+func TestWatch_CloseWaitsForTheCanceledWatches(t *testing.T) {
+	before := runtime.NumGoroutine()
+	db := NewDatabases(t, 1, WithSkipClose())[0]
+
+	const count = 50_000
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	for range count {
+		_, err := db.WatchKVs(ctx, types.WatchAll())
+		require.NoError(t, err)
+	}
+
+	cancel()
+	require.NoError(t, db.Close(t.Context()))
+	require.Less(t, runtime.NumGoroutine()-before, count/100)
+}
+
+func TestWatch_CanceledIsClosed(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	ctx, cancel := context.WithCancel(t.Context())
+	canceled, err := db.WatchKVs(ctx, types.WatchKeyspace("default"))
+	require.NoError(t, err)
+	other, err := db.WatchKVs(t.Context(), types.WatchKeyspace("default"))
+	require.NoError(t, err)
+	cancel()
+
+	afterCancel, err := db.WatchKVs(ctx, types.WatchKeyspace("default"))
+	require.NoError(t, err)
+
+	for _, watch := range []<-chan types.WatchResult{canceled, afterCancel} {
+		select {
+		case _, open := <-watch:
+			require.False(t, open)
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "the watch was not closed")
+		}
+	}
+
+	_, err = db.SetKVs(t.Context(), []types.KVSet{{Keyspace: "default", Key: "key", Value: []byte(`{}`)}})
+	require.NoError(t, err)
+	change, open := <-other
+	require.True(t, open)
+	require.Len(t, change.Values, 1)
+}
+
+func TestWatch_IsClosedWithTheDatabase(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1, WithSkipClose())[0]
+	_, err := db.SetKVs(t.Context(), []types.KVSet{{Keyspace: "default", Key: "key", Value: []byte(`{}`)}})
+	require.NoError(t, err)
+
+	idle, err := db.WatchKVs(t.Context(), types.WatchAll())
+	require.NoError(t, err)
+	// its initial values are never taken
+	pending, err := db.WatchKVs(t.Context(), types.WatchSpecificKeys([]types.KVGet{{Keyspace: "default", Key: "key"}}), WithWatchIncludeInitial())
+	require.NoError(t, err)
+
+	require.NoError(t, db.Close(t.Context()))
+	for _, watch := range []<-chan types.WatchResult{idle, pending} {
+		_, open := <-watch
+		require.False(t, open)
 	}
 }

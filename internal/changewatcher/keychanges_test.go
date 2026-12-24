@@ -18,13 +18,22 @@ func newTestClient(keysOf ...[]types.KVGet) *Client {
 		keyIndex:           newKeyIndex(),
 		invokeCh:           make(chan struct{}, 1),
 		stopCh:             make(chan struct{}),
+		awaitCh:            make(chan struct{}, 1),
+		sendTimeout:        5 * time.Second,
+		startedAt:          time.Now(),
 	}
 	for i, keys := range keysOf {
 		contentId := uint64(i + 1)
 		c.subscriptions[contentId] = subscription{
-			wf:        types.WatchSpecificKeys(keys),
-			consumers: map[uint64]consumer{contentId: {ch: make(chan Change, 1)}},
+			wf: types.WatchSpecificKeys(keys),
+			consumers: map[uint64]*consumer{contentId: {
+				id:         contentId,
+				contentId:  contentId,
+				ch:         make(chan types.WatchResult, maxPendingChanges),
+				releaseCtx: func() bool { return true },
+			}},
 		}
+		c.contextFuncs.Add(1)
 		c.keyIndex.add(contentId, keys)
 	}
 	return c
@@ -42,7 +51,7 @@ func TestCollectKeyChanges_ChangesAndExpiredKeysAreGroupedBySubscription(t *test
 
 	pending, failed := c.collectKeyChanges([]keyChange{{kv: changed}}, 10, 11, time.Unix(100, 0))
 	require.Empty(t, failed)
-	require.Equal(t, map[uint64]*Change{
+	require.Equal(t, map[uint64]*change{
 		1: {Values: []types.WatchedKV{changed}, LowVersion: 10, HighVersion: 11},
 		2: {Values: []types.WatchedKV{changed, expired}, LowVersion: 10, HighVersion: 11, expiredAt: []int64{99}},
 	}, pending)
@@ -106,12 +115,12 @@ func TestDropSubscriptions(t *testing.T) {
 	c := newTestClient([]types.KVGet{testKey("a")}, []types.KVGet{testKey("b")})
 	dropped, kept := c.subscriptions[1].consumers[1].ch, c.subscriptions[2].consumers[2].ch
 	// replaced by the error
-	dropped <- Change{HighVersion: 1}
+	dropped <- types.WatchResult{HighVersion: 1}
 
 	readErr := fmt.Errorf("unreadable")
 	c.dropSubscriptions([]uint64{1, 404}, readErr)
 
-	require.Equal(t, Change{Err: readErr}, <-dropped)
+	require.Equal(t, types.WatchResult{Err: readErr}, <-dropped)
 	_, open := <-dropped
 	require.False(t, open)
 	require.Empty(t, kept)
@@ -119,12 +128,12 @@ func TestDropSubscriptions(t *testing.T) {
 	require.False(t, c.keyIndex.has(testKey("a")))
 }
 
-func TestChangeFrom(t *testing.T) {
+func TestResultFor(t *testing.T) {
 	t.Parallel()
 
 	third, fourth := types.WatchedKV{Version: 3}, types.WatchedKV{Version: 4}
 	expired := types.WatchedKV{Version: 1, IsDeleted: true}
-	change := Change{
+	ch := change{
 		Values:      []types.WatchedKV{third, fourth, expired},
 		LowVersion:  2,
 		HighVersion: 4,
@@ -137,8 +146,8 @@ func TestChangeFrom(t *testing.T) {
 		low      uint64
 		received bool
 	}{
-		"everything":                   {consumer{fromVersion: 2, subscribedAt: 50}, change.Values, 2, true},
-		"subscribed when it expired":   {consumer{fromVersion: 2, subscribedAt: 100}, change.Values, 2, true},
+		"everything":                   {consumer{fromVersion: 2, subscribedAt: 50}, ch.Values, 2, true},
+		"subscribed when it expired":   {consumer{fromVersion: 2, subscribedAt: 100}, ch.Values, 2, true},
 		"expired before subscribing":   {consumer{fromVersion: 2, subscribedAt: 101}, []types.WatchedKV{third, fourth}, 2, true},
 		"later version":                {consumer{fromVersion: 3, subscribedAt: 50}, []types.WatchedKV{fourth, expired}, 3, true},
 		"only the expired key is new":  {consumer{fromVersion: 9, subscribedAt: 50}, []types.WatchedKV{expired}, 4, true},
@@ -147,7 +156,7 @@ func TestChangeFrom(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := changeFrom(change, tc.cnsmr)
+			got, ok := resultFor(ch, &tc.cnsmr)
 			require.Equal(t, tc.received, ok)
 			require.Equal(t, tc.values, got.Values)
 			require.Equal(t, tc.low, got.LowVersion)

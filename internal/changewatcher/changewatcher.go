@@ -17,6 +17,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/compression"
 	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
+	"github.com/0xB1a60/morodb/internal/periodicsync"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/internal/vtracker"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
@@ -31,7 +32,11 @@ type Client struct {
 	changelogClient     *changelog.Client
 	lockerClient        *locker.Client
 
+	// periodicSyncer is nil when it is disabled
+	periodicSyncer *periodicsync.Client
+
 	pullInterval time.Duration
+	sendTimeout  time.Duration
 
 	lastConsumerId atomic.Uint64
 
@@ -56,25 +61,26 @@ type Client struct {
 	// latestFromVersion is the highest version a consumer has started from
 	latestFromVersion uint64
 
+	// contextFuncs has one for every consumer, until its context function has returned or will never run
+	contextFuncs sync.WaitGroup
+
+	awaitingMu sync.Mutex
+	// awaiting has the consumers with results that are not taken yet, ordered by deadline.
+	// A consumer is in it once, no matter how many results are pending
+	awaiting []awaitingConsumer
+
+	// startedAt is what the deadlines are relative to
+	startedAt time.Time
+
 	// holds at most one pending poll request
 	invokeCh chan struct{}
 
-	stopCh chan struct{}
-	done   chan struct{}
-}
+	// holds at most one signal that awaiting is not empty anymore
+	awaitCh chan struct{}
 
-type consumer struct {
-	// buffered with a capacity of 1, the sends to it never wait:
-	// when the previous change is still in it, the consumer cannot keep up and is dropped
-	ch chan Change
-
-	// fromVersion is the latest known version when the consumer subscribed,
-	// it receives only the changes after it, even when the subscription is read from an earlier version
-	// (shared with the other consumers, or kept from before all of them left)
-	fromVersion uint64
-
-	// subscribedAt is in unix seconds, the keys that had expired before it were already missing for the consumer
-	subscribedAt int64
+	stopCh           chan struct{}
+	done             chan struct{}
+	sendTimeoutsDone chan struct{}
 }
 
 type subscription struct {
@@ -83,7 +89,7 @@ type subscription struct {
 	compiledValueFilter *jqf.CompiledFilter
 
 	// key is the consumer id
-	consumers map[uint64]consumer
+	consumers map[uint64]*consumer
 }
 
 func (s *subscription) isOfKeys() bool {
@@ -100,37 +106,44 @@ type Start struct {
 	// Expiries of the watched keys at Version, only for a filter of specific keys.
 	// The keys that do not expire are left out
 	Expiries map[types.KVGet]Expiry
+
+	// Initial is sent before any change, optional
+	Initial *types.WatchResult
 }
 
 var ErrCannotKeepUp = fmt.Errorf("watcher cannot keep up with updates")
 
-type Change struct {
-	Values      []types.WatchedKV
-	LowVersion  uint64
-	HighVersion uint64
-
-	Err error
+// change is what the consumers of a subscription are sent
+type change struct {
+	types.WatchResult
 
 	// expiredAt has the times, in unix seconds, at which the last len(expiredAt) values expired.
 	// They are not changes, their versions are of when the keys were written
 	expiredAt []int64
 }
 
-func New(objectStorageClient objectstorage.Client, changelogClient *changelog.Client, lockerClient *locker.Client, vtrackerClient *vtracker.Client, pullInterval time.Duration) *Client {
+func New(objectStorageClient objectstorage.Client, changelogClient *changelog.Client, lockerClient *locker.Client, vtrackerClient *vtracker.Client,
+	periodicSyncer *periodicsync.Client, pullInterval time.Duration, sendTimeout time.Duration) *Client {
 	c := &Client{
 		objectStorageClient: objectStorageClient,
 		vtrackerClient:      vtrackerClient,
 		changelogClient:     changelogClient,
 		lockerClient:        lockerClient,
+		periodicSyncer:      periodicSyncer,
 		pullInterval:        pullInterval,
+		sendTimeout:         sendTimeout,
+		startedAt:           time.Now(),
 		subscriptions:       make(map[uint64]subscription),
 		rangeSubscriptions:  make(map[uint64]struct{}),
 		keyIndex:            newKeyIndex(),
 		invokeCh:            make(chan struct{}, 1),
 		stopCh:              make(chan struct{}),
 		done:                make(chan struct{}),
+		awaitCh:             make(chan struct{}, 1),
+		sendTimeoutsDone:    make(chan struct{}),
 	}
 	c.schedule()
+	c.scheduleSendTimeouts()
 	return c
 }
 
@@ -216,7 +229,7 @@ func (c *Client) poll() {
 		wg.Go(func() {
 			kvs, err := c.readChanges(ctx, lowVersion, highVersion, sub)
 			if err != nil {
-				c.sendToConsumers(contentId, Change{
+				c.sendToConsumers(contentId, change{
 					Err: err,
 				})
 				return
@@ -227,7 +240,7 @@ func (c *Client) poll() {
 				return
 			}
 
-			c.sendToConsumers(contentId, Change{
+			c.sendToConsumers(contentId, change{
 				Values:      kvs,
 				LowVersion:  lowVersion,
 				HighVersion: highVersion,
@@ -248,7 +261,7 @@ func (c *Client) closeAllConsumers() {
 
 	for _, sub := range c.subscriptions {
 		for _, cons := range sub.consumers {
-			close(cons.ch)
+			c.closeConsumerLocked(cons, nil)
 		}
 	}
 }
@@ -264,54 +277,46 @@ func (c *Client) lowestFromVersionLocked() uint64 {
 	return lowest
 }
 
-// Add subscribes to the changes after start. When a poll has already read past it, the changes in between
-// are returned (nil when there are none), they come before the ones in the channel
-func (c *Client) Add(ctx context.Context, wf types.WatchFilter, start Start) (<-chan Change, *Change, func(), error) {
+// Add subscribes to the changes after start, until the context is done. The first results in the channel are the initial
+// values, and the changes that a poll has already read past
+func (c *Client) Add(ctx context.Context, wf types.WatchFilter, start Start) (<-chan types.WatchResult, error) {
 	sub := subscription{
 		wf: wf,
 	}
 	if wf.ValueFilter != nil {
 		sub.compiledValueFilter = new(jqf.Compile(*wf.ValueFilter))
 	}
-
 	contentId := wf.ContentId()
-	consumerId := c.lastConsumerId.Add(1)
-	ch := make(chan Change, 1)
 
-	missed := Change{LowVersion: start.Version}
+	missed := types.WatchResult{LowVersion: start.Version}
 	for {
-		polledVersion, ok := c.tryAdd(contentId, consumerId, ch, sub, start)
-		if ok {
-			break
+		first := make([]types.WatchResult, 0, 2)
+		if start.Initial != nil {
+			first = append(first, *start.Initial)
+		}
+		if len(missed.Values) != 0 {
+			first = append(first, missed)
+		}
+
+		ch, polledVersion := c.tryAdd(ctx, contentId, sub, start, first)
+		if ch != nil {
+			c.requestPoll()
+			return ch, nil
 		}
 
 		values, err := c.catchUp(ctx, sub, &start, polledVersion)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("catching up: %w", err)
+			return nil, fmt.Errorf("catching up: %w", err)
 		}
 		missed.Values = append(missed.Values, values...)
 		missed.HighVersion = polledVersion
 	}
-
-	c.requestPoll()
-
-	closeFunc := func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-
-		// a dropped consumer is already removed, and its subscription could be a new one of other consumers since
-		c.removeConsumerLocked(contentId, consumerId)
-	}
-
-	if len(missed.Values) == 0 {
-		return ch, nil, closeFunc, nil
-	}
-	return ch, &missed, closeFunc, nil
 }
 
-// tryAdd adds the consumer, false when the subscriptions are already read up to a version after its start,
-// which is returned: it would miss the changes in between
-func (c *Client) tryAdd(contentId uint64, consumerId uint64, ch chan Change, sub subscription, start Start) (uint64, bool) {
+// tryAdd adds a consumer that is first sent the given results. It is not added, and the channel is nil,
+// when the subscriptions are already read up to a version after its start, which is returned:
+// it would miss the changes in between
+func (c *Client) tryAdd(ctx context.Context, contentId uint64, sub subscription, start Start, first []types.WatchResult) (<-chan types.WatchResult, uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -319,17 +324,18 @@ func (c *Client) tryAdd(contentId uint64, consumerId uint64, ch chan Change, sub
 	// so one added after that would never be closed
 	select {
 	case <-c.stopCh:
+		ch := make(chan types.WatchResult)
 		close(ch)
-		return 0, true
+		return ch, 0
 	default:
 	}
 
 	if c.polledVersion != nil && *c.polledVersion > start.Version {
-		return *c.polledVersion, false
+		return nil, *c.polledVersion
 	}
 
 	if _, ok := c.subscriptions[contentId]; !ok {
-		sub.consumers = make(map[uint64]consumer)
+		sub.consumers = make(map[uint64]*consumer)
 		c.subscriptions[contentId] = sub
 		c.subscriptionCount.Store(int64(len(c.subscriptions)))
 
@@ -339,17 +345,30 @@ func (c *Client) tryAdd(contentId uint64, consumerId uint64, ch chan Change, sub
 			c.rangeSubscriptions[contentId] = struct{}{}
 		}
 	}
-	c.subscriptions[contentId].consumers[consumerId] = consumer{
-		ch:           ch,
+
+	cons := &consumer{
+		id:           c.lastConsumerId.Add(1),
+		contentId:    contentId,
+		ch:           make(chan types.WatchResult, maxPendingChanges+len(first)),
 		fromVersion:  start.Version,
 		subscribedAt: start.Time.Unix(),
+	}
+	// waits without a goroutine. When the context is already done it runs once the lock is released
+	c.contextFuncs.Add(1)
+	cons.releaseCtx = context.AfterFunc(ctx, func() {
+		defer c.contextFuncs.Done()
+		c.closeConsumer(cons, nil)
+	})
+	c.subscriptions[contentId].consumers[cons.id] = cons
+	for _, result := range first {
+		c.send(cons, result)
 	}
 	c.latestFromVersion = max(c.latestFromVersion, start.Version)
 
 	for key, expiry := range start.Expiries {
 		c.keyIndex.setExpiry(key, expiry.Version, &expiry.At)
 	}
-	return 0, true
+	return cons.ch, 0
 }
 
 // catchUp reads the changes after start up to the version, and moves start to it
@@ -411,6 +430,8 @@ func (c *Client) requestPoll() {
 func (c *Client) Close() {
 	close(c.stopCh)
 	<-c.done
+	<-c.sendTimeoutsDone
+	c.contextFuncs.Wait()
 }
 
 // readChanges reads the changes of a subscription that is not of specific keys
@@ -473,120 +494,90 @@ func (c *Client) readChanges(ctx context.Context, lowVersion uint64, highVersion
 
 // sendToConsumers sends the change to the consumers of the subscription without waiting for them,
 // so a slow consumer never delays the others (or the next changes).
-// A consumer whose previous change is still not taken cannot keep up and is dropped.
-func (c *Client) sendToConsumers(contentId uint64, change Change) {
-	var lagging []uint64
+// A consumer with too many changes that are still not taken cannot keep up and is dropped.
+func (c *Client) sendToConsumers(contentId uint64, ch change) {
+	var lagging []*consumer
 
 	// sent under the lock, so a consumer is not closed in the middle of a send
 	c.mu.RLock()
-	if sb, ok := c.subscriptions[contentId]; ok {
-		for consumerId, cnsmr := range sb.consumers {
-			consumerChange, ok := changeFrom(change, cnsmr)
-			if !ok {
-				continue
-			}
+	for _, cons := range c.subscriptions[contentId].consumers {
+		result, ok := resultFor(ch, cons)
+		if !ok {
+			continue
+		}
 
-			select {
-			case cnsmr.ch <- consumerChange:
-			default:
-				lagging = append(lagging, consumerId)
-			}
+		if !c.send(cons, result) {
+			lagging = append(lagging, cons)
 		}
 	}
 	c.mu.RUnlock()
 
-	for _, consumerId := range lagging {
-		c.dropConsumer(contentId, consumerId, ErrCannotKeepUp)
+	if c.periodicSyncer != nil {
+		c.periodicSyncer.SkipNextSync()
+	}
+
+	for _, cons := range lagging {
+		c.closeConsumer(cons, ErrCannotKeepUp)
 	}
 }
 
-// changeFrom returns the part of the change that the consumer does not know yet, false when nothing of it is:
+// resultFor returns the part of the change that the consumer does not know yet, false when nothing of it is:
 // the changes after its fromVersion, and the keys that expired after it has subscribed
-func changeFrom(change Change, cnsmr consumer) (Change, bool) {
+func resultFor(ch change, cons *consumer) (types.WatchResult, bool) {
 	// errors are for every consumer
-	if change.Err != nil {
-		return change, true
+	if ch.Err != nil {
+		return ch.WatchResult, true
 	}
 
 	isKnownExpiry := func(expiredAt int64) bool {
-		return expiredAt < cnsmr.subscribedAt
+		return expiredAt < cons.subscribedAt
 	}
-	if change.LowVersion >= cnsmr.fromVersion && !slices.ContainsFunc(change.expiredAt, isKnownExpiry) {
-		return change, true
+	if ch.LowVersion >= cons.fromVersion && !slices.ContainsFunc(ch.expiredAt, isKnownExpiry) {
+		return ch.WatchResult, true
 	}
 
-	firstExpired := len(change.Values) - len(change.expiredAt)
-	values := make([]types.WatchedKV, 0, len(change.Values))
-	for _, v := range change.Values[:firstExpired] {
-		if v.Version > cnsmr.fromVersion {
+	firstExpired := len(ch.Values) - len(ch.expiredAt)
+	values := make([]types.WatchedKV, 0, len(ch.Values))
+	for _, v := range ch.Values[:firstExpired] {
+		if v.Version > cons.fromVersion {
 			values = append(values, v)
 		}
 	}
-	for i, v := range change.Values[firstExpired:] {
-		if !isKnownExpiry(change.expiredAt[i]) {
+	for i, v := range ch.Values[firstExpired:] {
+		if !isKnownExpiry(ch.expiredAt[i]) {
 			values = append(values, v)
 		}
 	}
 	if len(values) == 0 {
-		return Change{}, false
+		return types.WatchResult{}, false
 	}
 
-	return Change{
+	return types.WatchResult{
 		Values:      values,
-		LowVersion:  min(max(change.LowVersion, cnsmr.fromVersion), change.HighVersion),
-		HighVersion: change.HighVersion,
+		LowVersion:  min(max(ch.LowVersion, cons.fromVersion), ch.HighVersion),
+		HighVersion: ch.HighVersion,
 	}, true
 }
 
-// removeConsumerLocked removes the consumer and its subscription once it has no consumers left,
-// false when the consumer is not there. The caller holds mu.
-func (c *Client) removeConsumerLocked(contentId uint64, consumerId uint64) (consumer, bool) {
-	sub, ok := c.subscriptions[contentId]
-	if !ok {
-		return consumer{}, false
-	}
+// removeConsumerLocked removes the consumer and its subscription once it has no consumers left. The caller holds mu.
+func (c *Client) removeConsumerLocked(cons *consumer) {
+	sub := c.subscriptions[cons.contentId]
 
-	cons, ok := sub.consumers[consumerId]
-	if !ok {
-		return consumer{}, false
-	}
-
-	delete(sub.consumers, consumerId)
-	if len(sub.consumers) == 0 {
-		delete(c.subscriptions, contentId)
-		if sub.isOfKeys() {
-			c.keyIndex.remove(contentId, sub.wf.Keys)
-		} else {
-			delete(c.rangeSubscriptions, contentId)
-		}
-
-		// a map never shrinks, so its memory is released by replacing it
-		if len(c.subscriptions) == 0 {
-			c.subscriptions = make(map[uint64]subscription)
-		}
-		c.subscriptionCount.Store(int64(len(c.subscriptions)))
-	}
-	return cons, true
-}
-
-// dropConsumer replaces the pending change of the consumer with the error and closes it
-func (c *Client) dropConsumer(contentId uint64, consumerId uint64, err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	// it could have left after the failed send
-	cnsmr, ok := c.removeConsumerLocked(contentId, consumerId)
-	if !ok {
+	delete(sub.consumers, cons.id)
+	if len(sub.consumers) != 0 {
 		return
 	}
 
-	// nobody else sends while the lock is held, so after the pending change is taken out there is room for the error
-	select {
-	case <-cnsmr.ch:
-	default:
+	delete(c.subscriptions, cons.contentId)
+	if sub.isOfKeys() {
+		c.keyIndex.remove(cons.contentId, sub.wf.Keys)
+	} else {
+		delete(c.rangeSubscriptions, cons.contentId)
 	}
-	cnsmr.ch <- Change{
-		Err: err,
+
+	// a map never shrinks, so its memory is released by replacing it
+	if len(c.subscriptions) == 0 {
+		c.subscriptions = make(map[uint64]subscription)
 	}
-	close(cnsmr.ch)
+	c.subscriptionCount.Store(int64(len(c.subscriptions)))
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -82,18 +81,12 @@ type DatabaseImpl struct {
 	// telemetry
 	tracer trace.Tracer
 
-	// watcher
-	watcherSendTimeout time.Duration
-
 	// set
 	setBatcher   *batcher.Batcher[types.KVSet, *SetResult, setBatchState]
 	setRetryOpts []retry.Option
 
 	inflightCounter atomic.Int64
 	closed          atomic.Bool
-
-	// the goroutines forwarding watch changes, they return once the change watcher has closed their consumers
-	watchers sync.WaitGroup
 }
 
 func init() {
@@ -214,13 +207,15 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 	lockerClient := locker.New(metricProvider, objectStorageClient, setRetryOpts)
 
 	maintenanceClient := maintenance.New(metricProvider, vfsClient, blockClient, objectStorageClient, changelogClient, lockerClient)
-	changeWatcherClient := changewatcher.New(objectStorageClient, changelogClient, lockerClient, vtrackerClient, cfg.Watcher.PullInterval)
 	snapshotFreezerClient := snapshotfreezer.New(lockerClient, cfg.SnapshotFreeze.ExpireDuration)
 
 	var periodicSyncer *periodicsync.Client
 	if cfg.PeriodicSyncer.Enabled {
 		periodicSyncer = periodicsync.New(cfg.PeriodicSyncer.Interval, changelogClient, blockClient)
 	}
+
+	changeWatcherClient := changewatcher.New(objectStorageClient, changelogClient, lockerClient, vtrackerClient,
+		periodicSyncer, cfg.Watcher.PullInterval, cfg.Watcher.SendTimeout)
 
 	return &DatabaseImpl{
 		objectStorageClient: objectStorageClient,
@@ -236,8 +231,6 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 		periodicSyncer: periodicSyncer,
 
 		tracer: otel.Tracer("base"),
-
-		watcherSendTimeout: cfg.Watcher.SendTimeout,
 
 		setBatcher: buildSetBatcher(changelogClient, cfg.SetBatch, setRetryOpts),
 		// the options do not change after start, so cache them to reduce objects created
@@ -276,10 +269,7 @@ func (d *DatabaseImpl) Close(ctx context.Context) error {
 func (d *DatabaseImpl) release(ctx context.Context) error {
 	// the clients whose goroutines call into the others stop first, so none of them runs against a closed client
 	users := pool.New()
-	users.Go(func() {
-		d.changeWatcherClient.Close()
-		d.watchers.Wait()
-	})
+	users.Go(d.changeWatcherClient.Close)
 	users.Go(d.snapshotFreezerClient.Close)
 	if d.periodicSyncer != nil {
 		users.Go(d.periodicSyncer.Close)

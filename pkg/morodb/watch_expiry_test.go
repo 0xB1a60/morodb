@@ -262,7 +262,7 @@ func TestWatch_AddedAfterItsVersionWasPolled(t *testing.T) {
 	version := setExpiringKeys(t, db, 4, "key")
 	require.Len(t, nextWatchValues(t, other), 1)
 
-	expiring := make(map[string]<-chan changewatcher.Change)
+	expiring := make(map[string]<-chan types.WatchResult)
 	for name, tc := range map[string]struct {
 		wf      types.WatchFilter
 		expires bool
@@ -271,11 +271,10 @@ func TestWatch_AddedAfterItsVersionWasPolled(t *testing.T) {
 		"other keys": {wf: types.WatchSpecificKeys([]types.KVGet{{Keyspace: "default", Key: "key"}, {Keyspace: "default", Key: "other"}}), expires: true},
 		"keyspace":   {wf: types.WatchKeyspace("default")},
 	} {
-		changes, missed, closeFunc, err := db.changeWatcherClient.Add(t.Context(), tc.wf, start)
+		changes, err := db.changeWatcherClient.Add(t.Context(), tc.wf, start)
 		require.NoError(t, err, name)
-		defer closeFunc()
 
-		require.NotNil(t, missed, name)
+		missed := <-changes
 		require.Equal(t, start.Version, missed.LowVersion, name)
 		require.Equal(t, version, missed.HighVersion, name)
 		require.Len(t, missed.Values, 1, name)
