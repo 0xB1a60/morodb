@@ -853,11 +853,8 @@ func TestCompact_ReadYourWrites(t *testing.T) {
 			totalRead++
 			require.NoError(t, err)
 
-			val, err := kv.ValueFunc(t.Context())
-			require.NoError(t, err)
-
 			var c Counted
-			err = sonic.Unmarshal(val, &c)
+			err = sonic.Unmarshal(kv.Value, &c)
 			require.NoError(t, err)
 
 			key := changelog.DecodePosition(kv.Key)

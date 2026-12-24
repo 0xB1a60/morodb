@@ -118,14 +118,9 @@ func (e *Endpoints) listKVs(c *echo.Context) error {
 			return respondError(c, err)
 		}
 
-		value, err := kv.ValueFunc(ctx)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, errorBody(err))
-		}
-
 		kvs = append(kvs, ListedKV{
 			Key:       kv.Key,
-			Value:     sonic.NoCopyRawMessage(value),
+			Value:     sonic.NoCopyRawMessage(kv.Value),
 			Version:   kv.Version,
 			ExpiresAt: kv.ExpiresAt,
 		})

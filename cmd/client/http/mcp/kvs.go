@@ -181,19 +181,14 @@ func (t *tools) listKVs(ctx context.Context, in ListKVsInput) (*ListKVsOutput, e
 			return nil, err
 		}
 
-		value, err := kv.ValueFunc(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		out.Values = append(out.Values, ListedKV{
 			Key:       kv.Key,
-			Value:     sonic.NoCopyRawMessage(value),
+			Value:     sonic.NoCopyRawMessage(kv.Value),
 			Version:   kv.Version,
 			ExpiresAt: kv.ExpiresAt,
 		})
 
-		size += len(value)
+		size += len(kv.Value)
 		// a page ends early once its values reach this size, a single value can still be bigger
 		const maxListSize = 1 << 20 // 1MB
 		if len(out.Values) == limit || size >= maxListSize {

@@ -233,18 +233,14 @@ Accepts `morodb.WithListKeyspacesReVerifyLatest()`.
 
 ### List
 
-Iterates the keys of a keyspace in key order. A value is only loaded when `ValueFunc` is called, which has to happen before moving to the next key.
+Iterates the keys of a keyspace in key order. Every key comes with its value, which stays valid after moving to the next key.
 
 ```go
 for kv, err := range db.ListKVs(ctx, "users") {
 	if err != nil {
 		log.Fatal(err)
 	}
-	value, err := kv.ValueFunc(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(kv.Key, kv.Version, string(value))
+	fmt.Println(kv.Key, kv.Version, string(kv.Value))
 }
 ```
 

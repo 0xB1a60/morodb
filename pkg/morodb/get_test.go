@@ -217,10 +217,7 @@ func TestBasicFlow(t *testing.T) {
 		listCount++
 		require.NoError(t, err)
 
-		val, err := kv.ValueFunc(t.Context())
-		require.NoError(t, err)
-
-		asJson := fromJson[map[string]any](t, val)
+		asJson := fromJson[map[string]any](t, kv.Value)
 
 		if kv.Key == "key1" {
 			require.Equal(t, set.Version, kv.Version)

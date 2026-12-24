@@ -421,14 +421,9 @@ func (m *modelCheck) checkList(i int, state modelState, keyspace string, startKe
 	for item, err := range m.dbs[i].ListKVs(m.t.Context(), keyspace, opts...) {
 		require.NoError(m.t, err)
 
-		value, err := item.ValueFunc(m.t.Context())
-		require.NoError(m.t, err)
-
 		key := types.KVGet{Keyspace: keyspace, Key: item.Key}
 		actual = append(actual, key)
-		m.requireKV(state, types.KV{
-			Keyspace: keyspace, Key: item.Key, Version: item.Version, Value: value, ExpiresAt: item.ExpiresAt,
-		})
+		m.requireKV(state, *item)
 	}
 	require.Equal(m.t, expected, actual, "list of %s on %d", keyspace, i)
 }

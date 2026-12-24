@@ -39,7 +39,6 @@ type Storage struct {
 
 	db *sql.DB
 
-	keyVersionedStmt   *sql.Stmt
 	writeTimestampStmt *sql.Stmt
 
 	// indexed by the number of keys, index 0 is unused
@@ -121,7 +120,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		return nil, errors.Join(fmt.Errorf("executing query while opening block: %w", err), db.Close())
 	}
 
-	keyVersionedStmt, writeTimestampStmt, statements, keysOnlyStatements, err := createPreparedStatements(ctx, db)
+	writeTimestampStmt, statements, keysOnlyStatements, err := createPreparedStatements(ctx, db)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("preparing statements: %w", err), db.Close())
 	}
@@ -131,7 +130,6 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		tracer:             otel.Tracer("changelog"),
 		metrics:            m,
 		db:                 db,
-		keyVersionedStmt:   keyVersionedStmt,
 		writeTimestampStmt: writeTimestampStmt,
 		statements:         statements,
 		keysOnlyStatements: keysOnlyStatements,
@@ -309,7 +307,7 @@ func cleanCorruptedFiles(vfsClient vfs.Client) error {
 	return errors.Join(errs...)
 }
 
-func createPreparedStatements(ctx context.Context, db *sql.DB) (*sql.Stmt, *sql.Stmt, [maxPreparedKeys + 1]*sql.Stmt, [maxPreparedKeys + 1]*sql.Stmt, error) {
+func createPreparedStatements(ctx context.Context, db *sql.DB) (*sql.Stmt, [maxPreparedKeys + 1]*sql.Stmt, [maxPreparedKeys + 1]*sql.Stmt, error) {
 	var statements [maxPreparedKeys + 1]*sql.Stmt
 	var keysOnlyStatements [maxPreparedKeys + 1]*sql.Stmt
 
@@ -317,30 +315,22 @@ func createPreparedStatements(ctx context.Context, db *sql.DB) (*sql.Stmt, *sql.
 		q := latestChangesQuery(changeColumns, i)
 		statement, err := db.PrepareContext(ctx, q) //nolint:sqlclosecheck // lives as long as the db
 		if err != nil {
-			return nil, nil, statements, keysOnlyStatements, fmt.Errorf("preparing statement for query (%s): %w", q, err)
+			return nil, statements, keysOnlyStatements, fmt.Errorf("preparing statement for query (%s): %w", q, err)
 		}
 		statements[i] = statement
 
 		q = latestChangesQuery(keyChangeColumns, i)
 		statement, err = db.PrepareContext(ctx, q) //nolint:sqlclosecheck // lives as long as the db
 		if err != nil {
-			return nil, nil, statements, keysOnlyStatements, fmt.Errorf("preparing keys only statement for query (%s): %w", q, err)
+			return nil, statements, keysOnlyStatements, fmt.Errorf("preparing keys only statement for query (%s): %w", q, err)
 		}
 		keysOnlyStatements[i] = statement
-	}
-
-	keyVersionedQuery := `SELECT k.compression, k.value, k.version, k.is_deleted, k.expires_at, k.metadata
-FROM kvs k
-WHERE k.keyspace = ? AND k.key = ? AND k.version = ?`
-	keyVersionedStmt, err := db.PrepareContext(ctx, keyVersionedQuery)
-	if err != nil {
-		return nil, nil, statements, keysOnlyStatements, fmt.Errorf("preparing statement single versioned for query (%s): %w", keyVersionedQuery, err)
 	}
 
 	writeTimestampQuery := "SELECT value FROM write_timestamps WHERE version = ?"
 	writeTimestampStmt, err := db.PrepareContext(ctx, writeTimestampQuery)
 	if err != nil {
-		return nil, nil, statements, keysOnlyStatements, fmt.Errorf("preparing statement write timestamp for query (%s): %w", writeTimestampQuery, err)
+		return nil, statements, keysOnlyStatements, fmt.Errorf("preparing statement write timestamp for query (%s): %w", writeTimestampQuery, err)
 	}
-	return keyVersionedStmt, writeTimestampStmt, statements, keysOnlyStatements, nil
+	return writeTimestampStmt, statements, keysOnlyStatements, nil
 }
