@@ -64,8 +64,8 @@ type WatchedKV struct {
 	// Value is nil when IsDeleted is true
 	Value JSON
 
-	// ExpiresAt is nil when the key does not expire. Expiring does not produce a change,
-	// so no change is sent when the key expires
+	// ExpiresAt is nil when the key does not expire. Once it expires, a delete with the same Version is sent,
+	// only when specific keys are watched (WatchFilter.Keys)
 	ExpiresAt *time.Time
 }
 

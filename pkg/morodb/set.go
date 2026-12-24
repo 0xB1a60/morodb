@@ -236,7 +236,7 @@ func (d *DatabaseImpl) CompareAndSetKVs(ctx context.Context, keys []types.KVGet,
 			}
 		})
 
-		if err := types.ValidateKVSet(kvsSet); err != nil {
+		if err = types.ValidateKVSet(kvsSet); err != nil {
 			return 0, retry.Unrecoverable(userErrFmt("validating values: %w", err))
 		}
 

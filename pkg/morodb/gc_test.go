@@ -59,7 +59,7 @@ func TestGC(t *testing.T) {
 	require.Len(t, files, 1)
 
 	for range 10 {
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",
 				Key:      uuid.NewString(),
@@ -68,7 +68,7 @@ func TestGC(t *testing.T) {
 				}),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 

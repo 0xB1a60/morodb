@@ -64,6 +64,7 @@ linters:
     govet:
       enable:
         - nilness
+        - shadow
   exclusions:
     rules:
       # the request helpers close the body in t.Cleanup, which the linter does not follow

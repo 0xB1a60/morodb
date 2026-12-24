@@ -154,14 +154,14 @@ func TestKeyspaces_MoreInBlockThanDeleted(t *testing.T) {
 	require.EqualValues(t, 1, block.BlockCount)
 
 	for range 1233 {
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace:  keyspace,
 				Key:       uuid.NewString(),
 				IsDeleted: true,
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 

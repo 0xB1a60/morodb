@@ -1110,7 +1110,7 @@ type WatchedKV struct {
 	Value     []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
 	Version   uint64 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
 	IsDeleted bool   `protobuf:"varint,5,opt,name=is_deleted,json=isDeleted,proto3" json:"is_deleted,omitempty"`
-	// Not set when the key does not expire. Expiring does not produce a change, so no change is sent when the key expires
+	// Not set when the key does not expire. Once it expires, a delete is sent only when specific keys are watched
 	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -28,8 +28,8 @@ func TestClient_PersistAndLoadPendingMetadata(t *testing.T) {
 		logPath := path.Join(Dir, position) + LogExtension
 		require.NoError(t, vfsClient.Write(logPath, strings.NewReader("log-"+position)))
 
-		logChecksum, err := checksum.Generate(vfsClient.Resolve(logPath))
-		require.NoError(t, err)
+		logChecksum, checksumErr := checksum.Generate(vfsClient.Resolve(logPath))
+		require.NoError(t, checksumErr)
 
 		mc := MetadataChange{
 			Checksum:    logChecksum,

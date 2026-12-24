@@ -293,7 +293,7 @@ Accepts `morodb.WithExplainFilterReVerifyLatest()`.
 ### Watch
 
 Streams the changes until the context is cancelled. The values are shared between consumers and must not be modified.
-A key that expires does not produce a change, only sets and deletes do, and a change that has already expired when it is read is skipped. `ExpiresAt` is only set for keys that expire.
+When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at. `ExpiresAt` is only set for keys that expire.
 
 ```go
 changes, err := db.WatchKVs(ctx, types.WatchKeyspace("users"))
@@ -550,7 +550,7 @@ event: change
 data: {"keyspace":"users","key":"alice","value":{"name":"Alice","age":32},"version":7}
 ```
 
-A delete has `"is_deleted":true` and no value, `expires_at` is only present for keys that expire. A key that expires does not produce a change, only sets and deletes do.
+A delete has `"is_deleted":true` and no value, `expires_at` is only present for keys that expire. A key that expires is sent as a delete, with the version it was last set at, only when specific keys are watched.
 
 Other targets:
 
@@ -758,7 +758,7 @@ grpcurl -plaintext -d '{"filter": "age >= 30", "keys": [{"keyspace": "users", "k
   localhost:50051 morodb.v1.MoroDB/ExplainFilterKVs
 ```
 
-Watch a keyspace, specific keys, values matching a filter, or everything (empty request). As over HTTP, a key that expires sends no change, `expires_at` is only set for keys that expire, and a watch with a `filter` never gets deletes:
+Watch a keyspace, specific keys, values matching a filter, or everything (empty request). As over HTTP, a key that expires is sent as a delete only when specific keys are watched, `expires_at` is only set for keys that expire, and a watch with a `filter` never gets deletes:
 
 ```bash
 grpcurl -plaintext -d '{"keyspace": "users"}' localhost:50051 morodb.v1.MoroDB/WatchKVs

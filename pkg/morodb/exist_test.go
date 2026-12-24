@@ -52,7 +52,7 @@ func TestExist(t *testing.T) {
 
 	verify := func() {
 		for _, db := range dbs {
-			kvs, err := db.ExistKVs(t.Context(), []types.KVGet{
+			kvs, existErr := db.ExistKVs(t.Context(), []types.KVGet{
 				{
 					Keyspace: "default",
 					Key:      "k1",
@@ -66,7 +66,7 @@ func TestExist(t *testing.T) {
 					Key:      "k2",
 				},
 			})
-			require.NoError(t, err)
+			require.NoError(t, existErr)
 			require.Len(t, kvs, 2)
 
 			for _, kv := range kvs {

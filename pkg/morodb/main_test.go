@@ -140,6 +140,7 @@ func TestMain(m *testing.M) {
 type TestDatabaseOptions struct {
 	verbose   bool
 	skipClose bool
+	openOpts  []OpenOption
 }
 
 type TestDatabaseOption func(*TestDatabaseOptions)
@@ -153,6 +154,12 @@ func WithDisableVerbose() TestDatabaseOption {
 func WithSkipClose() TestDatabaseOption {
 	return func(s *TestDatabaseOptions) {
 		s.skipClose = true
+	}
+}
+
+func WithTestOpenOptions(opts ...OpenOption) TestDatabaseOption {
+	return func(s *TestDatabaseOptions) {
+		s.openOpts = append(s.openOpts, opts...)
 	}
 }
 
@@ -203,7 +210,7 @@ func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*Dat
 	}
 
 	var testReader = metric.NewManualReader()
-	openOpts := []OpenOption{withCustomMetricProvider(metric.NewMeterProvider(metric.WithReader(testReader)))}
+	openOpts := append([]OpenOption{withCustomMetricProvider(metric.NewMeterProvider(metric.WithReader(testReader)))}, s.openOpts...)
 
 	var memoryStorage *memoryObjectStorage
 

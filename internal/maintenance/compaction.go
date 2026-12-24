@@ -79,10 +79,10 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 	defer func() {
 		resetMaintenanceActive()
 
-		if err := c.vfsClient.Remove(compactionDir); err != nil {
-			span.RecordError(err)
+		if removeErr := c.vfsClient.Remove(compactionDir); removeErr != nil {
+			span.RecordError(removeErr)
 			slog.ErrorContext(ctx, "err cleaning compaction directory",
-				"err", err)
+				"err", removeErr)
 		}
 	}()
 
@@ -567,7 +567,7 @@ func mergeMove(ctx context.Context, src, dst string) error {
 		return fmt.Errorf("reading %s: %w", src, err)
 	}
 
-	if err := os.MkdirAll(dst, 0755); err != nil {
+	if err = os.MkdirAll(dst, 0755); err != nil {
 		return fmt.Errorf("creating %s: %w", dst, err)
 	}
 
@@ -576,7 +576,7 @@ func mergeMove(ctx context.Context, src, dst string) error {
 		dstPath := filepath.Join(dst, entry.Name())
 
 		if entry.IsDir() {
-			if err := mergeMove(ctx, srcPath, dstPath); err != nil {
+			if err = mergeMove(ctx, srcPath, dstPath); err != nil {
 				return err
 			}
 			continue

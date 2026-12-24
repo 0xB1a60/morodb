@@ -28,6 +28,14 @@ func (c *Client) GetBetweenVersions(ctx context.Context, lowVersion uint64, high
 	return c.storage.GetBetweenVersions(ctx, lowVersion, highVersion, keyspace, keys)
 }
 
+// ForEachChangedKey calls fn with the keys changed between the versions, a key changed more than once is repeated
+func (c *Client) ForEachChangedKey(ctx context.Context, lowVersion uint64, highVersion uint64, fn func(key types.KVGet)) error {
+	c.syncMu.RLock()
+	defer c.syncMu.RUnlock()
+
+	return c.storage.ForEachChangedKey(ctx, lowVersion, highVersion, fn)
+}
+
 func (c *Client) GetEstimateContentSize(ctx context.Context, lowVersion uint64, highVersion uint64) (int64, error) {
 	c.syncMu.RLock()
 	defer c.syncMu.RUnlock()

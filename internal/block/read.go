@@ -86,7 +86,7 @@ func (c *Client) loadReadBlock(files *blockFiles, blockFile storage.BlockFile, v
 				db.SetConnMaxLifetime(0)
 
 				pragmas := extendedsqlite.Pragmas().Build()
-				if _, err := db.ExecContext(ctx, pragmas); err != nil {
+				if _, err = db.ExecContext(ctx, pragmas); err != nil {
 					return nil, errors.Join(fmt.Errorf("applying pragmas(%s): %w", pragmas, err), db.Close())
 				}
 
@@ -145,9 +145,9 @@ func (rb *ReadBlock) Get(ctx context.Context, keys []string) ([]KV, error) {
 		if compressionType == compression.None {
 			kv.Value = append([]byte(nil), value...)
 		} else {
-			val, err := compression.Decompress(value, compressionType)
-			if err != nil {
-				return nil, errors.Join(fmt.Errorf("decompressing value of key %s: %w", kv.Key, err), rows.Close())
+			val, decompressErr := compression.Decompress(value, compressionType)
+			if decompressErr != nil {
+				return nil, errors.Join(fmt.Errorf("decompressing value of key %s: %w", kv.Key, decompressErr), rows.Close())
 			}
 			kv.Value = val.B
 		}

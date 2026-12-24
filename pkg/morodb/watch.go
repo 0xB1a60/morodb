@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/samber/lo"
 
+	"github.com/0xB1a60/morodb/internal/changewatcher"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -31,17 +31,7 @@ type WatchConfig struct {
 	IncludeInitial bool
 }
 
-type WatchResult[T any] struct {
-	// Values are shared by every consumer of the same filter and must be treated as read-only,
-	// including each value's bytes and ExpiresAt; copy them before modifying
-	Values      []T
-	LowVersion  uint64
-	HighVersion uint64
-
-	Err error
-}
-
-func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts ...WatchOption) (<-chan WatchResult[types.WatchedKV], error) {
+func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts ...WatchOption) (<-chan types.WatchResult, error) {
 	if d.isClosed() {
 		return nil, userErr(ErrClosed)
 	}
@@ -63,21 +53,27 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 		return nil, fmt.Errorf("syncing changelog: %w", err)
 	}
 
-	var initial *WatchResult[types.WatchedKV]
-	if cfg.IncludeInitial {
-		releaseVersion := d.vtrackerClient.Add(sm.Version)
-		defer releaseVersion()
+	// the changes after this version could still have to be read when the watch is added
+	releaseVersion := d.vtrackerClient.Add(sm.Version)
+	defer releaseVersion()
 
-		kvs, err := d.getAt(ctx, wf.Keys, sm)
-		if err != nil {
-			return nil, fmt.Errorf("reading initial values: %w", err)
+	start := changewatcher.Start{
+		Version: sm.Version,
+		Time:    d.objectStorageClient.ServerTime(),
+	}
+
+	switch {
+	case cfg.IncludeInitial:
+		kvs, getErr := d.getAt(ctx, wf.Keys, sm)
+		if getErr != nil {
+			return nil, fmt.Errorf("reading initial values: %w", getErr)
 		}
 
 		slices.SortFunc(kvs, func(a, b types.KV) int {
 			return cmp.Or(strings.Compare(a.Keyspace, b.Keyspace), strings.Compare(a.Key, b.Key))
 		})
 
-		initial = &WatchResult[types.WatchedKV]{
+		start.Initial = &types.WatchResult{
 			Values: lo.Map(kvs, func(kv types.KV, _ int) types.WatchedKV {
 				return types.WatchedKV{
 					Keyspace:  kv.Keyspace,
@@ -90,59 +86,40 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 			LowVersion:  sm.Version,
 			HighVersion: sm.Version,
 		}
+
+		for _, kv := range kvs {
+			addExpiry(&start, kv.Keyspace, kv.Key, kv.Version, kv.ExpiresAt)
+		}
+	case len(wf.Keys) != 0:
+		// the keys that already exist can expire without being changed
+		kvs, existErr := d.existAt(ctx, wf.Keys, sm)
+		if existErr != nil {
+			return nil, fmt.Errorf("reading expire times: %w", existErr)
+		}
+
+		for _, kv := range kvs {
+			addExpiry(&start, kv.Keyspace, kv.Key, kv.Version, kv.ExpiresAt)
+		}
 	}
 
-	notifyCh, closeFunc := d.changeWatcherClient.Add(wf, sm.Version)
-
-	ch := make(chan WatchResult[types.WatchedKV])
-	d.watchers.Go(func() {
-		defer close(ch)
-		defer closeFunc()
-
-		if initial != nil {
-			if !sendChWithTimeout(ctx, ch, *initial, d.watcherSendTimeout) {
-				slog.DebugContext(ctx, "timed out sending initial watch values")
-				return
-			}
-		}
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case change, open := <-notifyCh:
-				if !open {
-					return
-				}
-
-				if d.periodicSyncer != nil {
-					d.periodicSyncer.SkipNextSync()
-				}
-
-				sent := sendChWithTimeout(ctx, ch, WatchResult[types.WatchedKV]{
-					Values:      change.Values,
-					LowVersion:  change.LowVersion,
-					HighVersion: change.HighVersion,
-					Err:         change.Err,
-				}, d.watcherSendTimeout)
-				if !sent {
-					slog.DebugContext(ctx, "timed out sending watch result")
-					return
-				}
-			}
-		}
-	})
+	ch, err := d.changeWatcherClient.Add(ctx, wf, start)
+	if err != nil {
+		return nil, fmt.Errorf("adding watch: %w", err)
+	}
 	return ch, nil
 }
 
-func sendChWithTimeout[T any](ctx context.Context, ch chan<- T, t T, timeout time.Duration) bool {
-	select {
-	case ch <- t:
-		return true
-	case <-ctx.Done():
-		return false
-	case <-time.After(timeout):
-		return false
+func addExpiry(start *changewatcher.Start, keyspace string, key string, version uint64, expiresAt *time.Time) {
+	if expiresAt == nil {
+		return
+	}
+
+	if start.Expiries == nil {
+		start.Expiries = make(map[types.KVGet]changewatcher.Expiry)
+	}
+	start.Expiries[types.KVGet{Keyspace: keyspace, Key: key}] = changewatcher.Expiry{
+		Version: version,
+		At:      expiresAt.Unix(),
 	}
 }
 

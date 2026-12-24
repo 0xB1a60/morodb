@@ -90,15 +90,15 @@ func (d *DatabaseImpl) ListKeyspaces(ctx context.Context, opts ...ListKeyspacesO
 	// fast path
 	// no blocks, check only the log
 	if len(sm.Blocks) == 0 {
-		keyspaces, err := d.listActiveKeyspaces(ctx, sm)
-		if err != nil {
-			return nil, primitive.ReportSpan(span, err)
+		keyspaces, listErr := d.listActiveKeyspaces(ctx, sm)
+		if listErr != nil {
+			return nil, primitive.ReportSpan(span, listErr)
 		}
 
-		reVerify, err := isReVerify()
-		if err != nil {
+		reVerify, reVerifyErr := isReVerify()
+		if reVerifyErr != nil {
 			return nil, primitive.ReportSpan(span,
-				fmt.Errorf("resolving re-verify: %w", err))
+				fmt.Errorf("resolving re-verify: %w", reVerifyErr))
 		}
 
 		if reVerify {
@@ -159,10 +159,10 @@ func (d *DatabaseImpl) ListKeyspaces(ctx context.Context, opts ...ListKeyspacesO
 			values[keyspace] = struct{}{}
 		}
 
-		reVerify, err := isReVerify()
-		if err != nil {
+		reVerify, reVerifyErr := isReVerify()
+		if reVerifyErr != nil {
 			return nil, primitive.ReportSpan(span,
-				fmt.Errorf("resolving re-verify: %w", err))
+				fmt.Errorf("resolving re-verify: %w", reVerifyErr))
 		}
 
 		if reVerify {
@@ -217,10 +217,10 @@ func (d *DatabaseImpl) ListKeyspaces(ctx context.Context, opts ...ListKeyspacesO
 	}
 
 	if len(keyspacesToRecheck) == 0 {
-		reVerify, err := isReVerify()
-		if err != nil {
+		reVerify, reVerifyErr := isReVerify()
+		if reVerifyErr != nil {
 			return nil, primitive.ReportSpan(span,
-				fmt.Errorf("resolving re-verify: %w", err))
+				fmt.Errorf("resolving re-verify: %w", reVerifyErr))
 		}
 
 		if reVerify {
@@ -266,9 +266,9 @@ func (d *DatabaseImpl) ListKeyspaces(ctx context.Context, opts ...ListKeyspacesO
 				trace.WithAttributes(attribute.String("keyspace", keyspace)))
 			defer innerSpan.End()
 
-			blocks, releaseBlocks, err := d.blockClient.ReadBlocks(innerCtx, sm, keyspace)
-			if err != nil {
-				return fmt.Errorf("reading blocks: %w", err)
+			blocks, releaseBlocks, recheckErr := d.blockClient.ReadBlocks(innerCtx, sm, keyspace)
+			if recheckErr != nil {
+				return fmt.Errorf("reading blocks: %w", recheckErr)
 			}
 			defer releaseBlocks()
 
@@ -279,18 +279,18 @@ func (d *DatabaseImpl) ListKeyspaces(ctx context.Context, opts ...ListKeyspacesO
 			release := ioconcurrency.Limit()
 			defer release()
 
-			iter, err := presenceiter.New(innerCtx, currentServerTime, sm, keyspace, d.changelogClient, blocks)
-			if err != nil {
-				return fmt.Errorf("creating presence iter: %w", err)
+			iter, recheckErr := presenceiter.New(innerCtx, currentServerTime, sm, keyspace, d.changelogClient, blocks)
+			if recheckErr != nil {
+				return fmt.Errorf("creating presence iter: %w", recheckErr)
 			}
 
-			isEmpty, err := iter.IsEmpty(innerCtx)
-			if err != nil {
-				return errors.Join(fmt.Errorf("iterating present keyspaces: %w", err), iter.Close())
+			isEmpty, recheckErr := iter.IsEmpty(innerCtx)
+			if recheckErr != nil {
+				return errors.Join(fmt.Errorf("iterating present keyspaces: %w", recheckErr), iter.Close())
 			}
 
-			if err = iter.Close(); err != nil {
-				return fmt.Errorf("closing iterator: %w", err)
+			if recheckErr = iter.Close(); recheckErr != nil {
+				return fmt.Errorf("closing iterator: %w", recheckErr)
 			}
 
 			if !isEmpty {
@@ -344,9 +344,9 @@ func (d *DatabaseImpl) listActiveKeyspaces(ctx context.Context, sm changelog.Sto
 		}
 
 		sg.GoMany(func(ctx context.Context) ([]string, error) {
-			hasLiveKey, err := logPresence.HasLiveKey(ctx, activeKeyspace.Name)
-			if err != nil {
-				return nil, fmt.Errorf("checking keyspace %q for a live key: %w", activeKeyspace.Name, err)
+			hasLiveKey, checkErr := logPresence.HasLiveKey(ctx, activeKeyspace.Name)
+			if checkErr != nil {
+				return nil, fmt.Errorf("checking keyspace %q for a live key: %w", activeKeyspace.Name, checkErr)
 			}
 
 			if !hasLiveKey {

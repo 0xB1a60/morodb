@@ -85,7 +85,7 @@ func New(vfsClient vfs.Client, objectStorageClient objectstorage.Client, metricP
 		log.Panicf("BUG: creating metrics: %v", err)
 	}
 
-	if err := vfsClient.Mkdir(Dir); err != nil {
+	if err = vfsClient.Mkdir(Dir); err != nil {
 		return nil, fmt.Errorf("creating dir: %w", err)
 	}
 
@@ -277,7 +277,7 @@ func (c *Client) ensureLocal(ctx context.Context, filePath string, expectedCheck
 		return fmt.Errorf("checking if file exists: %w", err)
 	}
 	if exist {
-		err := checksum.Verify(c.vfsClient.Resolve(filePath), expectedChecksum)
+		err = checksum.Verify(c.vfsClient.Resolve(filePath), expectedChecksum)
 		if err == nil {
 			return nil
 		}

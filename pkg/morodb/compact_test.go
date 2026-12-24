@@ -485,14 +485,14 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.True(t, rm.Settings.BlockIndex)
 
 	for i := range 100 {
-		set, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		set, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "third",
 				Key:      fmt.Sprintf("%05d", i+100),
 				Value:    toJson(t, bigValue),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, set)
 	}
 
@@ -508,14 +508,14 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.True(t, rm.Settings.BlockIndex)
 
 	for i := range 100 {
-		set, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		set, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "third",
 				Key:      fmt.Sprintf("%05d", i+200),
 				Value:    toJson(t, bigValue),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, set)
 	}
 
@@ -531,14 +531,14 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.True(t, rm.Settings.BlockIndex)
 
 	for i := range 100 {
-		set, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		set, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "third",
 				Key:      fmt.Sprintf("%05d", i+300),
 				Value:    toJson(t, bigValue),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, set)
 	}
 
@@ -732,7 +732,7 @@ func TestCompact_BlocksCleaned(t *testing.T) {
 	})
 
 	for range 100 {
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",
 				Key:      uuid.NewString(),
@@ -741,7 +741,7 @@ func TestCompact_BlocksCleaned(t *testing.T) {
 				}),
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 

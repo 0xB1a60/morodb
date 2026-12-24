@@ -73,7 +73,7 @@ func (s *Storage) PersistWriteTimestamps(ctx context.Context, values map[uint64]
 
 	for k, v := range values {
 		// seconds because the Last-Modified header of HEAD and GET has whole seconds
-		_, err := stmt.ExecContext(ctx, k, v.Unix())
+		_, err = stmt.ExecContext(ctx, k, v.Unix())
 		if err != nil {
 			return primitive.ReportSpan(span,
 				errors.Join(fmt.Errorf("inserting write_timestamp(%d:%d): %w", k, v.Unix(), err), stmt.Close()))

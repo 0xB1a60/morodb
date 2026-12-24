@@ -693,26 +693,26 @@ func TestList_CompactedAndDeleted(t *testing.T) {
 	require.False(t, bRes.Skipped)
 
 	for i := range 100 {
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace:  "default",
 				Key:       changelog.EncodePosition(uint64(i + 10)),
 				IsDeleted: true,
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 
 	for _, key := range keys {
-		version, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+		version, setErr := firstDb.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace:  "default",
 				Key:       key,
 				IsDeleted: true,
 			},
 		})
-		require.NoError(t, err)
+		require.NoError(t, setErr)
 		require.NotNil(t, version)
 	}
 
@@ -758,7 +758,7 @@ func TestList_FilterWithIterationError(t *testing.T) {
 
 	// separate writes, so that resolving the ttl of each key needs its own stat
 	for i := range 3 {
-		_, err := db.SetKVs(t.Context(), []types.KVSet{
+		_, err = db.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace:  "default",
 				Key:       fmt.Sprintf("%020d", i),
@@ -1237,7 +1237,7 @@ func TestList_CompactionAndReloadDuringList(t *testing.T) {
 	// every block is rewritten by the next compaction
 	bigValue["changed"] = uuid.NewString()
 	for i := range keyCount {
-		_, err := writer.SetKVs(t.Context(), []types.KVSet{
+		_, err = writer.SetKVs(t.Context(), []types.KVSet{
 			{
 				Keyspace: "default",
 				Key:      fmt.Sprintf("%05d", i),

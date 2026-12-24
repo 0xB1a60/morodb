@@ -63,16 +63,16 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 	// opened with the plain driver: checksum_verification=OFF of the replay log driver
 	// would make cksumvfs.Enable see the checksums as not enabled
 	createDb := func() (*sql.DB, error) {
-		db, err := sql.Open("sqlite3", extendedsqlite.ConnectionParameters(filePath).
+		db, createErr := sql.Open("sqlite3", extendedsqlite.ConnectionParameters(filePath).
 			Replay().
 			IncrementalAutoVacuum().
 			Build())
-		if err != nil {
-			return nil, fmt.Errorf("opening replay log %s: %w", filePath, err)
+		if createErr != nil {
+			return nil, fmt.Errorf("opening replay log %s: %w", filePath, createErr)
 		}
 
-		if err = cksumvfs.Enable(ctx, db); err != nil {
-			return nil, errors.Join(fmt.Errorf("enabling cksum vfs: %w", err), db.Close())
+		if createErr = cksumvfs.Enable(ctx, db); createErr != nil {
+			return nil, errors.Join(fmt.Errorf("enabling cksum vfs: %w", createErr), db.Close())
 		}
 		return db, nil
 	}
@@ -82,16 +82,16 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		return nil, err
 	}
 
-	if err := ensureIntegrity(ctx, db); err != nil {
+	if err = ensureIntegrity(ctx, db); err != nil {
 		slog.WarnContext(ctx, "replay log is corrupted, restarting",
 			"err", err)
 
-		if err := db.Close(); err != nil {
+		if err = db.Close(); err != nil {
 			slog.ErrorContext(ctx, "err closing database",
 				"err", err)
 		}
 
-		if err := cleanCorruptedFiles(vfsClient); err != nil {
+		if err = cleanCorruptedFiles(vfsClient); err != nil {
 			return nil, fmt.Errorf("cleaning corrupted files: %w", err)
 		}
 
@@ -103,7 +103,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 
 	// reopened with the replay log driver, so every pooled connection gets the replay log pragmas,
 	// this also reopens the connections after cksumvfs.Enable, as it requires for WAL databases
-	if err := db.Close(); err != nil {
+	if err = db.Close(); err != nil {
 		return nil, fmt.Errorf("closing replay log %s: %w", filePath, err)
 	}
 
@@ -117,7 +117,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 	// nice buffer for when burst reads come
 	db.SetMaxIdleConns(20)
 
-	if _, err := db.ExecContext(ctx, strings.Join([]string{table.Metadata, table.Blocks, table.KVs, table.WriteTimestamps}, "; ")); err != nil {
+	if _, err = db.ExecContext(ctx, strings.Join([]string{table.Metadata, table.Blocks, table.KVs, table.WriteTimestamps}, "; ")); err != nil {
 		return nil, errors.Join(fmt.Errorf("executing query while opening block: %w", err), db.Close())
 	}
 

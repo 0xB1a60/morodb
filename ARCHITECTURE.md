@@ -107,10 +107,12 @@ Watch allows clients to subscribe to changes affecting:
 
 Watches have strict resource-consumption requirements. In particular, stale or long-lived watches can prevent compaction from progressing beyond the versions they still require, slow watchers are dropped.
 
-- A key that expires does not produce a change, only sets and deletes do.
-- A change that has already expired by the time it is read is skipped.
+- A key that expires is sent as a delete to the watches of specific keys, with the version it was last set at. Other watches are not told.
+- The changes of all the specific keys being watched are read together, so a poll does not get slower with every watch.
 - A watch of specific keys can first receive their current values, read at the version its changes start after, so no change is missed or repeated between them.
 - A watch is closed when its consumer does not receive a change within the send timeout, 5 seconds by default.
+- At most two changes wait for a consumer, one that is further behind is dropped.
+- A watch has no goroutine of its own. One goroutine polls and sends to every watch, and another closes the ones that time out, so an idle watch only takes memory.
 - Changes made by other instances are discovered by polling, every 5 seconds by default.
 
 ### Snapshot Read & Freeze
