@@ -85,9 +85,9 @@ jobs:
       - name: Run Tests
         run: ./scripts/test_fail_fast.sh -p 1 ${{ matrix.packages }}
 
-  # does not wait for lint and test, as it takes quite a lot of time
-  build:
-    name: Build
+  # the builds do not wait for lint and test, as they take quite a lot of time
+  build-linux:
+    name: Build (Linux)
     runs-on: ubuntu-24.04
 
     steps:
@@ -115,9 +115,56 @@ jobs:
           # same platforms and runner as the release, arm64 is cross-compiled
           platforms: linux/amd64,linux/arm64
 
+  build-macos:
+    name: Build (macOS)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
       - name: Build macOS binaries
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./.github/darwin.Dockerfile
           push: false
+
+  build-windows:
+    name: Build (Windows ${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            cc: x86_64-w64-mingw32-gcc
+          - arch: arm64
+            cc: /opt/llvm-mingw/bin/aarch64-w64-mingw32-clang
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install amd64 C compiler
+        if: matrix.arch == 'amd64'
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Install arm64 C compiler
+        if: matrix.arch == 'arm64'
+        uses: ./.github/actions/llvm-mingw
+
+      - name: Build Windows binary
+        env:
+          CGO_ENABLED: 1
+          GOOS: windows
+          GOARCH: ${{ matrix.arch }}
+          CC: ${{ matrix.cc }}
+        run: go build -o /dev/null ./cmd/client
