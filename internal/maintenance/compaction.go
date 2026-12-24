@@ -196,9 +196,14 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 			fmt.Errorf("committing compaction: %w", err))
 	}
 
-	if err = c.moveIntoBlockDir(ctx, distributedBlocks); err != nil {
-		return nil, primitive.ReportSpan(span,
-			fmt.Errorf("moving compacted blocks into place: %w", err))
+	// Windows does not allow replacing a file that is open. The compaction is already committed, so a sync can be
+	// downloading or reading the same blocks right now, and failing here would report a committed compaction as failed.
+	// The blocks are not moved, the next sync downloads them
+	if runtime.GOOS != "windows" {
+		if err = c.moveIntoBlockDir(ctx, distributedBlocks); err != nil {
+			return nil, primitive.ReportSpan(span,
+				fmt.Errorf("moving compacted blocks into place: %w", err))
+		}
 	}
 
 	return &types.CompactionResult{

@@ -156,6 +156,10 @@ func (c *Client) releaseFiles(files *blockFiles) {
 	}
 	delete(c.files, files.basePath)
 
+	// a reader of a retired version can open the block again after Sync purged the loader,
+	// close it before removing the file, Windows does not allow removing a file that is open
+	c.onDemandLoader.Remove(c.vfsClient.Resolve(files.basePath) + FileExtension)
+
 	if err := c.vfsClient.Remove(files.basePath + FileExtension); err != nil {
 		slog.Error("err removing block",
 			"path", files.basePath,
