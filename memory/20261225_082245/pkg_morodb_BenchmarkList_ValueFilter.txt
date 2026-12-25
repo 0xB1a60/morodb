@@ -1,0 +1,48 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkList_ValueFilter/1KB/log/compression:true-4         	    2416	    460863 ns/op	  118530 B/op	     855 allocs/op
+BenchmarkList_ValueFilter/1KB/log/compression:false-4        	    2361	    507612 ns/op	  118560 B/op	     857 allocs/op
+BenchmarkList_ValueFilter/1KB/block/compress:false,blockidx:false-4         	    1536	    655819 ns/op	  254246 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/1KB/block/compress:false,blockidx:true-4          	    1509	    695549 ns/op	  254347 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/1KB/block/compress:true,blockidx:false-4          	    2872	    386985 ns/op	  119185 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/1KB/block/compress:true,blockidx:true-4           	    3079	    388711 ns/op	  119146 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/5KB/log/compression:true-4                        	    2374	    452892 ns/op	  361752 B/op	     855 allocs/op
+BenchmarkList_ValueFilter/5KB/log/compression:false-4                       	    2478	    448694 ns/op	  361714 B/op	     856 allocs/op
+BenchmarkList_ValueFilter/5KB/block/compress:false,blockidx:false-4         	    1500	    817953 ns/op	 1099356 B/op	     871 allocs/op
+BenchmarkList_ValueFilter/5KB/block/compress:false,blockidx:true-4          	    1248	    806950 ns/op	 1099523 B/op	     871 allocs/op
+BenchmarkList_ValueFilter/5KB/block/compress:true,blockidx:false-4          	    2539	    406434 ns/op	  362494 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/5KB/block/compress:true,blockidx:true-4           	    2474	    416260 ns/op	  362522 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/10KB/log/compression:true-4                       	    1974	    558811 ns/op	  682005 B/op	     855 allocs/op
+BenchmarkList_ValueFilter/10KB/log/compression:false-4                      	    1998	    555525 ns/op	  682002 B/op	     857 allocs/op
+BenchmarkList_ValueFilter/10KB/block/compress:false,blockidx:false-4        	    1003	    997393 ns/op	 2200956 B/op	     871 allocs/op
+BenchmarkList_ValueFilter/10KB/block/compress:false,blockidx:true-4         	    1015	   1018894 ns/op	 2200874 B/op	     871 allocs/op
+BenchmarkList_ValueFilter/10KB/block/compress:true,blockidx:false-4         	    1437	    841035 ns/op	  683126 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/10KB/block/compress:true,blockidx:true-4          	    1372	    831187 ns/op	  683213 B/op	     870 allocs/op
+BenchmarkList_ValueFilter/100KB/log/compression:true-4                      	     108	   9332705 ns/op	 6190462 B/op	     939 allocs/op
+BenchmarkList_ValueFilter/100KB/log/compression:false-4                     	     114	   9280522 ns/op	 6190183 B/op	     937 allocs/op
+BenchmarkList_ValueFilter/100KB/block/compress:false,blockidx:false-4       	      92	  12854747 ns/op	21344795 B/op	     880 allocs/op
+BenchmarkList_ValueFilter/100KB/block/compress:false,blockidx:true-4        	      94	  12670504 ns/op	21344752 B/op	     880 allocs/op
+BenchmarkList_ValueFilter/100KB/block/compress:true,blockidx:false-4        	     129	   9305106 ns/op	 6181872 B/op	     874 allocs/op
+BenchmarkList_ValueFilter/100KB/block/compress:true,blockidx:true-4         	     129	   9356520 ns/op	 6181313 B/op	     874 allocs/op
+BenchmarkList_ValueFilter/1MB/log/compression:true-4                        	      38	  27272975 ns/op	113147488 B/op	    1207 allocs/op
+BenchmarkList_ValueFilter/1MB/log/compression:false-4                       	      39	  27164394 ns/op	113145914 B/op	    1204 allocs/op
+BenchmarkList_ValueFilter/1MB/block/compress:false,blockidx:false-4         	      26	  45254065 ns/op	211455079 B/op	     889 allocs/op
+BenchmarkList_ValueFilter/1MB/block/compress:false,blockidx:true-4          	      24	  46887686 ns/op	211463202 B/op	     891 allocs/op
+BenchmarkList_ValueFilter/1MB/block/compress:true,blockidx:false-4          	      40	  25422435 ns/op	113126505 B/op	     986 allocs/op
+BenchmarkList_ValueFilter/1MB/block/compress:true,blockidx:true-4           	      45	  25593295 ns/op	113121502 B/op	     986 allocs/op
+BenchmarkList_ValueFilter/10MB/log/compression:true-4                       	       2	 549251948 ns/op	1141758180 B/op	    5738 allocs/op
+BenchmarkList_ValueFilter/10MB/log/compression:false-4                      	       3	 428690914 ns/op	1141293997 B/op	    4171 allocs/op
+BenchmarkList_ValueFilter/10MB/block/compress:false,blockidx:false-4        	       2	 600346412 ns/op	2099854016 B/op	    1117 allocs/op
+BenchmarkList_ValueFilter/10MB/block/compress:false,blockidx:true-4         	       2	1099049760 ns/op	2099871600 B/op	    1132 allocs/op
+BenchmarkList_ValueFilter/10MB/block/compress:true,blockidx:false-4         	       3	 346980428 ns/op	1141047253 B/op	    1145 allocs/op
+BenchmarkList_ValueFilter/10MB/block/compress:true,blockidx:true-4          	       3	 350426028 ns/op	1141059040 B/op	    1155 allocs/op
+BenchmarkList_ValueFilter/16MB/log/compression:true-4                       	       1	1079990165 ns/op	1825553704 B/op	   10519 allocs/op
+BenchmarkList_ValueFilter/16MB/log/compression:false-4                      	       2	 700205245 ns/op	1824161136 B/op	    5796 allocs/op
+BenchmarkList_ValueFilter/16MB/block/compress:false,blockidx:false-4        	       1	2161363154 ns/op	3357595720 B/op	    1601 allocs/op
+BenchmarkList_ValueFilter/16MB/block/compress:false,blockidx:true-4         	       1	1307426551 ns/op	3357665760 B/op	    1659 allocs/op
+BenchmarkList_ValueFilter/16MB/block/compress:true,blockidx:false-4         	       2	 591287598 ns/op	1823788208 B/op	    1228 allocs/op
+BenchmarkList_ValueFilter/16MB/block/compress:true,blockidx:true-4          	       2	 548878021 ns/op	1823805416 B/op	    1243 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	313.215s
