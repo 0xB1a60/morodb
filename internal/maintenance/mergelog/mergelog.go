@@ -124,10 +124,6 @@ func (ml *MergeLog) build(ctx context.Context, db *sql.DB, currentLogs []changel
 		return err
 	}
 	ml.keyspaces = keyspaces
-
-	if _, err := db.ExecContext(ctx, "VACUUM"); err != nil {
-		return fmt.Errorf("running vacuum: %w", err)
-	}
 	return nil
 }
 
