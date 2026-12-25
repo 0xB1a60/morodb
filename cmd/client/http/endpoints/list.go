@@ -1,26 +1,15 @@
 package endpoints
 
 import (
-	"context"
-	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/labstack/echo/v5"
 
+	"github.com/0xB1a60/morodb/cmd/client/listing"
 	"github.com/0xB1a60/morodb/pkg/morodb"
 )
-
-const (
-	snapshotTypeRead   = "read"
-	snapshotTypeFreeze = "freeze"
-)
-
-var snapshotTypes = []string{
-	snapshotTypeRead,
-	snapshotTypeFreeze,
-}
 
 type ListedKV struct {
 	Key string `json:"key" validate:"required"`
@@ -73,15 +62,18 @@ func (e *Endpoints) listKVs(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	const snapshotQueryParam = "snapshot"
-	snapshotType, err := choiceQueryParam(c, snapshotQueryParam, snapshotTypes)
+	const (
+		snapshotQueryParam   = "snapshot"
+		snapshotFrozenHeader = "X-Snapshot-Frozen"
+	)
+	snapshotMode, err := choiceQueryParam(c, snapshotQueryParam, listing.SnapshotModes)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	ct, err := continuationTokenFromQuery(c)
+	req, err := listing.Parse(snapshotMode, continuationTokenFromQuery(c))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondError(c, err)
 	}
 
 	filter, err := filterFromQuery(c)
@@ -89,32 +81,21 @@ func (e *Endpoints) listKVs(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	if ct != nil {
-		if err = validateContinuationToken(*ct, snapshotType); err != nil {
-			return c.JSON(http.StatusBadRequest, errorBody(err))
-		}
-	}
-
-	snapshot, err := e.resolveListSnapshot(ctx, snapshotType, ct)
+	page, err := req.Begin(ctx, e.db)
 	if err != nil {
 		return respondError(c, err)
 	}
 
-	opts := make([]morodb.ListKVOption, 0, 3)
-	if ct != nil {
-		opts = append(opts, morodb.WithListKVStartKey(ct.StartKey))
-	}
+	opts := page.Options()
 	if filter != nil {
 		opts = append(opts, morodb.WithListKVValueFilter(*filter))
-	}
-	if snapshot != nil {
-		opts = append(opts, morodb.WithListKVSnapshot(snapshot.read))
 	}
 
 	kvs := make([]ListedKV, 0, min(limit, 1_000))
 	full := false
 	for kv, err := range e.db.ListKVs(ctx, c.Param(keyspacePathParam), opts...) {
 		if err != nil {
+			page.Abort(ctx)
 			return respondError(c, err)
 		}
 
@@ -132,89 +113,31 @@ func (e *Endpoints) listKVs(c *echo.Context) error {
 		}
 	}
 
-	var continuationToken *string
-	if full {
-		next := ContinuationToken{
-			StartKey: kvs[len(kvs)-1].Key,
+	res := ListResponse{Values: kvs}
+	if !full {
+		if err = page.EndLast(ctx); err != nil {
+			return respondError(c, err)
 		}
-		if snapshot != nil {
-			next.SnapshotId = &snapshot.id
+		if page.Frozen() {
+			c.Response().Header().Set(snapshotFrozenHeader, "false")
 		}
-
-		continuationToken, err = serializeCT(next)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, errorBody(err))
-		}
+		return c.JSON(http.StatusOK, res)
 	}
 
-	if snapshot != nil && snapshot.frozen {
-		if err = e.keepOrReleaseFreeze(c, snapshot.id, full); err != nil {
-			return c.JSON(http.StatusInternalServerError, errorBody(err))
-		}
-	}
-
-	return c.JSON(http.StatusOK, ListResponse{
-		Values:            kvs,
-		ContinuationToken: continuationToken,
-	})
-}
-
-type listSnapshot struct {
-	read   morodb.SnapshotRead
-	id     string
-	frozen bool
-}
-
-// resolveListSnapshot returns nil when the listing is not from a snapshot.
-// A continuation token keeps the snapshot of the first page, without one a new snapshot is taken.
-// The token must have been validated against snapshotType.
-func (e *Endpoints) resolveListSnapshot(ctx context.Context, snapshotType *string, ct *ContinuationToken) (*listSnapshot, error) {
-	if snapshotType == nil {
-		return nil, nil
-	}
-	frozen := *snapshotType == snapshotTypeFreeze
-
-	if ct != nil {
-		getSnapshot := e.db.GetSnapshotRead
-		if frozen {
-			getSnapshot = e.db.GetSnapshotFreeze
-		}
-
-		sr, err := getSnapshot(ctx, *ct.SnapshotId)
-		if err != nil {
-			return nil, err
-		}
-		return &listSnapshot{read: *sr, id: *ct.SnapshotId, frozen: frozen}, nil
-	}
-
-	newSnapshot := e.db.NewSnapshotRead
-	if frozen {
-		newSnapshot = e.db.NewSnapshotFreeze
-	}
-
-	sr, id, err := newSnapshot(ctx)
+	next, err := page.EndFull(kvs[len(kvs)-1].Key)
 	if err != nil {
-		return nil, err
+		page.Abort(ctx)
+		return respondError(c, err)
 	}
-	return &listSnapshot{read: *sr, id: *id, frozen: frozen}, nil
-}
+	res.ContinuationToken = &next.ContinuationToken
 
-// keepOrReleaseFreeze holds a frozen snapshot while more pages remain, and releases it with the last page
-func (e *Endpoints) keepOrReleaseFreeze(c *echo.Context, id string, morePages bool) error {
-	const snapshotFrozenHeader = "X-Snapshot-Frozen"
-	if morePages {
+	if next.FrozenSnapshot != nil {
 		c.Response().Header().Set(snapshotFrozenHeader, "true")
 
 		const snapshotFrozenIdHeader = "X-Snapshot-Frozen-Id"
-		c.Response().Header().Set(snapshotFrozenIdHeader, id)
-		return nil
+		c.Response().Header().Set(snapshotFrozenIdHeader, *next.FrozenSnapshot)
 	}
-
-	if err := e.db.RemoveSnapshotFreeze(c.Request().Context(), id); err != nil {
-		return err
-	}
-	c.Response().Header().Set(snapshotFrozenHeader, "false")
-	return nil
+	return c.JSON(http.StatusOK, res)
 }
 
 func limitFromQuery(c *echo.Context) (uint64, error) {
@@ -222,27 +145,11 @@ func limitFromQuery(c *echo.Context) (uint64, error) {
 	return uint64QueryParamWithDefault(c, limitQueryParam, 1_000)
 }
 
-func continuationTokenFromQuery(c *echo.Context) (*ContinuationToken, error) {
+func continuationTokenFromQuery(c *echo.Context) *string {
 	const continuationTokenQueryParam = "continuation-token"
 	raw := c.QueryParam(continuationTokenQueryParam)
 	if len(raw) == 0 {
-		return nil, nil
+		return nil
 	}
-
-	ct, err := parseCT(raw)
-	if err != nil {
-		return nil, fmt.Errorf("parsing continuation token: %w", err)
-	}
-	return ct, nil
-}
-
-func validateContinuationToken(token ContinuationToken, snapshotType *string) error {
-	if token.SnapshotId != nil && snapshotType == nil {
-		return fmt.Errorf("continuation token is for a snapshot listing, but your request is not")
-	}
-
-	if token.SnapshotId == nil && snapshotType != nil {
-		return fmt.Errorf("continuation token is not for a snapshot listing, but your request is")
-	}
-	return nil
+	return &raw
 }

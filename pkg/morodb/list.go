@@ -30,7 +30,7 @@ func WithListKVValueFilter(valueFilter jqf.Filter) ListKVOption {
 	}
 }
 
-func WithListKVSnapshot(snapshot SnapshotRead) ListKVOption {
+func WithListKVSnapshot(snapshot types.SnapshotRead) ListKVOption {
 	return func(o *ListKVConfig) {
 		o.Snapshot = &snapshot
 	}
@@ -40,7 +40,7 @@ type ListKVConfig struct {
 	StartKey    *string
 	ValueFilter *jqf.Filter
 
-	Snapshot *SnapshotRead
+	Snapshot *types.SnapshotRead
 }
 
 func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.KV, error] {
@@ -55,6 +55,12 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 
 	if cfg.StartKey != nil {
 		if err := types.ValidateKey(*cfg.StartKey); err != nil {
+			return errSeq(userErr(err))
+		}
+	}
+
+	if cfg.Snapshot != nil {
+		if err := cfg.Snapshot.Validate(); err != nil {
 			return errSeq(userErr(err))
 		}
 	}
@@ -78,10 +84,9 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			return
 		}
 
-		// validated again, as a compaction could have gone past the snapshot after it was created or validated,
-		// then the blocks contain versions after it
+		// a compaction could have gone past the snapshot after it was created, then the blocks contain versions after it
 		if cfg.Snapshot != nil {
-			if err = validateSnapshotRead(sm, cfg.Snapshot.MaxVersion, cfg.Snapshot.ServerTime, d.objectStorageClient.ServerTime()); err != nil {
+			if err = validateSnapshotRead(sm, *cfg.Snapshot, d.objectStorageClient.ServerTime()); err != nil {
 				yield(nil, err)
 				return
 			}
@@ -98,8 +103,8 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 		var removeVersionFunc func()
 		var maxVersion *uint64
 		if cfg.Snapshot != nil {
-			maxVersion = &cfg.Snapshot.MaxVersion
-			removeVersionFunc = d.vtrackerClient.Add(cfg.Snapshot.MaxVersion)
+			maxVersion = new(cfg.Snapshot.Version())
+			removeVersionFunc = d.vtrackerClient.Add(cfg.Snapshot.Version())
 		} else {
 			removeVersionFunc = d.vtrackerClient.Add(sm.Version)
 		}
@@ -109,7 +114,7 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 		if cfg.Snapshot == nil {
 			serverTime = d.objectStorageClient.ServerTime()
 		} else {
-			serverTime = cfg.Snapshot.ServerTime
+			serverTime = cfg.Snapshot.ServerTime()
 		}
 		evalCtx := jqf.EvalContext{
 			Now: serverTime,

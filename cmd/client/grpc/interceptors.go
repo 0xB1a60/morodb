@@ -37,6 +37,10 @@ func toStatusErr(ctx context.Context, method string, err error) error {
 		return status.Error(codes.Unavailable, err.Error())
 	}
 
+	if errors.Is(err, morodb.ErrSnapshotTooOld) {
+		return status.Error(codes.OutOfRange, err.Error())
+	}
+
 	if dbErr, ok := errors.AsType[*morodb.Error](err); ok {
 		switch {
 		case dbErr.IsUser():

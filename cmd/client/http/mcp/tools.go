@@ -91,8 +91,8 @@ func (t *tools) register(s *mcp.Server) error {
 			t.getKVs),
 		addTool(s, t, readTool, "list_kvs",
 			"List the keys of a keyspace with their values and versions, ordered by key. "+
-				"When next_start_key is returned there may be more results: pass it as start_key to get the next page. "+
-				"Pass a snapshot to have all pages observe the same state.",
+				"When continuation_token is returned there may be more results: pass it back, with the same snapshot mode, to get the next page. "+
+				"Use the snapshot mode to have all pages observe the same state.",
 			t.listKVs),
 		addTool(s, t, destructiveTool, "set_kvs",
 			"Create, overwrite or delete one or more keys, across one or more keyspaces. "+
@@ -104,23 +104,9 @@ func (t *tools) register(s *mcp.Server) error {
 			t.explainFilterKVs),
 
 		// snapshots
-		addTool(s, t, readTool, "new_snapshot_read",
-			"Create a snapshot of the current state to pass to list_kvs. Nothing is held on the server, "+
-				"so the snapshot becomes invalid once a compaction runs after it was created.",
-			t.newSnapshotRead),
-		addTool(s, t, readTool, "get_snapshot_read",
-			"Get the snapshot of an id from new_snapshot_read or new_snapshot_freeze, if it can still be used. Fails once a compaction ran past it, which a freeze prevents.",
-			t.getSnapshotRead),
-		addTool(s, t, writeTool, "new_snapshot_freeze",
-			"Create a snapshot of the current state to pass to list_kvs, and prevent compaction from moving past it. "+
-				"Must be released with remove_snapshot_freeze, otherwise it is held until it expires.",
-			t.newSnapshotFreeze),
-		addTool(s, t, writeTool, "get_snapshot_freeze",
-			"Get the snapshot of an id from new_snapshot_freeze or new_snapshot_read, if it can still be used, freezing it if needed.",
-			t.getSnapshotFreeze),
 		addTool(s, t, writeTool, "remove_snapshot_freeze",
-			"Release a snapshot created by new_snapshot_freeze. Only the instance that receives the call releases it, "+
-				"the other instances it was used on hold it until it expires.",
+			"Release a snapshot that list_kvs froze. Only needed when not reading up to the last page, which releases it. "+
+				"Only the instance that receives the call releases it, the other instances it was frozen on hold it until it expires.",
 			t.removeSnapshotFreeze),
 
 		// settings

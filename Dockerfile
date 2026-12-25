@@ -23,6 +23,7 @@ RUN if [ "$BUILDARCH" != "$TARGETARCH" ]; then \
 
 COPY ./cmd/client/http ./cmd/client/http
 COPY ./cmd/client/grpc ./cmd/client/grpc
+COPY ./cmd/client/listing ./cmd/client/listing
 COPY ./cmd/client/config.go ./cmd/client/config.go
 COPY ./cmd/client/logs.go ./cmd/client/logs.go
 COPY ./cmd/client/main.go ./cmd/client/main.go

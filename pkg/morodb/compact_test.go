@@ -1057,8 +1057,7 @@ func TestCompact_FreezeAtLastCompactedVersionKeepsChangesWrittenSince(t *testing
 
 	write()
 
-	_, id, err := firstDb.NewSnapshotFreeze(t.Context())
-	require.NoError(t, err)
+	sr := newFrozenSnapshot(t, firstDb)
 
 	requireCompact(t, firstDb, defaultCompactionConfig)
 
@@ -1067,13 +1066,13 @@ func TestCompact_FreezeAtLastCompactedVersionKeepsChangesWrittenSince(t *testing
 	// written after the frozen version, so the freeze keeps them from being compacted
 	write()
 
-	_, err = firstDb.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
+	_, err := firstDb.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
 	require.NoError(t, err)
 
 	after := requireSync(t, firstDb)
 	require.GreaterOrEqual(t, after.LowVersion, before.LowVersion, "the compaction moved the low version back")
 
-	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), *id))
+	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), sr))
 
 	// let the removal reach the locker
 	time.Sleep(5 * time.Second)
@@ -1130,8 +1129,7 @@ func TestCompact_SettingsChangeWithNothingToCompact(t *testing.T) {
 
 	write()
 
-	_, id, err := firstDb.NewSnapshotFreeze(t.Context())
-	require.NoError(t, err)
+	sr := newFrozenSnapshot(t, firstDb)
 
 	requireCompact(t, firstDb, defaultCompactionConfig)
 
@@ -1140,7 +1138,7 @@ func TestCompact_SettingsChangeWithNothingToCompact(t *testing.T) {
 	// written after the frozen version, so the freeze keeps them from being compacted
 	write()
 
-	_, err = firstDb.SetSettings(t.Context(), WithSettingCompression(false))
+	_, err := firstDb.SetSettings(t.Context(), WithSettingCompression(false))
 	require.NoError(t, err)
 
 	res, err := firstDb.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
@@ -1155,7 +1153,7 @@ func TestCompact_SettingsChangeWithNothingToCompact(t *testing.T) {
 	after := requireSync(t, firstDb)
 	require.GreaterOrEqual(t, after.LowVersion, before.LowVersion, "the compaction moved the low version back")
 
-	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), *id))
+	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), sr))
 
 	// let the removal reach the locker
 	time.Sleep(5 * time.Second)

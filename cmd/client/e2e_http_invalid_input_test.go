@@ -52,7 +52,7 @@ func TestInvalidInput(t *testing.T) {
 		{"list negative limit", "GET", "/kvs/list/a?limit=-1", "", nil, "invalid syntax"},
 		{"list snapshot", "GET", "/kvs/list/a?snapshot=abc", "", nil, "snapshot must be one of read, freeze"},
 		{"list token", "GET", "/kvs/list/a?continuation-token=abc", "", nil, "parsing continuation token"},
-		{"list token freeze", "GET", "/kvs/list/a?snapshot=freeze&continuation-token=" + freezeToken, "", nil, "invalid id"},
+		{"list token freeze", "GET", "/kvs/list/a?snapshot=freeze&continuation-token=" + freezeToken, "", nil, "invalid snapshot"},
 		{"list filter", "GET", "/kvs/list/a?filter=" + url.QueryEscape("age >"), "", nil, "parsing filter"},
 
 		{"explain filter", "GET", "/kvs/explain/" + url.PathEscape("age >") + "/a/b", "", nil, ""},
@@ -95,7 +95,7 @@ func TestInvalidInput(t *testing.T) {
 		{"watch include initial filter", "GET", "/kvs/watch/a?filter=" + url.QueryEscape("age >= 30"), "", map[string]string{"X-INCLUDE-INITIAL": "true"}, "initial values cannot be combined with the keyspace filter"},
 
 		// others
-		{"snapshot", "DELETE", "/snapshot/unknown", "", nil, "not found"},
+		{"snapshot", "DELETE", "/snapshot/unknown", "", nil, "invalid snapshot"},
 		{"settings malformed", "PATCH", "/database/settings", "{", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

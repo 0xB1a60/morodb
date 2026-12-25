@@ -687,8 +687,7 @@ func TestClose_WhileSnapshotFreezeIsRefreshingLocker(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			_, _, err = db.NewSnapshotFreeze(t.Context())
-			require.NoError(t, err)
+			newFrozenSnapshot(t, db)
 		}
 
 		require.NoError(t, db.Close(context.Background()), "attempt %d", attempt)
@@ -805,8 +804,7 @@ func TestClose_WaitsForRunningLockerSanitization(t *testing.T) {
 	require.NoError(t, err)
 
 	// the snapshot freeze is registered in the locker, so the sanitization has something to mark
-	_, _, err = firstDb.NewSnapshotFreeze(t.Context())
-	require.NoError(t, err)
+	newFrozenSnapshot(t, firstDb)
 
 	sanitizeCtx, cancelSanitize := context.WithCancel(t.Context())
 	defer cancelSanitize()

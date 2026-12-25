@@ -580,7 +580,7 @@ func BenchmarkSetSettings(b *testing.B) {
 	}
 }
 
-func BenchmarkNewSnapshotRead(b *testing.B) {
+func BenchmarkNewSnapshot(b *testing.B) {
 	dbs := NewDatabases(b, 1, WithDisableVerbose())
 	firstDb := dbs[0]
 
@@ -588,67 +588,48 @@ func BenchmarkNewSnapshotRead(b *testing.B) {
 	b.ResetTimer()
 
 	for range b.N {
-		got, _, err := firstDb.NewSnapshotRead(b.Context())
+		_, err := firstDb.NewSnapshot(b.Context())
 		require.NoError(b, err)
-		require.NotNil(b, got)
 	}
 }
 
-func BenchmarkGetSnapshotRead(b *testing.B) {
+func BenchmarkFreezeSnapshot(b *testing.B) {
 	dbs := NewDatabases(b, 1, WithDisableVerbose())
 	firstDb := dbs[0]
 
-	_, id, err := firstDb.NewSnapshotRead(b.Context())
+	sr, err := firstDb.NewSnapshot(b.Context())
 	require.NoError(b, err)
 
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for range b.N {
-		got, err := firstDb.GetSnapshotRead(b.Context(), *id)
+		err = firstDb.FreezeSnapshot(b.Context(), *sr)
 		require.NoError(b, err)
-		require.NotNil(b, got)
-	}
-}
-
-func BenchmarkNewSnapshotFreeze(b *testing.B) {
-	dbs := NewDatabases(b, 1, WithDisableVerbose())
-	firstDb := dbs[0]
-
-	b.ReportAllocs()
-	b.ResetTimer()
-
-	for range b.N {
-		sr, id, err := firstDb.NewSnapshotFreeze(b.Context())
-		require.NoError(b, err)
-		require.NotNil(b, sr)
 
 		b.StopTimer()
-		err = firstDb.RemoveSnapshotFreeze(b.Context(), *id)
+		err = firstDb.RemoveSnapshotFreeze(b.Context(), *sr)
 		require.NoError(b, err)
 		b.StartTimer()
 	}
 }
 
-func BenchmarkGetSnapshotFreeze(b *testing.B) {
+func BenchmarkFreezeSnapshot_Extend(b *testing.B) {
 	dbs := NewDatabases(b, 1, WithDisableVerbose())
 	firstDb := dbs[0]
 
-	_, id, err := firstDb.NewSnapshotFreeze(b.Context())
-	require.NoError(b, err)
+	sr := newFrozenSnapshot(b, firstDb)
 
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for range b.N {
-		got, getErr := firstDb.GetSnapshotFreeze(b.Context(), *id)
-		require.NoError(b, getErr)
-		require.NotNil(b, got)
+		err := firstDb.FreezeSnapshot(b.Context(), sr)
+		require.NoError(b, err)
 	}
 
 	b.StopTimer()
-	err = firstDb.RemoveSnapshotFreeze(b.Context(), *id)
-	require.NoError(b, err)
+	require.NoError(b, firstDb.RemoveSnapshotFreeze(b.Context(), sr))
 }
 
 func BenchmarkRemoveSnapshotFreeze(b *testing.B) {
@@ -660,11 +641,10 @@ func BenchmarkRemoveSnapshotFreeze(b *testing.B) {
 
 	for range b.N {
 		b.StopTimer()
-		_, id, err := firstDb.NewSnapshotFreeze(b.Context())
-		require.NoError(b, err)
+		sr := newFrozenSnapshot(b, firstDb)
 		b.StartTimer()
 
-		err = firstDb.RemoveSnapshotFreeze(b.Context(), *id)
+		err := firstDb.RemoveSnapshotFreeze(b.Context(), sr)
 		require.NoError(b, err)
 	}
 }

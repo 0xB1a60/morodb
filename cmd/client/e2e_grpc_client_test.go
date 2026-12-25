@@ -100,23 +100,48 @@ func grpcGet(t *testing.T, client morodbv1.MoroDBClient, keys ...string) []*moro
 	return res.GetValues()
 }
 
-func grpcTryList(t *testing.T, client morodbv1.MoroDBClient, req *morodbv1.ListKVsRequest) ([]*morodbv1.KV, error) {
+type grpcPage struct {
+	kvs               []*morodbv1.KV
+	continuationToken *string
+	frozenSnapshot    *string
+}
+
+func grpcTryListPage(t *testing.T, client morodbv1.MoroDBClient, req *morodbv1.ListKVsRequest) (grpcPage, error) {
 	t.Helper()
 
 	stream, err := client.ListKVs(t.Context(), req)
 	require.NoError(t, err)
 
-	var kvs []*morodbv1.KV
+	var page grpcPage
 	for {
 		res, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			return kvs, nil
+			return page, nil
 		}
 		if err != nil {
-			return kvs, err
+			return page, err
 		}
-		kvs = append(kvs, res.GetValue())
+		require.Nil(t, page.continuationToken, "a value was sent after the token")
+		page.kvs = append(page.kvs, res.GetValue())
+		page.continuationToken = res.ContinuationToken
+		page.frozenSnapshot = res.FrozenSnapshot
 	}
+}
+
+func grpcListPage(t *testing.T, client morodbv1.MoroDBClient, req *morodbv1.ListKVsRequest) grpcPage {
+	t.Helper()
+	req.Keyspace = keyspaceName(t)
+
+	page, err := grpcTryListPage(t, client, req)
+	require.NoError(t, err)
+	return page
+}
+
+func grpcTryList(t *testing.T, client morodbv1.MoroDBClient, req *morodbv1.ListKVsRequest) ([]*morodbv1.KV, error) {
+	t.Helper()
+
+	page, err := grpcTryListPage(t, client, req)
+	return page.kvs, err
 }
 
 func grpcList(t *testing.T, client morodbv1.MoroDBClient, req *morodbv1.ListKVsRequest) []*morodbv1.KV {

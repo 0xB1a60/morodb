@@ -22,6 +22,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SnapshotMode int32
+
+const (
+	// Every page observes the latest state
+	SnapshotMode_SNAPSHOT_MODE_UNSPECIFIED SnapshotMode = 0
+	// The first page takes a snapshot, and the others read from it. Nothing is held on the server,
+	// so the listing fails with OUT_OF_RANGE once a compaction ran after the first page
+	SnapshotMode_SNAPSHOT_MODE_READ SnapshotMode = 1
+	// Also prevents compaction from moving past the snapshot until the last page is read. Every page extends the freeze,
+	// it expires when no page is read for a while, by default 15 minutes.
+	// Fails with INVALID_ARGUMENT while compaction is running
+	SnapshotMode_SNAPSHOT_MODE_FREEZE SnapshotMode = 2
+)
+
+// Enum value maps for SnapshotMode.
+var (
+	SnapshotMode_name = map[int32]string{
+		0: "SNAPSHOT_MODE_UNSPECIFIED",
+		1: "SNAPSHOT_MODE_READ",
+		2: "SNAPSHOT_MODE_FREEZE",
+	}
+	SnapshotMode_value = map[string]int32{
+		"SNAPSHOT_MODE_UNSPECIFIED": 0,
+		"SNAPSHOT_MODE_READ":        1,
+		"SNAPSHOT_MODE_FREEZE":      2,
+	}
+)
+
+func (x SnapshotMode) Enum() *SnapshotMode {
+	p := new(SnapshotMode)
+	*p = x
+	return p
+}
+
+func (x SnapshotMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SnapshotMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_morodbv1_morodb_proto_enumTypes[0].Descriptor()
+}
+
+func (SnapshotMode) Type() protoreflect.EnumType {
+	return &file_morodbv1_morodb_proto_enumTypes[0]
+}
+
+func (x SnapshotMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SnapshotMode.Descriptor instead.
+func (SnapshotMode) EnumDescriptor() ([]byte, []int) {
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{0}
+}
+
 type Key struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Keyspace      string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
@@ -555,14 +610,16 @@ type ListKVsRequest struct {
 	Keyspace string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
 	// Maximum number of keys to return, 0 means no limit
 	Limit uint64 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
-	// Return only keys after this one (exclusive). To resume a listing, use the last received key
+	// Return only keys after this one (exclusive). Cannot be combined with continuation_token
 	StartKey *string `protobuf:"bytes,3,opt,name=start_key,json=startKey,proto3,oneof" json:"start_key,omitempty"`
 	// jqf expression that values must match
 	Filter *string `protobuf:"bytes,4,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
-	// Read from this snapshot, so that several listings observe the same state
-	Snapshot      *Snapshot `protobuf:"bytes,5,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Makes all pages observe the same state. Must be passed again with a continuation token of a snapshot listing
+	SnapshotMode SnapshotMode `protobuf:"varint,5,opt,name=snapshot_mode,json=snapshotMode,proto3,enum=morodb.v1.SnapshotMode" json:"snapshot_mode,omitempty"`
+	// Return the page after the one that ended with this token
+	ContinuationToken *string `protobuf:"bytes,6,opt,name=continuation_token,json=continuationToken,proto3,oneof" json:"continuation_token,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ListKVsRequest) Reset() {
@@ -623,18 +680,29 @@ func (x *ListKVsRequest) GetFilter() string {
 	return ""
 }
 
-func (x *ListKVsRequest) GetSnapshot() *Snapshot {
+func (x *ListKVsRequest) GetSnapshotMode() SnapshotMode {
 	if x != nil {
-		return x.Snapshot
+		return x.SnapshotMode
 	}
-	return nil
+	return SnapshotMode_SNAPSHOT_MODE_UNSPECIFIED
+}
+
+func (x *ListKVsRequest) GetContinuationToken() string {
+	if x != nil && x.ContinuationToken != nil {
+		return *x.ContinuationToken
+	}
+	return ""
 }
 
 type ListKVsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Value         *KV                    `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Value *KV                    `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	// Only set with the last value of a page that reached the limit, there may be more
+	ContinuationToken *string `protobuf:"bytes,2,opt,name=continuation_token,json=continuationToken,proto3,oneof" json:"continuation_token,omitempty"`
+	// Only set with continuation_token in SNAPSHOT_MODE_FREEZE, pass it to RemoveSnapshotFreeze when not reading further
+	FrozenSnapshot *string `protobuf:"bytes,3,opt,name=frozen_snapshot,json=frozenSnapshot,proto3,oneof" json:"frozen_snapshot,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListKVsResponse) Reset() {
@@ -672,6 +740,20 @@ func (x *ListKVsResponse) GetValue() *KV {
 		return x.Value
 	}
 	return nil
+}
+
+func (x *ListKVsResponse) GetContinuationToken() string {
+	if x != nil && x.ContinuationToken != nil {
+		return *x.ContinuationToken
+	}
+	return ""
+}
+
+func (x *ListKVsResponse) GetFrozenSnapshot() string {
+	if x != nil && x.FrozenSnapshot != nil {
+		return *x.FrozenSnapshot
+	}
+	return ""
 }
 
 type SetKVsRequest struct {
@@ -1454,405 +1536,17 @@ func (x *Trace) GetChildren() []*Trace {
 	return nil
 }
 
-// Snapshot must be passed back exactly as returned
-type Snapshot struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Frozen        bool                   `protobuf:"varint,2,opt,name=frozen,proto3" json:"frozen,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Snapshot) Reset() {
-	*x = Snapshot{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[23]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Snapshot) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Snapshot) ProtoMessage() {}
-
-func (x *Snapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[23]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Snapshot.ProtoReflect.Descriptor instead.
-func (*Snapshot) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{23}
-}
-
-func (x *Snapshot) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Snapshot) GetFrozen() bool {
-	if x != nil {
-		return x.Frozen
-	}
-	return false
-}
-
-type NewSnapshotReadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NewSnapshotReadRequest) Reset() {
-	*x = NewSnapshotReadRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[24]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NewSnapshotReadRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NewSnapshotReadRequest) ProtoMessage() {}
-
-func (x *NewSnapshotReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[24]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NewSnapshotReadRequest.ProtoReflect.Descriptor instead.
-func (*NewSnapshotReadRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{24}
-}
-
-type NewSnapshotReadResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Snapshot      *Snapshot              `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NewSnapshotReadResponse) Reset() {
-	*x = NewSnapshotReadResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[25]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NewSnapshotReadResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NewSnapshotReadResponse) ProtoMessage() {}
-
-func (x *NewSnapshotReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[25]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NewSnapshotReadResponse.ProtoReflect.Descriptor instead.
-func (*NewSnapshotReadResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{25}
-}
-
-func (x *NewSnapshotReadResponse) GetSnapshot() *Snapshot {
-	if x != nil {
-		return x.Snapshot
-	}
-	return nil
-}
-
-type GetSnapshotReadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSnapshotReadRequest) Reset() {
-	*x = GetSnapshotReadRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[26]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSnapshotReadRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSnapshotReadRequest) ProtoMessage() {}
-
-func (x *GetSnapshotReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[26]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSnapshotReadRequest.ProtoReflect.Descriptor instead.
-func (*GetSnapshotReadRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{26}
-}
-
-func (x *GetSnapshotReadRequest) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-type GetSnapshotReadResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Snapshot      *Snapshot              `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSnapshotReadResponse) Reset() {
-	*x = GetSnapshotReadResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[27]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSnapshotReadResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSnapshotReadResponse) ProtoMessage() {}
-
-func (x *GetSnapshotReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[27]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSnapshotReadResponse.ProtoReflect.Descriptor instead.
-func (*GetSnapshotReadResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{27}
-}
-
-func (x *GetSnapshotReadResponse) GetSnapshot() *Snapshot {
-	if x != nil {
-		return x.Snapshot
-	}
-	return nil
-}
-
-type NewSnapshotFreezeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NewSnapshotFreezeRequest) Reset() {
-	*x = NewSnapshotFreezeRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[28]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NewSnapshotFreezeRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NewSnapshotFreezeRequest) ProtoMessage() {}
-
-func (x *NewSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[28]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NewSnapshotFreezeRequest.ProtoReflect.Descriptor instead.
-func (*NewSnapshotFreezeRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{28}
-}
-
-type NewSnapshotFreezeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Snapshot      *Snapshot              `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *NewSnapshotFreezeResponse) Reset() {
-	*x = NewSnapshotFreezeResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[29]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *NewSnapshotFreezeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*NewSnapshotFreezeResponse) ProtoMessage() {}
-
-func (x *NewSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[29]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use NewSnapshotFreezeResponse.ProtoReflect.Descriptor instead.
-func (*NewSnapshotFreezeResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{29}
-}
-
-func (x *NewSnapshotFreezeResponse) GetSnapshot() *Snapshot {
-	if x != nil {
-		return x.Snapshot
-	}
-	return nil
-}
-
-type GetSnapshotFreezeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSnapshotFreezeRequest) Reset() {
-	*x = GetSnapshotFreezeRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[30]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSnapshotFreezeRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSnapshotFreezeRequest) ProtoMessage() {}
-
-func (x *GetSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[30]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSnapshotFreezeRequest.ProtoReflect.Descriptor instead.
-func (*GetSnapshotFreezeRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{30}
-}
-
-func (x *GetSnapshotFreezeRequest) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-type GetSnapshotFreezeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Snapshot      *Snapshot              `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSnapshotFreezeResponse) Reset() {
-	*x = GetSnapshotFreezeResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[31]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSnapshotFreezeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSnapshotFreezeResponse) ProtoMessage() {}
-
-func (x *GetSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[31]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSnapshotFreezeResponse.ProtoReflect.Descriptor instead.
-func (*GetSnapshotFreezeResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{31}
-}
-
-func (x *GetSnapshotFreezeResponse) GetSnapshot() *Snapshot {
-	if x != nil {
-		return x.Snapshot
-	}
-	return nil
-}
-
 type RemoveSnapshotFreezeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The frozen_snapshot of ListKVsResponse
+	Snapshot      string `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RemoveSnapshotFreezeRequest) Reset() {
 	*x = RemoveSnapshotFreezeRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[32]
+	mi := &file_morodbv1_morodb_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1864,7 +1558,7 @@ func (x *RemoveSnapshotFreezeRequest) String() string {
 func (*RemoveSnapshotFreezeRequest) ProtoMessage() {}
 
 func (x *RemoveSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[32]
+	mi := &file_morodbv1_morodb_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1877,12 +1571,12 @@ func (x *RemoveSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSnapshotFreezeRequest.ProtoReflect.Descriptor instead.
 func (*RemoveSnapshotFreezeRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{32}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *RemoveSnapshotFreezeRequest) GetId() string {
+func (x *RemoveSnapshotFreezeRequest) GetSnapshot() string {
 	if x != nil {
-		return x.Id
+		return x.Snapshot
 	}
 	return ""
 }
@@ -1895,7 +1589,7 @@ type RemoveSnapshotFreezeResponse struct {
 
 func (x *RemoveSnapshotFreezeResponse) Reset() {
 	*x = RemoveSnapshotFreezeResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[33]
+	mi := &file_morodbv1_morodb_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1907,7 +1601,7 @@ func (x *RemoveSnapshotFreezeResponse) String() string {
 func (*RemoveSnapshotFreezeResponse) ProtoMessage() {}
 
 func (x *RemoveSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[33]
+	mi := &file_morodbv1_morodb_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1920,7 +1614,7 @@ func (x *RemoveSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSnapshotFreezeResponse.ProtoReflect.Descriptor instead.
 func (*RemoveSnapshotFreezeResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{33}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{24}
 }
 
 type GetSettingsRequest struct {
@@ -1931,7 +1625,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[34]
+	mi := &file_morodbv1_morodb_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1943,7 +1637,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[34]
+	mi := &file_morodbv1_morodb_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1956,7 +1650,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{34}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{25}
 }
 
 type GetSettingsResponse struct {
@@ -1973,7 +1667,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[35]
+	mi := &file_morodbv1_morodb_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +1679,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[35]
+	mi := &file_morodbv1_morodb_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +1692,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{35}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetSettingsResponse) GetCompression() bool {
@@ -2040,7 +1734,7 @@ type SetSettingsRequest struct {
 
 func (x *SetSettingsRequest) Reset() {
 	*x = SetSettingsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[36]
+	mi := &file_morodbv1_morodb_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2052,7 +1746,7 @@ func (x *SetSettingsRequest) String() string {
 func (*SetSettingsRequest) ProtoMessage() {}
 
 func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[36]
+	mi := &file_morodbv1_morodb_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2065,7 +1759,7 @@ func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{36}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SetSettingsRequest) GetCompression() bool {
@@ -2091,7 +1785,7 @@ type SetSettingsResponse struct {
 
 func (x *SetSettingsResponse) Reset() {
 	*x = SetSettingsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[37]
+	mi := &file_morodbv1_morodb_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2103,7 +1797,7 @@ func (x *SetSettingsResponse) String() string {
 func (*SetSettingsResponse) ProtoMessage() {}
 
 func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[37]
+	mi := &file_morodbv1_morodb_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2116,7 +1810,7 @@ func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*SetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{37}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetSettingsResponse) GetVersion() uint64 {
@@ -2162,18 +1856,24 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x04keys\x18\x01 \x03(\v2\x0e.morodb.v1.KeyR\x04keys\x12(\n" +
 	"\x10re_verify_latest\x18\x02 \x01(\bR\x0ereVerifyLatest\"7\n" +
 	"\x0eGetKVsResponse\x12%\n" +
-	"\x06values\x18\x01 \x03(\v2\r.morodb.v1.KVR\x06values\"\xcb\x01\n" +
+	"\x06values\x18\x01 \x03(\v2\r.morodb.v1.KVR\x06values\"\xa3\x02\n" +
 	"\x0eListKVsRequest\x12\x1a\n" +
 	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x04R\x05limit\x12 \n" +
 	"\tstart_key\x18\x03 \x01(\tH\x00R\bstartKey\x88\x01\x01\x12\x1b\n" +
-	"\x06filter\x18\x04 \x01(\tH\x01R\x06filter\x88\x01\x01\x12/\n" +
-	"\bsnapshot\x18\x05 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshotB\f\n" +
+	"\x06filter\x18\x04 \x01(\tH\x01R\x06filter\x88\x01\x01\x12<\n" +
+	"\rsnapshot_mode\x18\x05 \x01(\x0e2\x17.morodb.v1.SnapshotModeR\fsnapshotMode\x122\n" +
+	"\x12continuation_token\x18\x06 \x01(\tH\x02R\x11continuationToken\x88\x01\x01B\f\n" +
 	"\n" +
 	"_start_keyB\t\n" +
-	"\a_filter\"6\n" +
+	"\a_filterB\x15\n" +
+	"\x13_continuation_token\"\xc3\x01\n" +
 	"\x0fListKVsResponse\x12#\n" +
-	"\x05value\x18\x01 \x01(\v2\r.morodb.v1.KVR\x05value\"O\n" +
+	"\x05value\x18\x01 \x01(\v2\r.morodb.v1.KVR\x05value\x122\n" +
+	"\x12continuation_token\x18\x02 \x01(\tH\x00R\x11continuationToken\x88\x01\x01\x12,\n" +
+	"\x0ffrozen_snapshot\x18\x03 \x01(\tH\x01R\x0efrozenSnapshot\x88\x01\x01B\x15\n" +
+	"\x13_continuation_tokenB\x12\n" +
+	"\x10_frozen_snapshot\"O\n" +
 	"\rSetKVsRequest\x12(\n" +
 	"\x06values\x18\x01 \x03(\v2\x10.morodb.v1.KVSetR\x06values\x12\x14\n" +
 	"\x05batch\x18\x02 \x01(\bR\x05batch\"\xc5\x02\n" +
@@ -2228,26 +1928,9 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x12\n" +
 	"\x04pass\x18\x02 \x01(\bR\x04pass\x12\x14\n" +
 	"\x05props\x18\x03 \x03(\tR\x05props\x12,\n" +
-	"\bchildren\x18\x04 \x03(\v2\x10.morodb.v1.TraceR\bchildren\"2\n" +
-	"\bSnapshot\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06frozen\x18\x02 \x01(\bR\x06frozen\"\x18\n" +
-	"\x16NewSnapshotReadRequest\"J\n" +
-	"\x17NewSnapshotReadResponse\x12/\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"(\n" +
-	"\x16GetSnapshotReadRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"J\n" +
-	"\x17GetSnapshotReadResponse\x12/\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"\x1a\n" +
-	"\x18NewSnapshotFreezeRequest\"L\n" +
-	"\x19NewSnapshotFreezeResponse\x12/\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"*\n" +
-	"\x18GetSnapshotFreezeRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"L\n" +
-	"\x19GetSnapshotFreezeResponse\x12/\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x13.morodb.v1.SnapshotR\bsnapshot\"-\n" +
-	"\x1bRemoveSnapshotFreezeRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x1e\n" +
+	"\bchildren\x18\x04 \x03(\v2\x10.morodb.v1.TraceR\bchildren\"9\n" +
+	"\x1bRemoveSnapshotFreezeRequest\x12\x1a\n" +
+	"\bsnapshot\x18\x01 \x01(\tR\bsnapshot\"\x1e\n" +
 	"\x1cRemoveSnapshotFreezeResponse\"\x14\n" +
 	"\x12GetSettingsRequest\"\xe1\x01\n" +
 	"\x13GetSettingsResponse\x12 \n" +
@@ -2265,7 +1948,11 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\f_compressionB\x0e\n" +
 	"\f_block_index\"/\n" +
 	"\x13SetSettingsResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x04R\aversion2\x80\t\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion*_\n" +
+	"\fSnapshotMode\x12\x1d\n" +
+	"\x19SNAPSHOT_MODE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12SNAPSHOT_MODE_READ\x10\x01\x12\x18\n" +
+	"\x14SNAPSHOT_MODE_FREEZE\x10\x022\x8c\x06\n" +
 	"\x06MoroDB\x12R\n" +
 	"\rListKeyspaces\x12\x1f.morodb.v1.ListKeyspacesRequest\x1a .morodb.v1.ListKeyspacesResponse\x12C\n" +
 	"\bExistKVs\x12\x1a.morodb.v1.ExistKVsRequest\x1a\x1b.morodb.v1.ExistKVsResponse\x12=\n" +
@@ -2273,11 +1960,7 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\aListKVs\x12\x19.morodb.v1.ListKVsRequest\x1a\x1a.morodb.v1.ListKVsResponse0\x01\x12=\n" +
 	"\x06SetKVs\x12\x18.morodb.v1.SetKVsRequest\x1a\x19.morodb.v1.SetKVsResponse\x12E\n" +
 	"\bWatchKVs\x12\x1a.morodb.v1.WatchKVsRequest\x1a\x1b.morodb.v1.WatchKVsResponse0\x01\x12[\n" +
-	"\x10ExplainFilterKVs\x12\".morodb.v1.ExplainFilterKVsRequest\x1a#.morodb.v1.ExplainFilterKVsResponse\x12X\n" +
-	"\x0fNewSnapshotRead\x12!.morodb.v1.NewSnapshotReadRequest\x1a\".morodb.v1.NewSnapshotReadResponse\x12X\n" +
-	"\x0fGetSnapshotRead\x12!.morodb.v1.GetSnapshotReadRequest\x1a\".morodb.v1.GetSnapshotReadResponse\x12^\n" +
-	"\x11NewSnapshotFreeze\x12#.morodb.v1.NewSnapshotFreezeRequest\x1a$.morodb.v1.NewSnapshotFreezeResponse\x12^\n" +
-	"\x11GetSnapshotFreeze\x12#.morodb.v1.GetSnapshotFreezeRequest\x1a$.morodb.v1.GetSnapshotFreezeResponse\x12g\n" +
+	"\x10ExplainFilterKVs\x12\".morodb.v1.ExplainFilterKVsRequest\x1a#.morodb.v1.ExplainFilterKVsResponse\x12g\n" +
 	"\x14RemoveSnapshotFreeze\x12&.morodb.v1.RemoveSnapshotFreezeRequest\x1a'.morodb.v1.RemoveSnapshotFreezeResponse\x12L\n" +
 	"\vGetSettings\x12\x1d.morodb.v1.GetSettingsRequest\x1a\x1e.morodb.v1.GetSettingsResponse\x12L\n" +
 	"\vSetSettings\x12\x1d.morodb.v1.SetSettingsRequest\x1a\x1e.morodb.v1.SetSettingsResponseB=Z;github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1b\x06proto3"
@@ -2294,106 +1977,87 @@ func file_morodbv1_morodb_proto_rawDescGZIP() []byte {
 	return file_morodbv1_morodb_proto_rawDescData
 }
 
-var file_morodbv1_morodb_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_morodbv1_morodb_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_morodbv1_morodb_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_morodbv1_morodb_proto_goTypes = []any{
-	(*Key)(nil),                          // 0: morodb.v1.Key
-	(*KV)(nil),                           // 1: morodb.v1.KV
-	(*ListKeyspacesRequest)(nil),         // 2: morodb.v1.ListKeyspacesRequest
-	(*ListKeyspacesResponse)(nil),        // 3: morodb.v1.ListKeyspacesResponse
-	(*Keyspace)(nil),                     // 4: morodb.v1.Keyspace
-	(*ExistKVsRequest)(nil),              // 5: morodb.v1.ExistKVsRequest
-	(*ExistKVsResponse)(nil),             // 6: morodb.v1.ExistKVsResponse
-	(*ExistingKey)(nil),                  // 7: morodb.v1.ExistingKey
-	(*GetKVsRequest)(nil),                // 8: morodb.v1.GetKVsRequest
-	(*GetKVsResponse)(nil),               // 9: morodb.v1.GetKVsResponse
-	(*ListKVsRequest)(nil),               // 10: morodb.v1.ListKVsRequest
-	(*ListKVsResponse)(nil),              // 11: morodb.v1.ListKVsResponse
-	(*SetKVsRequest)(nil),                // 12: morodb.v1.SetKVsRequest
-	(*KVSet)(nil),                        // 13: morodb.v1.KVSet
-	(*SetKVsResponse)(nil),               // 14: morodb.v1.SetKVsResponse
-	(*WatchKVsRequest)(nil),              // 15: morodb.v1.WatchKVsRequest
-	(*WatchKeys)(nil),                    // 16: morodb.v1.WatchKeys
-	(*WatchKVsResponse)(nil),             // 17: morodb.v1.WatchKVsResponse
-	(*WatchedKV)(nil),                    // 18: morodb.v1.WatchedKV
-	(*ExplainFilterKVsRequest)(nil),      // 19: morodb.v1.ExplainFilterKVsRequest
-	(*ExplainFilterKVsResponse)(nil),     // 20: morodb.v1.ExplainFilterKVsResponse
-	(*TracedKV)(nil),                     // 21: morodb.v1.TracedKV
-	(*Trace)(nil),                        // 22: morodb.v1.Trace
-	(*Snapshot)(nil),                     // 23: morodb.v1.Snapshot
-	(*NewSnapshotReadRequest)(nil),       // 24: morodb.v1.NewSnapshotReadRequest
-	(*NewSnapshotReadResponse)(nil),      // 25: morodb.v1.NewSnapshotReadResponse
-	(*GetSnapshotReadRequest)(nil),       // 26: morodb.v1.GetSnapshotReadRequest
-	(*GetSnapshotReadResponse)(nil),      // 27: morodb.v1.GetSnapshotReadResponse
-	(*NewSnapshotFreezeRequest)(nil),     // 28: morodb.v1.NewSnapshotFreezeRequest
-	(*NewSnapshotFreezeResponse)(nil),    // 29: morodb.v1.NewSnapshotFreezeResponse
-	(*GetSnapshotFreezeRequest)(nil),     // 30: morodb.v1.GetSnapshotFreezeRequest
-	(*GetSnapshotFreezeResponse)(nil),    // 31: morodb.v1.GetSnapshotFreezeResponse
-	(*RemoveSnapshotFreezeRequest)(nil),  // 32: morodb.v1.RemoveSnapshotFreezeRequest
-	(*RemoveSnapshotFreezeResponse)(nil), // 33: morodb.v1.RemoveSnapshotFreezeResponse
-	(*GetSettingsRequest)(nil),           // 34: morodb.v1.GetSettingsRequest
-	(*GetSettingsResponse)(nil),          // 35: morodb.v1.GetSettingsResponse
-	(*SetSettingsRequest)(nil),           // 36: morodb.v1.SetSettingsRequest
-	(*SetSettingsResponse)(nil),          // 37: morodb.v1.SetSettingsResponse
-	(*timestamppb.Timestamp)(nil),        // 38: google.protobuf.Timestamp
+	(SnapshotMode)(0),                    // 0: morodb.v1.SnapshotMode
+	(*Key)(nil),                          // 1: morodb.v1.Key
+	(*KV)(nil),                           // 2: morodb.v1.KV
+	(*ListKeyspacesRequest)(nil),         // 3: morodb.v1.ListKeyspacesRequest
+	(*ListKeyspacesResponse)(nil),        // 4: morodb.v1.ListKeyspacesResponse
+	(*Keyspace)(nil),                     // 5: morodb.v1.Keyspace
+	(*ExistKVsRequest)(nil),              // 6: morodb.v1.ExistKVsRequest
+	(*ExistKVsResponse)(nil),             // 7: morodb.v1.ExistKVsResponse
+	(*ExistingKey)(nil),                  // 8: morodb.v1.ExistingKey
+	(*GetKVsRequest)(nil),                // 9: morodb.v1.GetKVsRequest
+	(*GetKVsResponse)(nil),               // 10: morodb.v1.GetKVsResponse
+	(*ListKVsRequest)(nil),               // 11: morodb.v1.ListKVsRequest
+	(*ListKVsResponse)(nil),              // 12: morodb.v1.ListKVsResponse
+	(*SetKVsRequest)(nil),                // 13: morodb.v1.SetKVsRequest
+	(*KVSet)(nil),                        // 14: morodb.v1.KVSet
+	(*SetKVsResponse)(nil),               // 15: morodb.v1.SetKVsResponse
+	(*WatchKVsRequest)(nil),              // 16: morodb.v1.WatchKVsRequest
+	(*WatchKeys)(nil),                    // 17: morodb.v1.WatchKeys
+	(*WatchKVsResponse)(nil),             // 18: morodb.v1.WatchKVsResponse
+	(*WatchedKV)(nil),                    // 19: morodb.v1.WatchedKV
+	(*ExplainFilterKVsRequest)(nil),      // 20: morodb.v1.ExplainFilterKVsRequest
+	(*ExplainFilterKVsResponse)(nil),     // 21: morodb.v1.ExplainFilterKVsResponse
+	(*TracedKV)(nil),                     // 22: morodb.v1.TracedKV
+	(*Trace)(nil),                        // 23: morodb.v1.Trace
+	(*RemoveSnapshotFreezeRequest)(nil),  // 24: morodb.v1.RemoveSnapshotFreezeRequest
+	(*RemoveSnapshotFreezeResponse)(nil), // 25: morodb.v1.RemoveSnapshotFreezeResponse
+	(*GetSettingsRequest)(nil),           // 26: morodb.v1.GetSettingsRequest
+	(*GetSettingsResponse)(nil),          // 27: morodb.v1.GetSettingsResponse
+	(*SetSettingsRequest)(nil),           // 28: morodb.v1.SetSettingsRequest
+	(*SetSettingsResponse)(nil),          // 29: morodb.v1.SetSettingsResponse
+	(*timestamppb.Timestamp)(nil),        // 30: google.protobuf.Timestamp
 }
 var file_morodbv1_morodb_proto_depIdxs = []int32{
-	38, // 0: morodb.v1.KV.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 1: morodb.v1.ListKeyspacesResponse.keyspaces:type_name -> morodb.v1.Keyspace
-	0,  // 2: morodb.v1.ExistKVsRequest.keys:type_name -> morodb.v1.Key
-	7,  // 3: morodb.v1.ExistKVsResponse.keys:type_name -> morodb.v1.ExistingKey
-	38, // 4: morodb.v1.ExistingKey.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 5: morodb.v1.GetKVsRequest.keys:type_name -> morodb.v1.Key
-	1,  // 6: morodb.v1.GetKVsResponse.values:type_name -> morodb.v1.KV
-	23, // 7: morodb.v1.ListKVsRequest.snapshot:type_name -> morodb.v1.Snapshot
-	1,  // 8: morodb.v1.ListKVsResponse.value:type_name -> morodb.v1.KV
-	13, // 9: morodb.v1.SetKVsRequest.values:type_name -> morodb.v1.KVSet
-	38, // 10: morodb.v1.KVSet.expires_at:type_name -> google.protobuf.Timestamp
-	16, // 11: morodb.v1.WatchKVsRequest.keys:type_name -> morodb.v1.WatchKeys
-	0,  // 12: morodb.v1.WatchKeys.keys:type_name -> morodb.v1.Key
-	18, // 13: morodb.v1.WatchKVsResponse.values:type_name -> morodb.v1.WatchedKV
-	38, // 14: morodb.v1.WatchedKV.expires_at:type_name -> google.protobuf.Timestamp
-	0,  // 15: morodb.v1.ExplainFilterKVsRequest.keys:type_name -> morodb.v1.Key
-	21, // 16: morodb.v1.ExplainFilterKVsResponse.values:type_name -> morodb.v1.TracedKV
-	1,  // 17: morodb.v1.TracedKV.value:type_name -> morodb.v1.KV
-	22, // 18: morodb.v1.TracedKV.trace:type_name -> morodb.v1.Trace
-	22, // 19: morodb.v1.Trace.children:type_name -> morodb.v1.Trace
-	23, // 20: morodb.v1.NewSnapshotReadResponse.snapshot:type_name -> morodb.v1.Snapshot
-	23, // 21: morodb.v1.GetSnapshotReadResponse.snapshot:type_name -> morodb.v1.Snapshot
-	23, // 22: morodb.v1.NewSnapshotFreezeResponse.snapshot:type_name -> morodb.v1.Snapshot
-	23, // 23: morodb.v1.GetSnapshotFreezeResponse.snapshot:type_name -> morodb.v1.Snapshot
-	2,  // 24: morodb.v1.MoroDB.ListKeyspaces:input_type -> morodb.v1.ListKeyspacesRequest
-	5,  // 25: morodb.v1.MoroDB.ExistKVs:input_type -> morodb.v1.ExistKVsRequest
-	8,  // 26: morodb.v1.MoroDB.GetKVs:input_type -> morodb.v1.GetKVsRequest
-	10, // 27: morodb.v1.MoroDB.ListKVs:input_type -> morodb.v1.ListKVsRequest
-	12, // 28: morodb.v1.MoroDB.SetKVs:input_type -> morodb.v1.SetKVsRequest
-	15, // 29: morodb.v1.MoroDB.WatchKVs:input_type -> morodb.v1.WatchKVsRequest
-	19, // 30: morodb.v1.MoroDB.ExplainFilterKVs:input_type -> morodb.v1.ExplainFilterKVsRequest
-	24, // 31: morodb.v1.MoroDB.NewSnapshotRead:input_type -> morodb.v1.NewSnapshotReadRequest
-	26, // 32: morodb.v1.MoroDB.GetSnapshotRead:input_type -> morodb.v1.GetSnapshotReadRequest
-	28, // 33: morodb.v1.MoroDB.NewSnapshotFreeze:input_type -> morodb.v1.NewSnapshotFreezeRequest
-	30, // 34: morodb.v1.MoroDB.GetSnapshotFreeze:input_type -> morodb.v1.GetSnapshotFreezeRequest
-	32, // 35: morodb.v1.MoroDB.RemoveSnapshotFreeze:input_type -> morodb.v1.RemoveSnapshotFreezeRequest
-	34, // 36: morodb.v1.MoroDB.GetSettings:input_type -> morodb.v1.GetSettingsRequest
-	36, // 37: morodb.v1.MoroDB.SetSettings:input_type -> morodb.v1.SetSettingsRequest
-	3,  // 38: morodb.v1.MoroDB.ListKeyspaces:output_type -> morodb.v1.ListKeyspacesResponse
-	6,  // 39: morodb.v1.MoroDB.ExistKVs:output_type -> morodb.v1.ExistKVsResponse
-	9,  // 40: morodb.v1.MoroDB.GetKVs:output_type -> morodb.v1.GetKVsResponse
-	11, // 41: morodb.v1.MoroDB.ListKVs:output_type -> morodb.v1.ListKVsResponse
-	14, // 42: morodb.v1.MoroDB.SetKVs:output_type -> morodb.v1.SetKVsResponse
-	17, // 43: morodb.v1.MoroDB.WatchKVs:output_type -> morodb.v1.WatchKVsResponse
-	20, // 44: morodb.v1.MoroDB.ExplainFilterKVs:output_type -> morodb.v1.ExplainFilterKVsResponse
-	25, // 45: morodb.v1.MoroDB.NewSnapshotRead:output_type -> morodb.v1.NewSnapshotReadResponse
-	27, // 46: morodb.v1.MoroDB.GetSnapshotRead:output_type -> morodb.v1.GetSnapshotReadResponse
-	29, // 47: morodb.v1.MoroDB.NewSnapshotFreeze:output_type -> morodb.v1.NewSnapshotFreezeResponse
-	31, // 48: morodb.v1.MoroDB.GetSnapshotFreeze:output_type -> morodb.v1.GetSnapshotFreezeResponse
-	33, // 49: morodb.v1.MoroDB.RemoveSnapshotFreeze:output_type -> morodb.v1.RemoveSnapshotFreezeResponse
-	35, // 50: morodb.v1.MoroDB.GetSettings:output_type -> morodb.v1.GetSettingsResponse
-	37, // 51: morodb.v1.MoroDB.SetSettings:output_type -> morodb.v1.SetSettingsResponse
-	38, // [38:52] is the sub-list for method output_type
-	24, // [24:38] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	30, // 0: morodb.v1.KV.expires_at:type_name -> google.protobuf.Timestamp
+	5,  // 1: morodb.v1.ListKeyspacesResponse.keyspaces:type_name -> morodb.v1.Keyspace
+	1,  // 2: morodb.v1.ExistKVsRequest.keys:type_name -> morodb.v1.Key
+	8,  // 3: morodb.v1.ExistKVsResponse.keys:type_name -> morodb.v1.ExistingKey
+	30, // 4: morodb.v1.ExistingKey.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 5: morodb.v1.GetKVsRequest.keys:type_name -> morodb.v1.Key
+	2,  // 6: morodb.v1.GetKVsResponse.values:type_name -> morodb.v1.KV
+	0,  // 7: morodb.v1.ListKVsRequest.snapshot_mode:type_name -> morodb.v1.SnapshotMode
+	2,  // 8: morodb.v1.ListKVsResponse.value:type_name -> morodb.v1.KV
+	14, // 9: morodb.v1.SetKVsRequest.values:type_name -> morodb.v1.KVSet
+	30, // 10: morodb.v1.KVSet.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 11: morodb.v1.WatchKVsRequest.keys:type_name -> morodb.v1.WatchKeys
+	1,  // 12: morodb.v1.WatchKeys.keys:type_name -> morodb.v1.Key
+	19, // 13: morodb.v1.WatchKVsResponse.values:type_name -> morodb.v1.WatchedKV
+	30, // 14: morodb.v1.WatchedKV.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 15: morodb.v1.ExplainFilterKVsRequest.keys:type_name -> morodb.v1.Key
+	22, // 16: morodb.v1.ExplainFilterKVsResponse.values:type_name -> morodb.v1.TracedKV
+	2,  // 17: morodb.v1.TracedKV.value:type_name -> morodb.v1.KV
+	23, // 18: morodb.v1.TracedKV.trace:type_name -> morodb.v1.Trace
+	23, // 19: morodb.v1.Trace.children:type_name -> morodb.v1.Trace
+	3,  // 20: morodb.v1.MoroDB.ListKeyspaces:input_type -> morodb.v1.ListKeyspacesRequest
+	6,  // 21: morodb.v1.MoroDB.ExistKVs:input_type -> morodb.v1.ExistKVsRequest
+	9,  // 22: morodb.v1.MoroDB.GetKVs:input_type -> morodb.v1.GetKVsRequest
+	11, // 23: morodb.v1.MoroDB.ListKVs:input_type -> morodb.v1.ListKVsRequest
+	13, // 24: morodb.v1.MoroDB.SetKVs:input_type -> morodb.v1.SetKVsRequest
+	16, // 25: morodb.v1.MoroDB.WatchKVs:input_type -> morodb.v1.WatchKVsRequest
+	20, // 26: morodb.v1.MoroDB.ExplainFilterKVs:input_type -> morodb.v1.ExplainFilterKVsRequest
+	24, // 27: morodb.v1.MoroDB.RemoveSnapshotFreeze:input_type -> morodb.v1.RemoveSnapshotFreezeRequest
+	26, // 28: morodb.v1.MoroDB.GetSettings:input_type -> morodb.v1.GetSettingsRequest
+	28, // 29: morodb.v1.MoroDB.SetSettings:input_type -> morodb.v1.SetSettingsRequest
+	4,  // 30: morodb.v1.MoroDB.ListKeyspaces:output_type -> morodb.v1.ListKeyspacesResponse
+	7,  // 31: morodb.v1.MoroDB.ExistKVs:output_type -> morodb.v1.ExistKVsResponse
+	10, // 32: morodb.v1.MoroDB.GetKVs:output_type -> morodb.v1.GetKVsResponse
+	12, // 33: morodb.v1.MoroDB.ListKVs:output_type -> morodb.v1.ListKVsResponse
+	15, // 34: morodb.v1.MoroDB.SetKVs:output_type -> morodb.v1.SetKVsResponse
+	18, // 35: morodb.v1.MoroDB.WatchKVs:output_type -> morodb.v1.WatchKVsResponse
+	21, // 36: morodb.v1.MoroDB.ExplainFilterKVs:output_type -> morodb.v1.ExplainFilterKVsResponse
+	25, // 37: morodb.v1.MoroDB.RemoveSnapshotFreeze:output_type -> morodb.v1.RemoveSnapshotFreezeResponse
+	27, // 38: morodb.v1.MoroDB.GetSettings:output_type -> morodb.v1.GetSettingsResponse
+	29, // 39: morodb.v1.MoroDB.SetSettings:output_type -> morodb.v1.SetSettingsResponse
+	30, // [30:40] is the sub-list for method output_type
+	20, // [20:30] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_morodbv1_morodb_proto_init() }
@@ -2402,6 +2066,7 @@ func file_morodbv1_morodb_proto_init() {
 		return
 	}
 	file_morodbv1_morodb_proto_msgTypes[10].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[11].OneofWrappers = []any{}
 	file_morodbv1_morodb_proto_msgTypes[13].OneofWrappers = []any{
 		(*KVSet_ExpectedVersion)(nil),
 		(*KVSet_ExpectedPrecondition)(nil),
@@ -2412,20 +2077,21 @@ func file_morodbv1_morodb_proto_init() {
 		(*WatchKVsRequest_Keyspace)(nil),
 		(*WatchKVsRequest_Keys)(nil),
 	}
-	file_morodbv1_morodb_proto_msgTypes[35].OneofWrappers = []any{}
-	file_morodbv1_morodb_proto_msgTypes[36].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[26].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_morodbv1_morodb_proto_rawDesc), len(file_morodbv1_morodb_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   38,
+			NumEnums:      1,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_morodbv1_morodb_proto_goTypes,
 		DependencyIndexes: file_morodbv1_morodb_proto_depIdxs,
+		EnumInfos:         file_morodbv1_morodb_proto_enumTypes,
 		MessageInfos:      file_morodbv1_morodb_proto_msgTypes,
 	}.Build()
 	File_morodbv1_morodb_proto = out.File

@@ -7,6 +7,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/samber/lo"
 
+	"github.com/0xB1a60/morodb/cmd/client/listing"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb"
@@ -120,11 +121,12 @@ func (t *tools) getKVs(ctx context.Context, in KeysInput) (*GetKVsOutput, error)
 }
 
 type ListKVsInput struct {
-	Keyspace string    `json:"keyspace"`
-	Limit    int       `json:"limit,omitempty" jsonschema:"maximum number of keys to return, 100 by default and at most 1000. Fewer are returned when the values are large"`
-	StartKey string    `json:"start_key,omitempty" jsonschema:"return only keys after this one (exclusive)"`
-	Filter   string    `json:"filter,omitempty" jsonschema:"jqf expression that values must match. Operators: = != > < >= <=, and present, includes, starts, ends, contains, within (each can be prefixed with not). Combine with AND / OR, parentheses are required when mixing them. Strings are double quoted, dates are not. Examples: age > 30 AND roles includes \"admin\"; orders[].price >= 10; profile.avatar not present; created_at > 2025-01-01; created_at within 24 hours"`
-	Snapshot *Snapshot `json:"snapshot,omitempty" jsonschema:"snapshot to read from, as returned by new_snapshot_read or new_snapshot_freeze"`
+	Keyspace          string `json:"keyspace"`
+	Limit             int    `json:"limit,omitempty" jsonschema:"maximum number of keys to return, 100 by default and at most 1000. Fewer are returned when the values are large"`
+	StartKey          string `json:"start_key,omitempty" jsonschema:"return only keys after this one (exclusive), cannot be combined with continuation_token"`
+	Filter            string `json:"filter,omitempty" jsonschema:"jqf expression that values must match. Operators: = != > < >= <=, and present, includes, starts, ends, contains, within (each can be prefixed with not). Combine with AND / OR, parentheses are required when mixing them. Strings are double quoted, dates are not. Examples: age > 30 AND roles includes \"admin\"; orders[].price >= 10; profile.avatar not present; created_at > 2025-01-01; created_at within 24 hours"`
+	Snapshot          string `json:"snapshot,omitempty" jsonschema:"makes all pages observe the same state: read takes a snapshot with the first page, which becomes too old once a compaction runs. freeze also holds compaction back until the last page is read. Must be passed again with a continuation_token of a snapshot listing"`
+	ContinuationToken string `json:"continuation_token,omitempty" jsonschema:"return the page after the one that returned this token"`
 }
 
 type ListedKV struct {
@@ -135,8 +137,9 @@ type ListedKV struct {
 }
 
 type ListKVsOutput struct {
-	Values       []ListedKV `json:"values"`
-	NextStartKey *string    `json:"next_start_key,omitempty" jsonschema:"start_key of the next page, missing when there are no more results"`
+	Values            []ListedKV `json:"values"`
+	ContinuationToken *string    `json:"continuation_token,omitempty" jsonschema:"pass it back to get the next page, missing when there are no more results"`
+	FrozenSnapshot    *string    `json:"frozen_snapshot,omitempty" jsonschema:"only for snapshot freeze: pass it to remove_snapshot_freeze when not reading further"`
 }
 
 func (t *tools) listKVs(ctx context.Context, in ListKVsInput) (*ListKVsOutput, error) {
@@ -151,32 +154,47 @@ func (t *tools) listKVs(ctx context.Context, in ListKVsInput) (*ListKVsOutput, e
 		return nil, invalidInput("limit must be between 1 and %d, got %d", maxListLimit, limit)
 	}
 
+	if in.StartKey != "" && in.ContinuationToken != "" {
+		return nil, invalidInput("start_key cannot be combined with continuation_token")
+	}
+
+	req, err := listing.Parse(lo.EmptyableToPtr(in.Snapshot), lo.EmptyableToPtr(in.ContinuationToken))
+	if err != nil {
+		return nil, err
+	}
+
 	var opts []morodb.ListKVOption
 	if in.StartKey != "" {
 		opts = append(opts, morodb.WithListKVStartKey(in.StartKey))
 	}
 
 	if in.Filter != "" {
-		filter, err := jqf.Parse(in.Filter)
-		if err != nil {
-			return nil, invalidInput("invalid filter: %w", err)
+		filter, filterErr := jqf.Parse(in.Filter)
+		if filterErr != nil {
+			return nil, invalidInput("invalid filter: %w", filterErr)
 		}
 		opts = append(opts, morodb.WithListKVValueFilter(*filter))
 	}
 
-	if in.Snapshot != nil {
-		sr, err := t.resolveSnapshot(ctx, *in.Snapshot)
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, morodb.WithListKVSnapshot(*sr))
+	page, err := req.Begin(ctx, t.db)
+	if err != nil {
+		return nil, err
 	}
 
+	out, err := t.readPage(ctx, in.Keyspace, limit, page, append(opts, page.Options()...))
+	if err != nil {
+		page.Abort(ctx)
+		return nil, err
+	}
+	return out, nil
+}
+
+func (t *tools) readPage(ctx context.Context, keyspace string, limit int, page *listing.Page, opts []morodb.ListKVOption) (*ListKVsOutput, error) {
 	out := &ListKVsOutput{
 		Values: make([]ListedKV, 0),
 	}
 	size := 0
-	for kv, err := range t.db.ListKVs(ctx, in.Keyspace, opts...) {
+	for kv, err := range t.db.ListKVs(ctx, keyspace, opts...) {
 		if err != nil {
 			return nil, err
 		}
@@ -192,9 +210,18 @@ func (t *tools) listKVs(ctx context.Context, in ListKVsInput) (*ListKVsOutput, e
 		// a page ends early once its values reach this size, a single value can still be bigger
 		const maxListSize = 1 << 20 // 1MB
 		if len(out.Values) == limit || size >= maxListSize {
-			out.NextStartKey = &kv.Key
-			break
+			next, err := page.EndFull(kv.Key)
+			if err != nil {
+				return nil, err
+			}
+			out.ContinuationToken = &next.ContinuationToken
+			out.FrozenSnapshot = next.FrozenSnapshot
+			return out, nil
 		}
+	}
+
+	if err := page.EndLast(ctx); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

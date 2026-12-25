@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/0xB1a60/morodb/cmd/client/listing"
 )
 
 // removeSnapshotFreeze godoc
@@ -23,9 +25,12 @@ import (
 //	@Router       /snapshot/{id} [delete]
 func (e *Endpoints) removeSnapshotFreeze(c *echo.Context) error {
 	const idPathParam = "id"
-	id := c.Param(idPathParam)
+	snapshot, err := listing.ParseSnapshot(c.Param(idPathParam))
+	if err != nil {
+		return respondError(c, err)
+	}
 
-	if err := e.db.RemoveSnapshotFreeze(c.Request().Context(), id); err != nil {
+	if err = e.db.RemoveSnapshotFreeze(c.Request().Context(), *snapshot); err != nil {
 		return respondError(c, err)
 	}
 

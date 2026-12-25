@@ -9,8 +9,9 @@ option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1
 // MoroDB exposes the database. Values are always raw JSON objects.
 //
 // Errors:
-//   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
-//                     NewSnapshotFreeze and GetSnapshotFreeze)
+//   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
+//                     and ListKVs with SNAPSHOT_MODE_FREEZE)
+//   OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
 //   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //   INTERNAL          anything else
@@ -42,23 +43,9 @@ service MoroDB {
   // ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
   rpc ExplainFilterKVs(ExplainFilterKVsRequest) returns (ExplainFilterKVsResponse);
 
-  // NewSnapshotRead creates a snapshot to use in ListKVs. Nothing is held on the server,
-  // so it becomes invalid once a compaction runs after it was created.
-  rpc NewSnapshotRead(NewSnapshotReadRequest) returns (NewSnapshotReadResponse);
-
-  // GetSnapshotRead returns the snapshot of an id from NewSnapshotRead or NewSnapshotFreeze, if it can still be used.
-  rpc GetSnapshotRead(GetSnapshotReadRequest) returns (GetSnapshotReadResponse);
-
-  // NewSnapshotFreeze creates a snapshot to use in ListKVs and prevents compaction from moving past it.
-  // Release it with RemoveSnapshotFreeze, otherwise it is held until it expires.
-  rpc NewSnapshotFreeze(NewSnapshotFreezeRequest) returns (NewSnapshotFreezeResponse);
-
-  // GetSnapshotFreeze returns the snapshot of an id from NewSnapshotFreeze or NewSnapshotRead, if it can still be used,
-  // freezing it if needed.
-  rpc GetSnapshotFreeze(GetSnapshotFreezeRequest) returns (GetSnapshotFreezeResponse);
-
-  // RemoveSnapshotFreeze releases a snapshot created by NewSnapshotFreeze.
-  // It must reach an instance on which the snapshot was used.
+  // RemoveSnapshotFreeze releases a snapshot that ListKVs froze, to free it when stopping before the last page.
+  // It must reach an instance on which the snapshot was frozen, and only that instance releases it.
+  // The others hold it until it expires.
   rpc RemoveSnapshotFreeze(RemoveSnapshotFreezeRequest) returns (RemoveSnapshotFreezeResponse);
 
   // GetSettings returns the current settings, and the requested changes that are not applied yet.
@@ -132,16 +119,34 @@ message ListKVsRequest {
   string keyspace = 1;
   // Maximum number of keys to return, 0 means no limit
   uint64 limit = 2;
-  // Return only keys after this one (exclusive). To resume a listing, use the last received key
+  // Return only keys after this one (exclusive). Cannot be combined with continuation_token
   optional string start_key = 3;
   // jqf expression that values must match
   optional string filter = 4;
-  // Read from this snapshot, so that several listings observe the same state
-  Snapshot snapshot = 5;
+  // Makes all pages observe the same state. Must be passed again with a continuation token of a snapshot listing
+  SnapshotMode snapshot_mode = 5;
+  // Return the page after the one that ended with this token
+  optional string continuation_token = 6;
+}
+
+enum SnapshotMode {
+  // Every page observes the latest state
+  SNAPSHOT_MODE_UNSPECIFIED = 0;
+  // The first page takes a snapshot, and the others read from it. Nothing is held on the server,
+  // so the listing fails with OUT_OF_RANGE once a compaction ran after the first page
+  SNAPSHOT_MODE_READ = 1;
+  // Also prevents compaction from moving past the snapshot until the last page is read. Every page extends the freeze,
+  // it expires when no page is read for a while, by default 15 minutes.
+  // Fails with INVALID_ARGUMENT while compaction is running
+  SNAPSHOT_MODE_FREEZE = 2;
 }
 
 message ListKVsResponse {
   KV value = 1;
+  // Only set with the last value of a page that reached the limit, there may be more
+  optional string continuation_token = 2;
+  // Only set with continuation_token in SNAPSHOT_MODE_FREEZE, pass it to RemoveSnapshotFreeze when not reading further
+  optional string frozen_snapshot = 3;
 }
 
 message SetKVsRequest {
@@ -243,42 +248,9 @@ message Trace {
   repeated Trace children = 4;
 }
 
-// Snapshot must be passed back exactly as returned
-message Snapshot {
-  string id = 1;
-  bool frozen = 2;
-}
-
-message NewSnapshotReadRequest {}
-
-message NewSnapshotReadResponse {
-  Snapshot snapshot = 1;
-}
-
-message GetSnapshotReadRequest {
-  string id = 1;
-}
-
-message GetSnapshotReadResponse {
-  Snapshot snapshot = 1;
-}
-
-message NewSnapshotFreezeRequest {}
-
-message NewSnapshotFreezeResponse {
-  Snapshot snapshot = 1;
-}
-
-message GetSnapshotFreezeRequest {
-  string id = 1;
-}
-
-message GetSnapshotFreezeResponse {
-  Snapshot snapshot = 1;
-}
-
 message RemoveSnapshotFreezeRequest {
-  string id = 1;
+  // The frozen_snapshot of ListKVsResponse
+  string snapshot = 1;
 }
 
 message RemoveSnapshotFreezeResponse {}

@@ -15,6 +15,8 @@ import (
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
+var ErrCannotKeepUp = changewatcher.ErrCannotKeepUp
+
 type WatchOption func(*WatchConfig)
 
 func WithWatchIncludeInitial() WatchOption {

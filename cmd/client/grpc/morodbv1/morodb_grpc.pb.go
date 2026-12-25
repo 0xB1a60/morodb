@@ -26,10 +26,6 @@ const (
 	MoroDB_SetKVs_FullMethodName               = "/morodb.v1.MoroDB/SetKVs"
 	MoroDB_WatchKVs_FullMethodName             = "/morodb.v1.MoroDB/WatchKVs"
 	MoroDB_ExplainFilterKVs_FullMethodName     = "/morodb.v1.MoroDB/ExplainFilterKVs"
-	MoroDB_NewSnapshotRead_FullMethodName      = "/morodb.v1.MoroDB/NewSnapshotRead"
-	MoroDB_GetSnapshotRead_FullMethodName      = "/morodb.v1.MoroDB/GetSnapshotRead"
-	MoroDB_NewSnapshotFreeze_FullMethodName    = "/morodb.v1.MoroDB/NewSnapshotFreeze"
-	MoroDB_GetSnapshotFreeze_FullMethodName    = "/morodb.v1.MoroDB/GetSnapshotFreeze"
 	MoroDB_RemoveSnapshotFreeze_FullMethodName = "/morodb.v1.MoroDB/RemoveSnapshotFreeze"
 	MoroDB_GetSettings_FullMethodName          = "/morodb.v1.MoroDB/GetSettings"
 	MoroDB_SetSettings_FullMethodName          = "/morodb.v1.MoroDB/SetSettings"
@@ -43,8 +39,9 @@ const (
 //
 // Errors:
 //
-//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
-//	                  NewSnapshotFreeze and GetSnapshotFreeze)
+//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
+//	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
+//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
 //	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
@@ -69,19 +66,9 @@ type MoroDBClient interface {
 	WatchKVs(ctx context.Context, in *WatchKVsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchKVsResponse], error)
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
 	ExplainFilterKVs(ctx context.Context, in *ExplainFilterKVsRequest, opts ...grpc.CallOption) (*ExplainFilterKVsResponse, error)
-	// NewSnapshotRead creates a snapshot to use in ListKVs. Nothing is held on the server,
-	// so it becomes invalid once a compaction runs after it was created.
-	NewSnapshotRead(ctx context.Context, in *NewSnapshotReadRequest, opts ...grpc.CallOption) (*NewSnapshotReadResponse, error)
-	// GetSnapshotRead returns the snapshot of an id from NewSnapshotRead or NewSnapshotFreeze, if it can still be used.
-	GetSnapshotRead(ctx context.Context, in *GetSnapshotReadRequest, opts ...grpc.CallOption) (*GetSnapshotReadResponse, error)
-	// NewSnapshotFreeze creates a snapshot to use in ListKVs and prevents compaction from moving past it.
-	// Release it with RemoveSnapshotFreeze, otherwise it is held until it expires.
-	NewSnapshotFreeze(ctx context.Context, in *NewSnapshotFreezeRequest, opts ...grpc.CallOption) (*NewSnapshotFreezeResponse, error)
-	// GetSnapshotFreeze returns the snapshot of an id from NewSnapshotFreeze or NewSnapshotRead, if it can still be used,
-	// freezing it if needed.
-	GetSnapshotFreeze(ctx context.Context, in *GetSnapshotFreezeRequest, opts ...grpc.CallOption) (*GetSnapshotFreezeResponse, error)
-	// RemoveSnapshotFreeze releases a snapshot created by NewSnapshotFreeze.
-	// It must reach an instance on which the snapshot was used.
+	// RemoveSnapshotFreeze releases a snapshot that ListKVs froze, to free it when stopping before the last page.
+	// It must reach an instance on which the snapshot was frozen, and only that instance releases it.
+	// The others hold it until it expires.
 	RemoveSnapshotFreeze(ctx context.Context, in *RemoveSnapshotFreezeRequest, opts ...grpc.CallOption) (*RemoveSnapshotFreezeResponse, error)
 	// GetSettings returns the current settings, and the requested changes that are not applied yet.
 	GetSettings(ctx context.Context, in *GetSettingsRequest, opts ...grpc.CallOption) (*GetSettingsResponse, error)
@@ -187,46 +174,6 @@ func (c *moroDBClient) ExplainFilterKVs(ctx context.Context, in *ExplainFilterKV
 	return out, nil
 }
 
-func (c *moroDBClient) NewSnapshotRead(ctx context.Context, in *NewSnapshotReadRequest, opts ...grpc.CallOption) (*NewSnapshotReadResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(NewSnapshotReadResponse)
-	err := c.cc.Invoke(ctx, MoroDB_NewSnapshotRead_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *moroDBClient) GetSnapshotRead(ctx context.Context, in *GetSnapshotReadRequest, opts ...grpc.CallOption) (*GetSnapshotReadResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetSnapshotReadResponse)
-	err := c.cc.Invoke(ctx, MoroDB_GetSnapshotRead_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *moroDBClient) NewSnapshotFreeze(ctx context.Context, in *NewSnapshotFreezeRequest, opts ...grpc.CallOption) (*NewSnapshotFreezeResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(NewSnapshotFreezeResponse)
-	err := c.cc.Invoke(ctx, MoroDB_NewSnapshotFreeze_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *moroDBClient) GetSnapshotFreeze(ctx context.Context, in *GetSnapshotFreezeRequest, opts ...grpc.CallOption) (*GetSnapshotFreezeResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetSnapshotFreezeResponse)
-	err := c.cc.Invoke(ctx, MoroDB_GetSnapshotFreeze_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *moroDBClient) RemoveSnapshotFreeze(ctx context.Context, in *RemoveSnapshotFreezeRequest, opts ...grpc.CallOption) (*RemoveSnapshotFreezeResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RemoveSnapshotFreezeResponse)
@@ -265,8 +212,9 @@ func (c *moroDBClient) SetSettings(ctx context.Context, in *SetSettingsRequest, 
 //
 // Errors:
 //
-//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings,
-//	                  NewSnapshotFreeze and GetSnapshotFreeze)
+//	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
+//	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
+//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
 //	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
@@ -291,19 +239,9 @@ type MoroDBServer interface {
 	WatchKVs(*WatchKVsRequest, grpc.ServerStreamingServer[WatchKVsResponse]) error
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
 	ExplainFilterKVs(context.Context, *ExplainFilterKVsRequest) (*ExplainFilterKVsResponse, error)
-	// NewSnapshotRead creates a snapshot to use in ListKVs. Nothing is held on the server,
-	// so it becomes invalid once a compaction runs after it was created.
-	NewSnapshotRead(context.Context, *NewSnapshotReadRequest) (*NewSnapshotReadResponse, error)
-	// GetSnapshotRead returns the snapshot of an id from NewSnapshotRead or NewSnapshotFreeze, if it can still be used.
-	GetSnapshotRead(context.Context, *GetSnapshotReadRequest) (*GetSnapshotReadResponse, error)
-	// NewSnapshotFreeze creates a snapshot to use in ListKVs and prevents compaction from moving past it.
-	// Release it with RemoveSnapshotFreeze, otherwise it is held until it expires.
-	NewSnapshotFreeze(context.Context, *NewSnapshotFreezeRequest) (*NewSnapshotFreezeResponse, error)
-	// GetSnapshotFreeze returns the snapshot of an id from NewSnapshotFreeze or NewSnapshotRead, if it can still be used,
-	// freezing it if needed.
-	GetSnapshotFreeze(context.Context, *GetSnapshotFreezeRequest) (*GetSnapshotFreezeResponse, error)
-	// RemoveSnapshotFreeze releases a snapshot created by NewSnapshotFreeze.
-	// It must reach an instance on which the snapshot was used.
+	// RemoveSnapshotFreeze releases a snapshot that ListKVs froze, to free it when stopping before the last page.
+	// It must reach an instance on which the snapshot was frozen, and only that instance releases it.
+	// The others hold it until it expires.
 	RemoveSnapshotFreeze(context.Context, *RemoveSnapshotFreezeRequest) (*RemoveSnapshotFreezeResponse, error)
 	// GetSettings returns the current settings, and the requested changes that are not applied yet.
 	GetSettings(context.Context, *GetSettingsRequest) (*GetSettingsResponse, error)
@@ -341,18 +279,6 @@ func (UnimplementedMoroDBServer) WatchKVs(*WatchKVsRequest, grpc.ServerStreaming
 }
 func (UnimplementedMoroDBServer) ExplainFilterKVs(context.Context, *ExplainFilterKVsRequest) (*ExplainFilterKVsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExplainFilterKVs not implemented")
-}
-func (UnimplementedMoroDBServer) NewSnapshotRead(context.Context, *NewSnapshotReadRequest) (*NewSnapshotReadResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method NewSnapshotRead not implemented")
-}
-func (UnimplementedMoroDBServer) GetSnapshotRead(context.Context, *GetSnapshotReadRequest) (*GetSnapshotReadResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetSnapshotRead not implemented")
-}
-func (UnimplementedMoroDBServer) NewSnapshotFreeze(context.Context, *NewSnapshotFreezeRequest) (*NewSnapshotFreezeResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method NewSnapshotFreeze not implemented")
-}
-func (UnimplementedMoroDBServer) GetSnapshotFreeze(context.Context, *GetSnapshotFreezeRequest) (*GetSnapshotFreezeResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetSnapshotFreeze not implemented")
 }
 func (UnimplementedMoroDBServer) RemoveSnapshotFreeze(context.Context, *RemoveSnapshotFreezeRequest) (*RemoveSnapshotFreezeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveSnapshotFreeze not implemented")
@@ -496,78 +422,6 @@ func _MoroDB_ExplainFilterKVs_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _MoroDB_NewSnapshotRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(NewSnapshotReadRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MoroDBServer).NewSnapshotRead(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MoroDB_NewSnapshotRead_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MoroDBServer).NewSnapshotRead(ctx, req.(*NewSnapshotReadRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _MoroDB_GetSnapshotRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetSnapshotReadRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MoroDBServer).GetSnapshotRead(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MoroDB_GetSnapshotRead_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MoroDBServer).GetSnapshotRead(ctx, req.(*GetSnapshotReadRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _MoroDB_NewSnapshotFreeze_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(NewSnapshotFreezeRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MoroDBServer).NewSnapshotFreeze(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MoroDB_NewSnapshotFreeze_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MoroDBServer).NewSnapshotFreeze(ctx, req.(*NewSnapshotFreezeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _MoroDB_GetSnapshotFreeze_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetSnapshotFreezeRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MoroDBServer).GetSnapshotFreeze(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MoroDB_GetSnapshotFreeze_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MoroDBServer).GetSnapshotFreeze(ctx, req.(*GetSnapshotFreezeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _MoroDB_RemoveSnapshotFreeze_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RemoveSnapshotFreezeRequest)
 	if err := dec(in); err != nil {
@@ -648,22 +502,6 @@ var MoroDB_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ExplainFilterKVs",
 			Handler:    _MoroDB_ExplainFilterKVs_Handler,
-		},
-		{
-			MethodName: "NewSnapshotRead",
-			Handler:    _MoroDB_NewSnapshotRead_Handler,
-		},
-		{
-			MethodName: "GetSnapshotRead",
-			Handler:    _MoroDB_GetSnapshotRead_Handler,
-		},
-		{
-			MethodName: "NewSnapshotFreeze",
-			Handler:    _MoroDB_NewSnapshotFreeze_Handler,
-		},
-		{
-			MethodName: "GetSnapshotFreeze",
-			Handler:    _MoroDB_GetSnapshotFreeze_Handler,
 		},
 		{
 			MethodName: "RemoveSnapshotFreeze",

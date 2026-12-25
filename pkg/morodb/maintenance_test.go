@@ -221,7 +221,7 @@ func TestRunCompaction_InvalidConfigIsUserError(t *testing.T) {
 
 // StartMaintenance reports an already running maintenance with a plain error instead of
 // locker.ErrMaintenanceAlreadyRunning, so a second maintenance gets an internal (non-user) error,
-// while NewSnapshotFreeze reports the same situation as a user error.
+// while FreezeSnapshot reports the same situation as a user error.
 func TestRunGarbageCollection_WhileMaintenanceRunningIsUserError(t *testing.T) {
 	t.Parallel()
 

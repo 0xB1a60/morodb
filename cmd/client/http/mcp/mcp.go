@@ -42,8 +42,8 @@ Keys live in keyspaces and every value is a JSON object. Each write is assigned 
 
 - Use list_keyspaces to discover keyspaces and list_kvs to browse or filter one.
 - To update a value safely, read it with get_kvs and pass the returned version as expected_version to set_kvs. To write only if the current value matches a filter, use expected_precondition.
-- To list multiple pages consistently, create a snapshot with new_snapshot_read (or new_snapshot_freeze for long scans) and pass it to every list_kvs call.
-- Always release a frozen snapshot with remove_snapshot_freeze once done, it blocks compaction while it is held.`
+- To list multiple pages consistently, pass snapshot "read" to every list_kvs call, or "freeze" for long scans, which also holds compaction back.
+- When stopping a "freeze" listing before its last page, release the returned frozen_snapshot with remove_snapshot_freeze, it blocks compaction while it is held.`
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "morodb",
 		Version: version,
