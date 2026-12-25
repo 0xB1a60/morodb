@@ -69,13 +69,6 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			Filter: filter,
 		})
 	}
-	validateSnapshot := func(id string) func(ctx context.Context) error {
-		return func(ctx context.Context) error {
-			_, err := client.GetSnapshotRead(ctx, &morodbv1.GetSnapshotReadRequest{Id: id})
-			return err
-		}
-	}
-
 	for _, tc := range []struct {
 		name     string
 		call     func(ctx context.Context) error
@@ -95,9 +88,9 @@ func TestGrpc_InvalidInput(t *testing.T) {
 		{"list no keyspace", list(&morodbv1.ListKVsRequest{}), "invalid keyspace"},
 		{"list empty start key", list(&morodbv1.ListKVsRequest{Keyspace: "a", StartKey: new("")}), "invalid key"},
 		{"list filter", list(&morodbv1.ListKVsRequest{Keyspace: "a", Filter: new("age >")}), "invalid filter"},
-		{"list snapshot", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Frozen: true}}), "snapshot id must not be empty"},
-		{"list snapshot invalid", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Id: "unknown"}}), "invalid id"},
-		{"list freeze", list(&morodbv1.ListKVsRequest{Keyspace: "a", Snapshot: &morodbv1.Snapshot{Id: "unknown", Frozen: true}}), "invalid id"},
+		{"list snapshot mode", list(&morodbv1.ListKVsRequest{Keyspace: "a", SnapshotMode: 9}), "unknown snapshot_mode"},
+		{"list token", list(&morodbv1.ListKVsRequest{Keyspace: "a", ContinuationToken: new("abc")}), "parsing continuation token"},
+		{"list token and start key", list(&morodbv1.ListKVsRequest{Keyspace: "a", StartKey: new("a"), ContinuationToken: new("abc")}), "cannot be combined"},
 
 		{"explain filter", explain("age >", duplicate[0]), "invalid filter"},
 		{"explain no keys", explain("n = 1"), "at least 1 key"},
@@ -132,16 +125,10 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			IncludeInitial: new(true),
 		}), "initial values cannot be combined with the value filter"},
 
-		{"snapshot missing", validateSnapshot(""), "id must not be empty"},
-		{"snapshot invalid", validateSnapshot("unknown"), "invalid id"},
-		{"freeze invalid", func(ctx context.Context) error {
-			_, err := client.GetSnapshotFreeze(ctx, &morodbv1.GetSnapshotFreezeRequest{Id: "unknown"})
+		{"remove freeze invalid", func(ctx context.Context) error {
+			_, err := client.RemoveSnapshotFreeze(ctx, &morodbv1.RemoveSnapshotFreezeRequest{Snapshot: "unknown"})
 			return err
-		}, "invalid id"},
-		{"snapshot unknown", func(ctx context.Context) error {
-			_, err := client.RemoveSnapshotFreeze(ctx, &morodbv1.RemoveSnapshotFreezeRequest{Id: "unknown"})
-			return err
-		}, "not found"},
+		}, "invalid snapshot"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// not parallel, as the connection is closed with the parent test.

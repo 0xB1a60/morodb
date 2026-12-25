@@ -64,7 +64,7 @@ Optional settings, each replaces the whole group of defaults:
 | `WithSetRetry` | 50 attempts, 100 ms delay, 5 s max delay |
 | `WithSetBatchConfig` | flush after 5 s or 128 MiB |
 | `WithWatcher` | poll other instances every 5 s, drop a consumer after a 5 s send timeout |
-| `WithSnapshotFreeze` | expire a freeze 15 min after its last use |
+| `WithSnapshotFreeze` | expire a freeze 15 min after the last `FreezeSnapshot` |
 | `WithPeriodicSyncer` | pull new changes from object storage every 10 min, even without reads |
 | `WithLocalStorage` | 100 open blocks, replay log maintenance every 10 min |
 | `WithMitigation` | MinIO LIST gap mitigation, detected automatically |
@@ -260,35 +260,34 @@ for kv, err := range db.ListKVs(ctx, "users",
 
 The iterator can be used only once.
 
-### Snapshot read
+### Snapshot
 
-Pins listings to one state, so that listing in several parts observes the same data. It stops being valid once a compaction runs after it was taken.
+Pins listings to one state, so that listing in several parts observes the same data. It becomes too old once a compaction runs after it was taken, reading from it then fails with `morodb.ErrSnapshotTooOld`.
 
 ```go
-snapshot, snapshotId, err := db.NewSnapshotRead(ctx)
+snapshot, err := db.NewSnapshot(ctx)
 for kv, err := range db.ListKVs(ctx, "users", morodb.WithListKVSnapshot(*snapshot)) {
 	// ...
 }
 
-// later, for example in another request, the id contains the whole snapshot
-snapshot, err = db.GetSnapshotRead(ctx, *snapshotId)
+// to use it later, for example in another request or on another instance
+text, err := types.EncodeSnapshotRead(*snapshot)
+
+restored, err := types.DecodeSnapshotRead(text)
 ```
 
-### Snapshot freeze
+### Freeze a snapshot
 
-A snapshot read that also holds compaction back, so it stays valid. Remove it when done, otherwise it expires 15 minutes after its last use.
+Holds compaction back, so that the snapshot stays valid. Remove the freeze when done, otherwise it expires 15 minutes after the last `FreezeSnapshot`.
 
 ```go
-frozen, freezeId, err := db.NewSnapshotFreeze(ctx)
-for kv, err := range db.ListKVs(ctx, "users", morodb.WithListKVSnapshot(*frozen)) {
-	// ...
-}
+err = db.FreezeSnapshot(ctx, *snapshot)
 
-// later, also on another instance
-frozen, err = db.GetSnapshotFreeze(ctx, *freezeId)
+// extends the freeze, listing does not. Call it in between when listing for longer
+err = db.FreezeSnapshot(ctx, *snapshot)
 
-// releases it on this instance, the others it was used on hold it until it expires
-err = db.RemoveSnapshotFreeze(ctx, *freezeId)
+// releases it on this instance, the others it was frozen on hold it until it expires
+err = db.RemoveSnapshotFreeze(ctx, *snapshot)
 ```
 
 ### Explain a filter
@@ -750,41 +749,29 @@ List keyspaces:
 grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/ListKeyspaces
 ```
 
-List, streamed, with a filter. To resume, pass the last received key as `start_key`:
+List, streamed, with a filter:
 
 ```bash
 grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "filter": "age >= 30"}' localhost:50051 morodb.v1.MoroDB/ListKVs
 ```
 
+The last value of a full page comes with a `continuation_token`, pass it back to get the next page. To start after a given key instead, use `start_key`:
+
 ```bash
-grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "start_key": "bob"}' localhost:50051 morodb.v1.MoroDB/ListKVs
+grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "continuation_token": "<token>"}' localhost:50051 morodb.v1.MoroDB/ListKVs
 ```
 
-Snapshots: pass the returned `snapshot` back exactly as received. It is identified by its `id`, `frozen` keeps it frozen while listing.
+Consistent pages, as over HTTP: `SNAPSHOT_MODE_READ` pins the listing to one state, `SNAPSHOT_MODE_FREEZE` also holds compaction back until the last page is read. Pass a `snapshot_mode` with every continuation token. A listing that a compaction went past fails with `OUT_OF_RANGE`.
 
 ```bash
-grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/NewSnapshotRead
-```
-
-```bash
-grpcurl -plaintext -d '{"keyspace": "users", "snapshot": {"id": "<id>"}}' \
+grpcurl -plaintext -d '{"keyspace": "users", "limit": 2, "snapshot_mode": "SNAPSHOT_MODE_FREEZE"}' \
   localhost:50051 morodb.v1.MoroDB/ListKVs
 ```
 
-```bash
-grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/GetSnapshotRead
-```
+A freeze returns `frozen_snapshot` next to the token. Release it when stopping before the last page:
 
 ```bash
-grpcurl -plaintext localhost:50051 morodb.v1.MoroDB/NewSnapshotFreeze
-```
-
-```bash
-grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/GetSnapshotFreeze
-```
-
-```bash
-grpcurl -plaintext -d '{"id": "<id>"}' localhost:50051 morodb.v1.MoroDB/RemoveSnapshotFreeze
+grpcurl -plaintext -d '{"snapshot": "<frozen_snapshot>"}' localhost:50051 morodb.v1.MoroDB/RemoveSnapshotFreeze
 ```
 
 Explain a filter:

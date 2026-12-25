@@ -322,20 +322,14 @@ func TestList_Version(t *testing.T) {
 	require.EqualValues(t, 3, set.Version)
 
 	count = 0
-	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(SnapshotRead{
-		MaxVersion: 3,
-		ServerTime: time.Now().UTC().Truncate(time.Second),
-	})) {
+	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(types.NewSnapshotRead(3, firstDb.objectStorageClient.ServerTime()))) {
 		require.NoError(t, err)
 		count++
 	}
 	require.Equal(t, 12, count)
 
 	count = 0
-	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(SnapshotRead{
-		MaxVersion: 2,
-		ServerTime: time.Now().UTC().Truncate(time.Second),
-	})) {
+	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(types.NewSnapshotRead(2, firstDb.objectStorageClient.ServerTime()))) {
 		require.NoError(t, err)
 		count++
 	}
@@ -566,20 +560,14 @@ func TestList_AfterCompact(t *testing.T) {
 	require.EqualValues(t, 4, set.Version)
 
 	count = 0
-	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(SnapshotRead{
-		MaxVersion: 4,
-		ServerTime: time.Now().UTC().Truncate(time.Second),
-	})) {
+	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(types.NewSnapshotRead(4, firstDb.objectStorageClient.ServerTime()))) {
 		require.NoError(t, err)
 		count++
 	}
 	require.Equal(t, 12, count)
 
 	count = 0
-	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(SnapshotRead{
-		MaxVersion: 3,
-		ServerTime: time.Now().UTC().Truncate(time.Second),
-	})) {
+	for _, err = range firstDb.ListKVs(t.Context(), "default", WithListKVSnapshot(types.NewSnapshotRead(3, firstDb.objectStorageClient.ServerTime()))) {
 		require.NoError(t, err)
 		count++
 	}

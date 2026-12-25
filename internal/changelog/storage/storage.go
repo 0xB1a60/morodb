@@ -151,12 +151,12 @@ type LoadedState struct {
 	Blocks []BlockFile
 }
 
-func (s *Storage) Load(ctx context.Context) (LoadedState, error) {
+func (s *Storage) Load(ctx context.Context) (*LoadedState, error) {
 	s.metrics.markRead(ctx)
 
 	rows, err := s.db.QueryContext(ctx, `SELECT field, value FROM metadata`)
 	if err != nil {
-		return LoadedState{}, fmt.Errorf("querying metadata: %w", err)
+		return nil, fmt.Errorf("querying metadata: %w", err)
 	}
 
 	values := make(map[string]string)
@@ -165,22 +165,22 @@ func (s *Storage) Load(ctx context.Context) (LoadedState, error) {
 		var value string
 
 		if err = rows.Scan(&field, &value); err != nil {
-			return LoadedState{}, errors.Join(fmt.Errorf("scanning metadata: %w", err), rows.Close())
+			return nil, errors.Join(fmt.Errorf("scanning metadata: %w", err), rows.Close())
 		}
 		values[field] = value
 	}
 
 	if err = rows.Err(); err != nil {
-		return LoadedState{}, fmt.Errorf("iterating metadata: %w", err)
+		return nil, fmt.Errorf("iterating metadata: %w", err)
 	}
 
 	if err = rows.Close(); err != nil {
-		return LoadedState{}, fmt.Errorf("closing rows: %w", err)
+		return nil, fmt.Errorf("closing rows: %w", err)
 	}
 
 	rows, err = s.db.QueryContext(ctx, `SELECT version, value FROM write_timestamps ORDER BY version DESC LIMIT 1000`)
 	if err != nil {
-		return LoadedState{}, fmt.Errorf("querying write_timestamps: %w", err)
+		return nil, fmt.Errorf("querying write_timestamps: %w", err)
 	}
 
 	writeTimestamps := make(map[uint64]time.Time, 1_000)
@@ -189,25 +189,25 @@ func (s *Storage) Load(ctx context.Context) (LoadedState, error) {
 		var value int64
 
 		if err = rows.Scan(&version, &value); err != nil {
-			return LoadedState{}, errors.Join(fmt.Errorf("scanning write_timestamps: %w", err), rows.Close())
+			return nil, errors.Join(fmt.Errorf("scanning write_timestamps: %w", err), rows.Close())
 		}
 		writeTimestamps[version] = time.Unix(value, 0).UTC()
 	}
 
 	if err = rows.Err(); err != nil {
-		return LoadedState{}, fmt.Errorf("iterating write_timestamps: %w", err)
+		return nil, fmt.Errorf("iterating write_timestamps: %w", err)
 	}
 
 	if err = rows.Close(); err != nil {
-		return LoadedState{}, fmt.Errorf("closing rows: %w", err)
+		return nil, fmt.Errorf("closing rows: %w", err)
 	}
 
 	blocks, err := s.GetBlockFiles(ctx)
 	if err != nil {
-		return LoadedState{}, fmt.Errorf("loading block files: %w", err)
+		return nil, fmt.Errorf("loading block files: %w", err)
 	}
 
-	return LoadedState{
+	return &LoadedState{
 		Metadata:        values,
 		WriteTimestamps: writeTimestamps,
 		Blocks:          blocks,

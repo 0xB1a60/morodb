@@ -118,48 +118,43 @@ func TestMcp_ListAndExplain(t *testing.T) {
 	}
 	callTool[lmcp.VersionOutput](t, session, "set_kvs", in)
 
-	for _, tool := range []string{"new_snapshot_read", "new_snapshot_freeze"} {
-		snapshot := callTool[lmcp.Snapshot](t, session, tool, nil)
-		require.NotEmpty(t, snapshot.Id)
-		require.Equal(t, tool == "new_snapshot_freeze", snapshot.Frozen)
-
-		// not visible in the snapshot
-		newKey := "k9_" + tool
-		callTool[lmcp.VersionOutput](t, session, "set_kvs", lmcp.SetKVsInput{
-			Values: []lmcp.KVSet{{Keyspace: ks, Key: newKey, Value: []byte(`{"n":9}`)}},
-		})
-
+	for _, mode := range []string{"", "read", "freeze"} {
 		var keys []string
-		list := lmcp.ListKVsInput{Keyspace: ks, Limit: 2, Filter: "n >= 1 AND n < 9", Snapshot: &snapshot}
+		var frozen *string
+		list := lmcp.ListKVsInput{Keyspace: ks, Limit: 2, Filter: "n >= 1", Snapshot: mode}
 		for {
 			page := callTool[lmcp.ListKVsOutput](t, session, "list_kvs", list)
 			for _, kv := range page.Values {
 				keys = append(keys, kv.Key)
 			}
-			if page.NextStartKey == nil {
+			if page.ContinuationToken == nil {
+				require.Nil(t, page.FrozenSnapshot)
 				break
 			}
-			list.StartKey = *page.NextStartKey
-		}
-		require.Equal(t, []string{"k1", "k2", "k3", "k4"}, keys)
+			require.Equal(t, mode == "freeze", page.FrozenSnapshot != nil)
+			frozen = page.FrozenSnapshot
+			list.ContinuationToken = *page.ContinuationToken
 
-		all := callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks, Snapshot: &snapshot})
-		for _, kv := range all.Values {
-			require.NotEqual(t, newKey, kv.Key)
-		}
-
-		if !snapshot.Frozen {
-			require.Equal(t, snapshot, callTool[lmcp.Snapshot](t, session, "get_snapshot_read", lmcp.SnapshotIdInput{
-				Id: snapshot.Id,
-			}))
-			continue
+			// only visible without a snapshot
+			callTool[lmcp.VersionOutput](t, session, "set_kvs", lmcp.SetKVsInput{
+				Values: []lmcp.KVSet{{Keyspace: ks, Key: "k9", Value: []byte(`{"n":9}`)}},
+			})
 		}
 
-		require.Equal(t, snapshot, callTool[lmcp.Snapshot](t, session, "get_snapshot_freeze", lmcp.SnapshotIdInput{Id: snapshot.Id}))
+		expected := []string{"k1", "k2", "k3", "k4"}
+		if mode == "" {
+			expected = append(expected, "k9")
+		}
+		require.Equal(t, expected, keys)
 
-		remove := lmcp.SnapshotIdInput{Id: snapshot.Id}
-		callTool[lmcp.EmptyOutput](t, session, "remove_snapshot_freeze", remove)
-		require.Contains(t, callToolErr(t, session, "remove_snapshot_freeze", remove), "not found")
+		callTool[lmcp.VersionOutput](t, session, "set_kvs", lmcp.SetKVsInput{
+			Values: []lmcp.KVSet{{Keyspace: ks, Key: "k9", IsDeleted: true}},
+		})
+
+		if frozen != nil {
+			// released with the last page
+			require.Contains(t, callToolErr(t, session, "remove_snapshot_freeze", lmcp.SnapshotInput{Snapshot: *frozen}), "not found")
+		}
 	}
 
 	explain := callTool[lmcp.ExplainFilterKVsOutput](t, session, "explain_filter_kvs", lmcp.ExplainFilterKVsInput{
@@ -198,12 +193,12 @@ func TestMcp_Server(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{
 		"list_keyspaces", "exist_kvs", "get_kvs", "list_kvs", "set_kvs", "explain_filter_kvs",
-		"new_snapshot_read", "get_snapshot_read", "new_snapshot_freeze", "get_snapshot_freeze", "remove_snapshot_freeze",
+		"remove_snapshot_freeze",
 		"get_settings", "set_settings",
 	}, names)
 
 	// clients use the hints to decide when to ask for a permission
-	writeTools := []string{"set_kvs", "new_snapshot_freeze", "get_snapshot_freeze", "remove_snapshot_freeze", "set_settings"}
+	writeTools := []string{"set_kvs", "remove_snapshot_freeze", "set_settings"}
 	for _, tool := range res.Tools {
 		require.NotEmpty(t, tool.Description, tool.Name)
 		require.NotNil(t, tool.Annotations, tool.Name)
@@ -350,7 +345,7 @@ func TestMcp_ListLimit(t *testing.T) {
 
 	empty := callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks})
 	require.Empty(t, empty.Values)
-	require.Nil(t, empty.NextStartKey)
+	require.Nil(t, empty.ContinuationToken)
 
 	in := lmcp.SetKVsInput{}
 	for i := range 101 {
@@ -361,20 +356,19 @@ func TestMcp_ListLimit(t *testing.T) {
 	// 100 is the default
 	page := callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks})
 	require.Len(t, page.Values, 100)
-	require.NotNil(t, page.NextStartKey)
-	require.Equal(t, "k099", *page.NextStartKey)
+	require.NotNil(t, page.ContinuationToken)
 
-	page = callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks, StartKey: *page.NextStartKey})
+	page = callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks, ContinuationToken: *page.ContinuationToken})
 	require.Len(t, page.Values, 1)
 	require.Equal(t, "k100", page.Values[0].Key)
-	require.Nil(t, page.NextStartKey)
+	require.Nil(t, page.ContinuationToken)
 
 	page = callTool[lmcp.ListKVsOutput](t, session, "list_kvs", lmcp.ListKVsInput{Keyspace: ks, Limit: 1000})
 	require.Len(t, page.Values, 101)
-	require.Nil(t, page.NextStartKey)
+	require.Nil(t, page.ContinuationToken)
 }
 
-// a snapshot can be used on any instance, but it is frozen on each one that used it
+// a snapshot can be used on any instance, but it is frozen on each one that read a page from it
 func TestMcp_SnapshotOnOtherInstance(t *testing.T) {
 	t.Parallel()
 
@@ -382,21 +376,28 @@ func TestMcp_SnapshotOnOtherInstance(t *testing.T) {
 	second := newMcpSession(t, secondInstance)
 	ks := keyspaceName(t)
 
-	setKV(t, firstInstance, "key", map[string]any{"n": 1})
-	read := callTool[lmcp.Snapshot](t, first, "new_snapshot_read", nil)
-	freeze := callTool[lmcp.Snapshot](t, first, "new_snapshot_freeze", nil)
-
-	setKV(t, firstInstance, "key", map[string]any{"n": 2})
-	setKV(t, firstInstance, "new", map[string]any{"n": 2})
-
-	for _, snapshot := range []lmcp.Snapshot{read, freeze} {
-		list := callTool[lmcp.ListKVsOutput](t, second, "list_kvs", lmcp.ListKVsInput{Keyspace: ks, Snapshot: &snapshot})
-		require.Len(t, list.Values, 1)
-		require.Equal(t, `{"n":1}`, string(list.Values[0].Value))
+	for _, key := range []string{"a", "b", "c"} {
+		setKV(t, firstInstance, key, map[string]any{"n": 1})
 	}
 
+	in := lmcp.ListKVsInput{Keyspace: ks, Limit: 1, Snapshot: "freeze"}
+	page := callTool[lmcp.ListKVsOutput](t, first, "list_kvs", in)
+	require.NotNil(t, page.ContinuationToken)
+	require.NotNil(t, page.FrozenSnapshot)
+
+	remove := lmcp.SnapshotInput{Snapshot: *page.FrozenSnapshot}
+	require.Contains(t, callToolErr(t, second, "remove_snapshot_freeze", remove), "not found")
+
+	setKV(t, firstInstance, "b", map[string]any{"n": 2})
+
+	in.ContinuationToken = *page.ContinuationToken
+	page = callTool[lmcp.ListKVsOutput](t, second, "list_kvs", in)
+	require.Len(t, page.Values, 1)
+	require.Equal(t, `{"n":1}`, string(page.Values[0].Value))
+	require.Equal(t, remove.Snapshot, *page.FrozenSnapshot)
+
 	for _, session := range []*mcp.ClientSession{first, second} {
-		callTool[lmcp.EmptyOutput](t, session, "remove_snapshot_freeze", lmcp.SnapshotIdInput{Id: freeze.Id})
+		callTool[lmcp.EmptyOutput](t, session, "remove_snapshot_freeze", remove)
 	}
 }
 
@@ -457,14 +458,10 @@ func TestMcp_InvalidInput(t *testing.T) {
 		{"delete with value", "set_kvs", set(lmcp.KVSet{Keyspace: "a", Key: "b", Value: value, IsDeleted: true}), "value must not be set"},
 		{"delete new", "set_kvs", set(lmcp.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, ExpectedVersion: new(uint64(0))}), "must be greater than zero"},
 
-		{"snapshot no id", "get_snapshot_read", lmcp.SnapshotIdInput{}, "id must not be empty"},
-		{"snapshot invalid", "get_snapshot_read", lmcp.SnapshotIdInput{Id: "unknown"}, "invalid id"},
-		{"list snapshot no id", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", Snapshot: &lmcp.Snapshot{Frozen: true}}, "snapshot id must not be empty"},
-		{"list snapshot invalid", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", Snapshot: &lmcp.Snapshot{Id: "unknown"}}, "invalid id"},
-		{"freeze no id", "get_snapshot_freeze", lmcp.SnapshotIdInput{}, "id must not be empty"},
-		{"freeze invalid", "get_snapshot_freeze", lmcp.SnapshotIdInput{Id: "unknown"}, "invalid id"},
-		{"list freeze invalid", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", Snapshot: &lmcp.Snapshot{Id: "unknown", Frozen: true}}, "invalid id"},
-		{"freeze unknown", "remove_snapshot_freeze", lmcp.SnapshotIdInput{Id: "unknown"}, "not found"},
+		{"list snapshot", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", Snapshot: "abc"}, "snapshot must be one of read, freeze"},
+		{"list token", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", ContinuationToken: "abc"}, "parsing continuation token"},
+		{"list token and start key", "list_kvs", lmcp.ListKVsInput{Keyspace: "a", StartKey: "a", ContinuationToken: "abc"}, "cannot be combined"},
+		{"remove freeze invalid", "remove_snapshot_freeze", lmcp.SnapshotInput{Snapshot: "unknown"}, "invalid snapshot"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Contains(t, callToolErr(t, session, tc.tool, tc.args), tc.expected)

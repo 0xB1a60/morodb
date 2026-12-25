@@ -127,27 +127,24 @@ Watches have strict resource-consumption requirements. In particular, stale or l
 - A watch has no goroutine of its own. One goroutine polls and sends to every watch, and another closes the ones that time out, so an idle watch only takes memory.
 - Changes made by other instances are discovered by polling, every 5 seconds by default.
 
-### Snapshot Read & Freeze
+### Snapshots
 
 By default, listing data in multiple parts does not provide snapshot isolation. Changes occurring between requests may affect subsequent results.
 
-Two mechanisms are available:
+A snapshot is a version of the database and the server time it was taken at. Listing from it ensures that all requests observe the same state, on any instance. It is an opaque value, which can be stored or sent as text.
 
-**Snapshot Read**
+A snapshot becomes too old once a compaction runs after it was taken, as the compaction removes the keys that expired before it. Freeze the snapshot to prevent this.
 
-Allows clients to list data consistently against a specific database version, ensuring that subsequent requests observe the same logical snapshot.
+**Freezing a snapshot**
 
-A snapshot read stops being valid once a compaction runs after it was taken, as the compaction removes the keys that expired before it. Use a snapshot freeze to prevent this.
+Prevents compaction from progressing beyond the snapshot. This allows clients to perform long-running scans without losing access to the underlying historical state.
 
-**Snapshot Freeze**
+- A freeze is not permanent. By default it expires 15 minutes after the snapshot was last frozen. Freezing it again extends it, reading from it does not.
+- A snapshot cannot be frozen while a compaction is running.
+- A freeze is held by every instance the snapshot was frozen on. Removing it releases it only on the instance that removes it, the others hold it until it expires.
+- All copies of a snapshot share its freeze.
 
-Provides the same consistent-read behavior but additionally prevents compaction from progressing beyond the frozen version.
-
-This allows clients to perform long-running scans without losing access to the underlying historical state.
-
-- A snapshot freeze is not permanent. By default it expires 15 minutes after it was last used, as every use extends it.
-- A snapshot freeze cannot be created while a compaction is running.
-- A snapshot freeze is held by every instance it was used on. Removing it releases it only on the instance that removes it, the others hold it until it expires.
+Library users create, freeze and release snapshots themselves. Over HTTP, gRPC and MCP this is a part of listing: the first page takes the snapshot, the continuation token carries it, every page extends the freeze and the last one releases it. A client only has to release the freeze when it stops earlier.
 
 ### Write Timestamp
 

@@ -35,12 +35,12 @@ type modelValue struct {
 type modelState map[types.KVGet]modelValue
 
 type modelSnapshot struct {
-	read  SnapshotRead
+	read  types.SnapshotRead
 	state modelState
 
-	// only for a freeze, it is held by the instance that made it
-	freezeId *string
-	owner    int
+	// a freeze is held by the instance that made it
+	frozen bool
+	owner  int
 }
 
 // modelCheck runs random operations on instances sharing one object storage, next to a map that does the same.
@@ -395,7 +395,7 @@ func (m *modelCheck) list() {
 	m.checkList(i, m.state, keyspace, startKey, minN, nil)
 }
 
-func (m *modelCheck) checkList(i int, state modelState, keyspace string, startKey *string, minN *int, snapshot *SnapshotRead) {
+func (m *modelCheck) checkList(i int, state modelState, keyspace string, startKey *string, minN *int, snapshot *types.SnapshotRead) {
 	var opts []ListKVOption
 	if startKey != nil {
 		opts = append(opts, WithListKVStartKey(*startKey))
@@ -433,17 +433,15 @@ func (m *modelCheck) takeSnapshot() {
 	isFreeze := m.rnd.IntN(2) == 0
 	m.logf("take snapshot on %d, freeze: %t", i, isFreeze)
 
-	snapshot := modelSnapshot{state: maps.Clone(m.state), owner: i}
+	snapshot := modelSnapshot{state: maps.Clone(m.state), owner: i, frozen: isFreeze}
 
-	var read *SnapshotRead
-	var err error
 	if isFreeze {
-		read, snapshot.freezeId, err = m.dbs[i].NewSnapshotFreeze(m.t.Context())
+		snapshot.read = newFrozenSnapshot(m.t, m.dbs[i])
 	} else {
-		read, _, err = m.dbs[i].NewSnapshotRead(m.t.Context())
+		read, err := m.dbs[i].NewSnapshot(m.t.Context())
+		require.NoError(m.t, err)
+		snapshot.read = *read
 	}
-	require.NoError(m.t, err)
-	snapshot.read = *read
 
 	m.snapshots = append(m.snapshots, snapshot)
 }
@@ -455,7 +453,7 @@ func (m *modelCheck) readSnapshot() {
 	}
 	i, keyspace := m.instance(), m.keyspace()
 	snapshot := m.snapshots[m.rnd.IntN(len(m.snapshots))]
-	m.logf("read snapshot %d on %d: %s, freeze: %t", snapshot.read.MaxVersion, i, keyspace, snapshot.freezeId != nil)
+	m.logf("read snapshot %d on %d: %s, freeze: %t", snapshot.read.Version(), i, keyspace, snapshot.frozen)
 	m.checkList(i, snapshot.state, keyspace, nil, nil, &snapshot.read)
 }
 
@@ -465,16 +463,10 @@ func (m *modelCheck) dropSnapshot() {
 	}
 	index := m.rnd.IntN(len(m.snapshots))
 	snapshot := m.snapshots[index]
-	m.logf("drop snapshot %d, freeze: %t", snapshot.read.MaxVersion, snapshot.freezeId != nil)
+	m.logf("drop snapshot %d, freeze: %t", snapshot.read.Version(), snapshot.frozen)
 
-	if snapshot.freezeId != nil {
-		require.NoError(m.t, m.dbs[snapshot.owner].RemoveSnapshotFreeze(m.t.Context(), *snapshot.freezeId))
-
-		// the same version and second give the same freeze
-		m.snapshots = slices.DeleteFunc(m.snapshots, func(other modelSnapshot) bool {
-			return other.freezeId != nil && other.owner == snapshot.owner && *other.freezeId == *snapshot.freezeId
-		})
-		return
+	if snapshot.frozen {
+		require.NoError(m.t, m.dbs[snapshot.owner].RemoveSnapshotFreeze(m.t.Context(), snapshot.read))
 	}
 	m.snapshots = slices.Delete(m.snapshots, index, index+1)
 }
@@ -530,7 +522,7 @@ func (m *modelCheck) compacted() {
 
 	// a snapshot that is not frozen ends with a compaction
 	m.snapshots = slices.DeleteFunc(m.snapshots, func(snapshot modelSnapshot) bool {
-		return snapshot.freezeId == nil
+		return !snapshot.frozen
 	})
 }
 
@@ -558,7 +550,7 @@ func (m *modelCheck) reopen() {
 
 	// its freezes are released
 	m.snapshots = slices.DeleteFunc(m.snapshots, func(snapshot modelSnapshot) bool {
-		return snapshot.freezeId != nil && snapshot.owner == i
+		return snapshot.frozen && snapshot.owner == i
 	})
 	m.checkAll(i)
 }

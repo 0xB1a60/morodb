@@ -7,26 +7,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/0xB1a60/morodb/internal/locker"
-	"github.com/0xB1a60/morodb/internal/snapshot"
+	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
 var ErrNotFound = fmt.Errorf("snapshot freeze not found")
 
 // Client keeps the snapshot freezes in use and holds the locker's snapshot freeze
 // at the lowest version and the earliest server time among them.
-// A freeze that GetOrAdd does not extend within the expire duration is dropped.
+// A freeze that Freeze does not extend within the expire duration is dropped.
 type Client struct {
 	lockerClient *locker.Client
 
 	mu      sync.Mutex
-	freezes map[string]SnapshotFreeze
+	freezes map[uuid.UUID]snapshotFreeze
 
 	expireDuration time.Duration
-
-	// the point last given to the locker, only the run goroutine uses them, so mu does not guard them
-	sentVersion    uint64
-	sentServerTime time.Time
 
 	refreshCh chan struct{}
 
@@ -34,18 +32,17 @@ type Client struct {
 	stopped chan struct{}
 }
 
-type SnapshotFreeze struct {
-	Id         string
-	Version    uint64
-	ServerTime time.Time
+type snapshotFreeze struct {
+	version    uint64
+	serverTime time.Time
 
-	LastRefresh time.Time
+	lastRefresh time.Time
 }
 
 func New(lockerClient *locker.Client, expireDuration time.Duration) *Client {
 	c := &Client{
 		lockerClient:   lockerClient,
-		freezes:        make(map[string]SnapshotFreeze),
+		freezes:        make(map[uuid.UUID]snapshotFreeze),
 		expireDuration: expireDuration,
 		refreshCh:      make(chan struct{}, 1),
 		stopCh:         make(chan struct{}),
@@ -85,28 +82,26 @@ func (c *Client) schedule() {
 func (c *Client) refresh() {
 	now := time.Now()
 
+	// held until the locker has the point, otherwise a freeze acquired in between would be overwritten or released
 	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	if len(c.freezes) == 0 {
-		c.mu.Unlock()
 		c.lockerClient.RemoveSnapshotFreeze()
 		return
 	}
 
 	countBefore := len(c.freezes)
-	maps.DeleteFunc(c.freezes, func(_ string, freeze SnapshotFreeze) bool {
-		return now.After(freeze.LastRefresh.Add(c.expireDuration))
+	maps.DeleteFunc(c.freezes, func(_ uuid.UUID, freeze snapshotFreeze) bool {
+		return now.After(freeze.lastRefresh.Add(c.expireDuration))
 	})
 	droppedExpired := len(c.freezes) < countBefore
 
 	lowestVersion, earliestServerTime, ok := lowestPoint(c.freezes)
-	c.mu.Unlock()
-
 	if ok {
-		if c.sentVersion != lowestVersion || !c.sentServerTime.Equal(earliestServerTime) {
-			c.lockerClient.UpdateSnapshotFreeze(lowestVersion, earliestServerTime)
-			c.sentVersion = lowestVersion
-			c.sentServerTime = earliestServerTime
-		}
+		// always given, as acquiring a freeze lowers the point of the locker too, and that freeze can already be removed.
+		// The locker ignores a point it already has
+		c.lockerClient.UpdateSnapshotFreeze(lowestVersion, earliestServerTime)
 	}
 
 	if droppedExpired {
@@ -115,17 +110,17 @@ func (c *Client) refresh() {
 }
 
 // lowestPoint returns the lowest version and the earliest server time of the freezes, ok is false when there are none.
-// They are separate minimums: a freeze created from an id can pair any version with any time.
-func lowestPoint(freezes map[string]SnapshotFreeze) (uint64, time.Time, bool) {
+// They are separate minimums: a snapshot decoded from text can pair any version with any time.
+func lowestPoint(freezes map[uuid.UUID]snapshotFreeze) (uint64, time.Time, bool) {
 	var lowestVersion uint64
 	var earliestServerTime time.Time
 	found := false
 	for _, freeze := range freezes {
-		if !found || freeze.Version < lowestVersion {
-			lowestVersion = freeze.Version
+		if !found || freeze.version < lowestVersion {
+			lowestVersion = freeze.version
 		}
-		if !found || freeze.ServerTime.Before(earliestServerTime) {
-			earliestServerTime = freeze.ServerTime
+		if !found || freeze.serverTime.Before(earliestServerTime) {
+			earliestServerTime = freeze.serverTime
 		}
 		found = true
 	}
@@ -140,57 +135,35 @@ func (c *Client) requestRefresh() {
 	}
 }
 
-// GetOrAdd returns the freeze of id and extends it from now,
-// or decodes id and acquires a new freeze in the locker.
-func (c *Client) GetOrAdd(ctx context.Context, id string) (*SnapshotFreeze, error) {
-	c.mu.Lock()
-	freeze, ok := c.freezes[id]
-	if ok {
-		// a freeze in use must not expire, extend it from now
-		freeze.LastRefresh = time.Now()
-		c.freezes[id] = freeze
-	}
-	c.mu.Unlock()
-
-	if ok {
-		return &freeze, nil
-	}
-
+// Freeze extends the freeze of the snapshot from now, or acquires one in the locker when it is not held.
+// It returns whether the freeze was acquired by this call.
+func (c *Client) Freeze(ctx context.Context, s types.SnapshotRead) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	version, serverTime, err := snapshot.Decode(id)
-	if err != nil {
-		return nil, fmt.Errorf("decoding id %q: %w", id, err)
+	if freeze, ok := c.freezes[s.Id()]; ok {
+		freeze.lastRefresh = time.Now()
+		c.freezes[s.Id()] = freeze
+		return false, nil
 	}
 
-	if err := c.lockerClient.AcquireSnapshotFreeze(ctx, version, serverTime); err != nil {
-		return nil, fmt.Errorf("setting snapshot freeze version: %w", err)
+	if err := c.lockerClient.AcquireSnapshotFreeze(ctx, s.Version(), s.ServerTime()); err != nil {
+		return false, fmt.Errorf("acquiring snapshot freeze: %w", err)
 	}
 
-	freeze = SnapshotFreeze{
-		Id:          id,
-		Version:     version,
-		ServerTime:  serverTime,
-		LastRefresh: time.Now(),
+	c.freezes[s.Id()] = snapshotFreeze{
+		version:     s.Version(),
+		serverTime:  s.ServerTime(),
+		lastRefresh: time.Now(),
 	}
-
-	c.freezes[id] = freeze
 
 	c.requestRefresh()
-
-	return &freeze, nil
-}
-
-// Add freezes the snapshot at version and serverTime, its id is encoded from both.
-func (c *Client) Add(ctx context.Context, version uint64, serverTime time.Time) (*SnapshotFreeze, error) {
-	id := snapshot.Encode(version, serverTime)
-	return c.GetOrAdd(ctx, id)
+	return true, nil
 }
 
 // Remove drops the freeze of id. The locker's freeze is released only when it was the last one,
-// otherwise the next refresh raises the frozen point.
-func (c *Client) Remove(id string) error {
+// otherwise a refresh raises the frozen point.
+func (c *Client) Remove(id uuid.UUID) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -201,7 +174,9 @@ func (c *Client) Remove(id string) error {
 
 	if len(c.freezes) == 0 {
 		c.lockerClient.RemoveSnapshotFreeze()
+		return nil
 	}
+	c.requestRefresh()
 	return nil
 }
 

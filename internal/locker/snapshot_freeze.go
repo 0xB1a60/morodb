@@ -28,7 +28,7 @@ func (f frozenPoint) equal(other frozenPoint) bool {
 // returning, it fails with ErrCompactionRunning when a compaction already holds the maintenance lock
 func (c *Client) AcquireSnapshotFreeze(ctx context.Context, version uint64, serverTime time.Time) error {
 	// the freezes already held keep the compaction back too, the version and the time are lowered separately,
-	// as freezes are created from ids, a lower version does not have to come with an earlier time
+	// as snapshots are decoded from text, a lower version does not have to come with an earlier time
 	next := frozenPoint{version: version, serverTime: serverTime}
 	current := c.currentSnapshotFreeze.Load()
 	if current != nil {

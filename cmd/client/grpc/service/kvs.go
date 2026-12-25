@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
+	"github.com/0xB1a60/morodb/cmd/client/listing"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb"
@@ -82,7 +83,19 @@ func (s *Service) GetKVs(ctx context.Context, req *morodbv1.GetKVsRequest) (*mor
 }
 
 func (s *Service) ListKVs(req *morodbv1.ListKVsRequest, stream grpc.ServerStreamingServer[morodbv1.ListKVsResponse]) error {
-	ctx := stream.Context()
+	if req.StartKey != nil && req.ContinuationToken != nil {
+		return status.Error(codes.InvalidArgument, "start_key cannot be combined with continuation_token")
+	}
+
+	snapshotMode, err := toSnapshotMode(req.GetSnapshotMode())
+	if err != nil {
+		return err
+	}
+
+	pageReq, err := listing.Parse(snapshotMode, req.ContinuationToken)
+	if err != nil {
+		return err
+	}
 
 	var opts []morodb.ListKVOption
 	if req.StartKey != nil {
@@ -90,28 +103,34 @@ func (s *Service) ListKVs(req *morodbv1.ListKVsRequest, stream grpc.ServerStream
 	}
 
 	if req.Filter != nil {
-		filter, err := parseFilter(req.GetFilter())
-		if err != nil {
-			return err
+		filter, filterErr := parseFilter(req.GetFilter())
+		if filterErr != nil {
+			return filterErr
 		}
 		opts = append(opts, morodb.WithListKVValueFilter(*filter))
 	}
 
-	if req.GetSnapshot() != nil {
-		sr, err := s.resolveSnapshot(ctx, req.GetSnapshot())
-		if err != nil {
-			return err
-		}
-		opts = append(opts, morodb.WithListKVSnapshot(*sr))
+	ctx := stream.Context()
+	page, err := pageReq.Begin(ctx, s.db)
+	if err != nil {
+		return err
 	}
 
+	if err = s.sendPage(req, stream, page, append(opts, page.Options()...)); err != nil {
+		page.Abort(ctx)
+		return err
+	}
+	return nil
+}
+
+func (s *Service) sendPage(req *morodbv1.ListKVsRequest, stream grpc.ServerStreamingServer[morodbv1.ListKVsResponse], page *listing.Page, opts []morodb.ListKVOption) error {
 	var sent uint64
-	for kv, err := range s.db.ListKVs(ctx, req.GetKeyspace(), opts...) {
+	for kv, err := range s.db.ListKVs(stream.Context(), req.GetKeyspace(), opts...) {
 		if err != nil {
 			return err
 		}
 
-		if err = stream.Send(&morodbv1.ListKVsResponse{
+		res := &morodbv1.ListKVsResponse{
 			Value: &morodbv1.KV{
 				Keyspace:  kv.Keyspace,
 				Key:       kv.Key,
@@ -119,17 +138,39 @@ func (s *Service) ListKVs(req *morodbv1.ListKVsRequest, stream grpc.ServerStream
 				Version:   kv.Version,
 				ExpiresAt: toTimestamp(kv.ExpiresAt),
 			},
-		}); err != nil {
-			return err
 		}
 
 		sent++
 		// a limit of 0 is never reached, so it means no limit
-		if sent == req.GetLimit() {
-			break
+		if sent != req.GetLimit() {
+			if err = stream.Send(res); err != nil {
+				return err
+			}
+			continue
 		}
+
+		next, err := page.EndFull(kv.Key)
+		if err != nil {
+			return err
+		}
+		res.ContinuationToken = &next.ContinuationToken
+		res.FrozenSnapshot = next.FrozenSnapshot
+		return stream.Send(res)
 	}
-	return nil
+	return page.EndLast(stream.Context())
+}
+
+func toSnapshotMode(mode morodbv1.SnapshotMode) (*string, error) {
+	switch mode {
+	case morodbv1.SnapshotMode_SNAPSHOT_MODE_UNSPECIFIED:
+		return nil, nil
+	case morodbv1.SnapshotMode_SNAPSHOT_MODE_READ:
+		return new(listing.SnapshotRead), nil
+	case morodbv1.SnapshotMode_SNAPSHOT_MODE_FREEZE:
+		return new(listing.SnapshotFreeze), nil
+	default:
+		return nil, status.Errorf(codes.InvalidArgument, "unknown snapshot_mode: %d", mode)
+	}
 }
 
 func (s *Service) SetKVs(ctx context.Context, req *morodbv1.SetKVsRequest) (*morodbv1.SetKVsResponse, error) {

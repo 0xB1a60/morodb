@@ -32,10 +32,7 @@ import (
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
-var (
-	ErrClosed       = fmt.Errorf("closed")
-	ErrCannotKeepUp = changewatcher.ErrCannotKeepUp
-)
+var ErrClosed = fmt.Errorf("closed")
 
 type Database interface {
 	ListKeyspaces(ctx context.Context, opts ...ListKeyspacesOption) ([]Keyspace, error)
@@ -48,12 +45,9 @@ type Database interface {
 	CompareAndSetKVs(ctx context.Context, keys []types.KVGet, applyFunc func([]types.KV) ([]types.KVCompareAndSet, error)) (*SetResult, error)
 	ExplainFilterKVs(ctx context.Context, filter jqf.Filter, keys []types.KVGet, opts ...ExplainFilterOption) ([]types.TracedKV, error)
 
-	NewSnapshotRead(ctx context.Context) (*SnapshotRead, *string, error)
-	GetSnapshotRead(ctx context.Context, id string) (*SnapshotRead, error)
-
-	NewSnapshotFreeze(ctx context.Context) (*SnapshotRead, *string, error)
-	GetSnapshotFreeze(ctx context.Context, id string) (*SnapshotRead, error)
-	RemoveSnapshotFreeze(ctx context.Context, id string) error
+	NewSnapshot(ctx context.Context) (*types.SnapshotRead, error)
+	FreezeSnapshot(ctx context.Context, s types.SnapshotRead) error
+	RemoveSnapshotFreeze(ctx context.Context, s types.SnapshotRead) error
 
 	RunCompaction(ctx context.Context, cfg types.CompactionConfig) (*types.CompactionResult, error)
 	RunGarbageCollection(ctx context.Context) (*types.GarbageCollectionResult, error)
