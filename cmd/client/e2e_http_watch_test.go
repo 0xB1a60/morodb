@@ -41,7 +41,9 @@ type watcher struct {
 
 	mu      sync.Mutex
 	changes []endpoints.WatchKV
-	err     error
+	// snapshot is the last one, only received when keys are watched
+	snapshot string
+	err      error
 
 	// changes up to this version are not interesting to the test
 	ignoreVersion uint64
@@ -53,34 +55,7 @@ type watcher struct {
 func newWatcher(t *testing.T, tc watchTestCase, path string, probeKey string, probeValue any) *watcher {
 	t.Helper()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	w := &watcher{
-		keyspace: keyspaceName(t),
-		cancel:   cancel,
-		done:     make(chan struct{}),
-	}
-
-	target := instanceEndpoint(firstInstance) + "/kvs/watch" + path
-	go func() {
-		defer close(w.done)
-
-		var err error
-		if tc == sseTestCase {
-			err = w.readSSE(ctx, target)
-		} else {
-			err = w.readWebsocket(ctx, target)
-		}
-
-		// the test is done
-		if ctx.Err() != nil {
-			return
-		}
-
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		w.err = fmt.Errorf("watch ended: %w", err)
-	}()
-	t.Cleanup(w.stop)
+	w := startWatcher(t, tc, firstInstance, path, nil)
 
 	deadline := time.Now().Add(watchTimeout)
 	for {
@@ -99,15 +74,53 @@ func newWatcher(t *testing.T, tc watchTestCase, path string, probeKey string, pr
 	}
 }
 
+// startWatcher does not wait until changes are being received
+func startWatcher(t *testing.T, tc watchTestCase, si serverInstance, path string, header http.Header) *watcher {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	w := &watcher{
+		keyspace: keyspaceName(t),
+		cancel:   cancel,
+		done:     make(chan struct{}),
+	}
+
+	target := instanceEndpoint(si) + "/kvs/watch" + path
+	go func() {
+		defer close(w.done)
+
+		var err error
+		if tc == sseTestCase {
+			err = w.readSSE(ctx, target, header)
+		} else {
+			err = w.readWebsocket(ctx, target, header)
+		}
+
+		// the test is done
+		if ctx.Err() != nil {
+			return
+		}
+
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.err = fmt.Errorf("watch ended: %w", err)
+	}()
+	t.Cleanup(w.stop)
+	return w
+}
+
 func (w *watcher) stop() {
 	w.cancel()
 	<-w.done
 }
 
-func (w *watcher) readSSE(ctx context.Context, target string) error {
+func (w *watcher) readSSE(ctx context.Context, target string, header http.Header) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return err
+	}
+	for name, values := range header {
+		req.Header[http.CanonicalHeaderKey(name)] = values
 	}
 
 	res, err := http.DefaultClient.Do(req)
@@ -145,6 +158,10 @@ func (w *watcher) readSSE(ctx context.Context, target string) error {
 			event = ""
 			continue
 		}
+		if event == "snapshot" {
+			w.setSnapshot(data)
+			continue
+		}
 		if event != "change" {
 			return fmt.Errorf("unexpected event %q: %s", event, data)
 		}
@@ -157,8 +174,8 @@ func (w *watcher) readSSE(ctx context.Context, target string) error {
 	}
 }
 
-func (w *watcher) readWebsocket(ctx context.Context, target string) error {
-	conn, _, err := websocket.Dial(ctx, strings.Replace(target, "http", "ws", 1), nil)
+func (w *watcher) readWebsocket(ctx context.Context, target string, header http.Header) error {
+	conn, _, err := websocket.Dial(ctx, strings.Replace(target, "http", "ws", 1), &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		return err
 	}
@@ -173,12 +190,30 @@ func (w *watcher) readWebsocket(ctx context.Context, target string) error {
 			return err
 		}
 
+		if msg[0] == '{' {
+			var res endpoints.WatchSnapshot
+			if err = sonic.Unmarshal(msg, &res); err != nil {
+				return fmt.Errorf("parsing %s: %w", msg, err)
+			}
+			if res.Snapshot == "" {
+				return fmt.Errorf("unexpected message: %s", msg)
+			}
+			w.setSnapshot(res.Snapshot)
+			continue
+		}
+
 		var changes []endpoints.WatchKV
 		if err = sonic.Unmarshal(msg, &changes); err != nil {
 			return fmt.Errorf("parsing %s: %w", msg, err)
 		}
 		w.add(changes...)
 	}
+}
+
+func (w *watcher) setSnapshot(snapshot string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.snapshot = snapshot
 }
 
 func (w *watcher) add(changes ...endpoints.WatchKV) {
@@ -481,6 +516,39 @@ func TestWatch_IncludeInitial(t *testing.T) {
 		require.Len(t, initial, 2)
 		requireChange(t, initial[0], a, `{"n":1}`)
 		requireChange(t, initial[1], b, `{"n":2}`)
+	})
+}
+
+// the changes made while no instance was watched for them are received from the other instance
+func TestWatch_Resume(t *testing.T) {
+	forEachTransport(t, func(t *testing.T, tc watchTestCase) {
+		ks := keyspaceName(t)
+		path := fmt.Sprintf("?%s=a&%s=b", ks, ks)
+		w := newWatcher(t, tc, path, "a", map[string]any{"n": 0})
+
+		// the snapshot is sent after the changes, so it can still be on its way
+		var snapshot string
+		require.Eventually(t, func() bool {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			snapshot = w.snapshot
+			return snapshot != ""
+		}, watchTimeout, 50*time.Millisecond)
+		w.stop()
+
+		a := setKV(t, firstInstance, "a", map[string]any{"n": 1})
+		setKV(t, firstInstance, "other", map[string]any{"n": 1})
+		b := setKV(t, secondInstance, "b", map[string]any{"n": 2})
+
+		resumed := startWatcher(t, tc, secondInstance, path, http.Header{"X-SNAPSHOT": {snapshot}})
+		resumed.ignoreVersion = w.ignoreVersion
+
+		changes := resumed.take(t, 2)
+		requireChange(t, changes["a"], a, `{"n":1}`)
+		requireChange(t, changes["b"], b, `{"n":2}`)
+
+		a = deleteKV(t, firstInstance, "a")
+		requireDeleted(t, resumed.take(t, 1)["a"], a)
 	})
 }
 

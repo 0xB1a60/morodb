@@ -371,48 +371,47 @@ func (c *Client) Sync() (StorageMetadata, error) {
 		c.metrics.setChangelog(c.currentChangelog)
 	}
 
-	if isEmpty {
-		if currentCl.Version == 0 {
-			mc := MetadataChange{
-				SettingsCompression: new(true),
-				SettingsBlockIndex:  new(true),
-			}
-
-			_, err := c.Set(processChangesCtx, true, &currentCl.Version, nil, &mc, nil, true)
-			if err != nil && !errors.Is(err, ErrConflict) {
-				return StorageMetadata{}, fmt.Errorf("writing base: %w", err)
-			}
-
-			// the log is not here when another instance wrote the first changelog first, then its metadata is applied
-			// instead of our own, or on Windows, where Set does not keep it. Otherwise nothing is downloaded
-			firstMc, err := c.downloadChange(processChangesCtx, 1)
-			if err != nil {
-				return StorageMetadata{}, fmt.Errorf("downloading first changelog: %w", err)
-			}
-
-			c.currentChangelog.ApplyChange(*firstMc)
-			c.currentChangelog.Version = 1
-			c.latestChangelogVersion.Store(c.currentChangelog.Version)
-			c.latestChangelogSettings.Store(new(c.currentChangelog.Settings))
-
-			filePath := LogPath(1)
-
-			if err = c.storage.Add(processChangesCtx, c.vfsClient.Resolve(filePath), false); err != nil {
-				return StorageMetadata{}, fmt.Errorf("adding first changelog: %w", err)
-			}
-
-			if err = c.storage.MarkLoadedWithVersion(processChangesCtx, 1); err != nil {
-				return StorageMetadata{}, fmt.Errorf("marking loaded with version 1: %w", err)
-			}
-
-			if err = c.vfsClient.Remove(filePath); err != nil {
-				return StorageMetadata{}, fmt.Errorf("cleaning first version: %w", err)
-			}
-			c.pendingMetadata.Delete(EncodePosition(1))
+	if isEmpty && currentCl.Version == 0 {
+		mc := MetadataChange{
+			SettingsCompression: new(true),
+			SettingsBlockIndex:  new(true),
 		}
-		return c.currentChangelog, nil
+
+		_, err := c.Set(processChangesCtx, true, &currentCl.Version, nil, &mc, nil, true)
+		if err != nil && !errors.Is(err, ErrConflict) {
+			return StorageMetadata{}, fmt.Errorf("writing base: %w", err)
+		}
+
+		// the log is not here when another instance wrote the first changelog first, then its metadata is applied
+		// instead of our own, or on Windows, where Set does not keep it. Otherwise nothing is downloaded
+		firstMc, err := c.downloadChange(processChangesCtx, 1)
+		if err != nil {
+			return StorageMetadata{}, fmt.Errorf("downloading first changelog: %w", err)
+		}
+
+		c.currentChangelog.ApplyChange(*firstMc)
+		c.currentChangelog.Version = 1
+		c.latestChangelogVersion.Store(c.currentChangelog.Version)
+		c.latestChangelogSettings.Store(new(c.currentChangelog.Settings))
+
+		filePath := LogPath(1)
+
+		if err = c.storage.Add(processChangesCtx, c.vfsClient.Resolve(filePath), false); err != nil {
+			return StorageMetadata{}, fmt.Errorf("adding first changelog: %w", err)
+		}
+
+		if err = c.storage.MarkLoadedWithVersion(processChangesCtx, 1); err != nil {
+			return StorageMetadata{}, fmt.Errorf("marking loaded with version 1: %w", err)
+		}
+
+		if err = c.vfsClient.Remove(filePath); err != nil {
+			return StorageMetadata{}, fmt.Errorf("cleaning first version: %w", err)
+		}
+		c.pendingMetadata.Delete(EncodePosition(1))
 	}
 
+	// in the first sync even when there are no changes: the database is still being opened then,
+	// so nothing is reading the removed versions
 	c.initialMaintenanceRun.Do(func() {
 		if err := c.storage.Optimize(processChangesCtx, c.currentChangelog.LowVersion); err != nil {
 			c.initialMaintenanceErr = fmt.Errorf("optimizing replay log: %w", err)

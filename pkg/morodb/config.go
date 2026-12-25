@@ -39,8 +39,9 @@ type SetBatchConfig struct {
 }
 
 type WatcherConfig struct {
-	PullInterval time.Duration
-	SendTimeout  time.Duration
+	PullInterval         time.Duration
+	SendTimeout          time.Duration
+	IdleSnapshotInterval time.Duration
 }
 
 type SnapshotFreezeConfig struct {
@@ -80,6 +81,8 @@ type OpenConfig struct {
 	// used for testing
 	customObjectStorageClient objectstorage.Client
 	customMetricProvider      metric.MeterProvider
+	// disables Validate, so that tests can use custom values that it rejects
+	customSkipConfigValidation bool
 }
 
 func (o *OpenConfig) ApplyDefaults() error {
@@ -115,8 +118,9 @@ func (o *OpenConfig) ApplyDefaults() error {
 
 	if o.Watcher == nil {
 		o.Watcher = &WatcherConfig{
-			PullInterval: 5 * time.Second,
-			SendTimeout:  5 * time.Second,
+			PullInterval:         5 * time.Second,
+			SendTimeout:          5 * time.Second,
+			IdleSnapshotInterval: 5 * time.Minute,
 		}
 	}
 
@@ -158,6 +162,7 @@ func (o *OpenConfig) Validate() error {
 		{name: "set batch interval", current: o.SetBatch.Interval, min: time.Second},
 		{name: "watcher pull interval", current: o.Watcher.PullInterval},
 		{name: "watcher send timeout", current: o.Watcher.SendTimeout, min: time.Second},
+		{name: "watcher idle snapshot interval", current: o.Watcher.IdleSnapshotInterval, min: time.Minute},
 		{name: "snapshot freeze expire duration", current: o.SnapshotFreeze.ExpireDuration, min: time.Minute},
 		{name: "local storage replay upkeep interval", current: o.LocalStorage.ReplayUpkeepInterval, min: time.Minute},
 	}
@@ -293,5 +298,11 @@ func withCustomObjectStorageClient(client objectstorage.Client) OpenOption {
 func withCustomMetricProvider(metricProvider metric.MeterProvider) OpenOption {
 	return func(o *OpenConfig) {
 		o.customMetricProvider = metricProvider
+	}
+}
+
+func withCustomSkipConfigValidation() OpenOption {
+	return func(o *OpenConfig) {
+		o.customSkipConfigValidation = true
 	}
 }

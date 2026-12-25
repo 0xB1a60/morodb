@@ -317,7 +317,7 @@ func TestWatch_Blocked(t *testing.T) {
 	t.Parallel()
 
 	// the lowest send timeout the config allows, so the blocked watch is closed sooner
-	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second})))
+	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second, IdleSnapshotInterval: 5 * time.Minute})))
 	firstDb := dbs[0]
 
 	watch, err := firstDb.WatchKVs(t.Context(), types.WatchAll())
@@ -348,7 +348,7 @@ func TestWatch_BlockedDoesNotAffectOthers(t *testing.T) {
 	t.Parallel()
 
 	// the lowest send timeout the config allows, so the blocked watch is closed sooner
-	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second})))
+	dbs := NewDatabases(t, 1, WithTestOpenOptions(WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: time.Second, IdleSnapshotInterval: 5 * time.Minute})))
 	firstDb := dbs[0]
 
 	// never read from
@@ -623,8 +623,7 @@ func TestWatch_IncludeInitial(t *testing.T) {
 
 	initial := <-watch
 	require.NoError(t, initial.Err)
-	require.Equal(t, initial.LowVersion, initial.HighVersion)
-	require.GreaterOrEqual(t, initial.HighVersion, latest.Version)
+	require.GreaterOrEqual(t, initial.Snapshot.Version(), latest.Version)
 	require.Equal(t, []types.KVGet{
 		{Keyspace: "orders", Key: "o1"},
 		{Keyspace: "users", Key: "alice"},
@@ -649,7 +648,7 @@ func TestWatch_IncludeInitial(t *testing.T) {
 	require.NoError(t, change.Err)
 	require.Len(t, change.Values, 1)
 	require.Equal(t, "missing", change.Values[0].Key)
-	require.Greater(t, change.Values[0].Version, initial.HighVersion)
+	require.Greater(t, change.Values[0].Version, initial.Snapshot.Version())
 }
 
 func TestWatch_IncludeInitialOfMissingKeysAreEmpty(t *testing.T) {
@@ -697,7 +696,7 @@ func TestWatch_IncludeInitialDoNotRepeatOrMissChanges(t *testing.T) {
 	initial := <-watch
 	require.NoError(t, initial.Err)
 
-	lastVersion := initial.HighVersion
+	lastVersion := initial.Snapshot.Version()
 	lastI := float64(-1)
 	if len(initial.Values) != 0 {
 		lastI = fromJson[map[string]float64](t, initial.Values[0].Value)["i"]
@@ -840,7 +839,7 @@ func TestWatch_IsClosedWithTheDatabase(t *testing.T) {
 
 	// closing the database can take longer than the default send timeout in the chaos mode
 	db := NewDatabases(t, 1, WithSkipClose(), WithTestOpenOptions(
-		WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: eventTimeout})))[0]
+		WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: eventTimeout, IdleSnapshotInterval: 5 * time.Minute})))[0]
 	_, err := db.SetKVs(t.Context(), []types.KVSet{{Keyspace: "default", Key: "key", Value: []byte(`{}`)}})
 	require.NoError(t, err)
 

@@ -35,7 +35,7 @@ morodb sits in between:
 | **JSON documents** | Strict JSON objects, organized as `keyspace → key → value`. Keyspaces appear and disappear on their own. |
 | **Versioning & compare-and-set** | Every write gets a version; write only when the version you expect is still current. |
 | **Queries with JQF** | Filter documents by their content (`age >= 30 AND name starts "A"`) and ask *why* a document did or did not match. |
-| **Watch** | Subscribe to changes on everything, a keyspace, specific keys, or documents matching a filter. |
+| **Watch** | Subscribe to changes on everything, a keyspace, specific keys, or documents matching a filter. A watch of specific keys can be resumed without missing changes. |
 | **TTL** | Expire documents after a number of seconds or at a set time, judged by object storage time. |
 | **Consistent scans** | Snapshots, which can be frozen to hold compaction back, keep paginated listings on one state of the database. |
 | **Write timestamps** | Have the commit time of a write placed into the document. |

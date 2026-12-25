@@ -2,6 +2,7 @@ package morodb
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/block"
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
+	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/vfs"
@@ -1318,4 +1320,36 @@ func TestCompact_ReservedWindowsNamesAsKeyspaces(t *testing.T) {
 	db = open()
 	requireReadable(db)
 	require.NoError(t, db.Close(t.Context()))
+}
+
+// the compacted changes are removed from the replay log while the database is opened, even when there is nothing to sync.
+// A later sync can run next to a read that still needs them
+func TestCompact_ReplayLogIsCleanedOnOpen(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+	for i := range 20 {
+		setExpiringKeys(t, db, 0, strconv.Itoa(i))
+	}
+	requireCompact(t, db, defaultCompactionConfig)
+
+	// syncs the compaction, so the next open has no changes
+	sm := requireSync(t, db)
+	require.NotZero(t, sm.LowVersion)
+	db.Reopen()
+
+	replayLog, err := sql.Open(extendedsqlite.ReplayLogDriver,
+		extendedsqlite.ConnectionParameters(filepath.Join(db.Dir, "replay.log")).Replay().Build())
+	require.NoError(t, err)
+	defer func() { require.NoError(t, replayLog.Close()) }()
+
+	_, err = replayLog.ExecContext(t.Context(),
+		`INSERT INTO kvs (keyspace, key, value, is_deleted, version) VALUES ('default', 'compacted', '{}', 0, ?)`, sm.LowVersion-1)
+	require.NoError(t, err)
+
+	db.Reopen()
+
+	var count int
+	require.NoError(t, replayLog.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM kvs WHERE version < ?", sm.LowVersion).Scan(&count))
+	require.Zero(t, count)
 }

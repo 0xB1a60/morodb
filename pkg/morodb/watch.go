@@ -10,6 +10,7 @@ import (
 
 	"github.com/samber/lo"
 
+	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changewatcher"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -25,12 +26,25 @@ func WithWatchIncludeInitial() WatchOption {
 	}
 }
 
+// WithWatchSnapshot starts the watch after the snapshot instead of at the current version
+func WithWatchSnapshot(snapshot types.SnapshotRead) WatchOption {
+	return func(o *WatchConfig) {
+		o.Snapshot = &snapshot
+	}
+}
+
 type WatchConfig struct {
 	// IncludeInitial sends the current values of WatchFilter.Keys as the first result, before any change.
-	// Missing and expired keys are left out, so the first result can be empty. Its LowVersion and HighVersion
-	// are both the version the values were read at, which is also the version the changes start after.
+	// Missing and expired keys are left out, so the first result can be empty.
 	// Only allowed with WatchFilter.Keys
 	IncludeInitial bool
+
+	// Snapshot sends what has changed after it as the first result, when there is anything. The keys that expired
+	// since then are sent as deletes. It can be from a WatchResult or from NewSnapshot, and of any instance.
+	// The watch does not freeze it: WatchKVs fails with ErrSnapshotTooOld when a compaction went past it, then
+	// watch again with IncludeInitial, and treat the watched keys that are not in the first result as deleted.
+	// Only allowed with WatchFilter.Keys, and not together with IncludeInitial
+	Snapshot *types.SnapshotRead
 }
 
 func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts ...WatchOption) (<-chan types.WatchResult, error) {
@@ -50,6 +64,12 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 		return nil, userErr(err)
 	}
 
+	if cfg.Snapshot != nil {
+		// held before syncing, so that the changes after it are not removed from the local replay log
+		releaseSnapshot := d.vtrackerClient.Add(cfg.Snapshot.Version())
+		defer releaseSnapshot()
+	}
+
 	sm, err := d.changelogClient.Sync()
 	if err != nil {
 		return nil, fmt.Errorf("syncing changelog: %w", err)
@@ -65,6 +85,12 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 	}
 
 	switch {
+	case cfg.Snapshot != nil:
+		resumed, resumeErr := d.resumeWatch(ctx, wf, *cfg.Snapshot, sm, start.Time)
+		if resumeErr != nil {
+			return nil, resumeErr
+		}
+		start = *resumed
 	case cfg.IncludeInitial:
 		kvs, getErr := d.getAt(ctx, wf.Keys, sm)
 		if getErr != nil {
@@ -85,8 +111,7 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 					ExpiresAt: kv.ExpiresAt,
 				}
 			}),
-			LowVersion:  sm.Version,
-			HighVersion: sm.Version,
+			Snapshot: new(types.NewSnapshotRead(start.Version, start.Time)),
 		}
 
 		for _, kv := range kvs {
@@ -94,7 +119,7 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 		}
 	case len(wf.Keys) != 0:
 		// the keys that already exist can expire without being changed
-		kvs, existErr := d.existAt(ctx, wf.Keys, sm)
+		kvs, existErr := d.existAt(ctx, wf.Keys, sm, start.Time)
 		if existErr != nil {
 			return nil, fmt.Errorf("reading expire times: %w", existErr)
 		}
@@ -109,6 +134,35 @@ func (d *DatabaseImpl) WatchKVs(ctx context.Context, wf types.WatchFilter, opts 
 		return nil, fmt.Errorf("adding watch: %w", err)
 	}
 	return ch, nil
+}
+
+// resumeWatch returns the start at the synced version and the current server time, with what was missed since the snapshot
+func (d *DatabaseImpl) resumeWatch(ctx context.Context, wf types.WatchFilter, snapshot types.SnapshotRead,
+	sm changelog.StorageMetadata, currentServerTime time.Time) (*changewatcher.Start, error) {
+	if err := validateSnapshotRead(sm, snapshot, currentServerTime); err != nil {
+		return nil, err
+	}
+
+	start := &changewatcher.Start{
+		Version: snapshot.Version(),
+		Time:    snapshot.ServerTime(),
+	}
+
+	snapshotSm := sm
+	snapshotSm.Version = snapshot.Version()
+
+	kvs, err := d.existAt(ctx, wf.Keys, snapshotSm, snapshot.ServerTime())
+	if err != nil {
+		return nil, fmt.Errorf("reading expire times: %w", err)
+	}
+	for _, kv := range kvs {
+		addExpiry(start, kv.Keyspace, kv.Key, kv.Version, kv.ExpiresAt)
+	}
+
+	if err = d.changeWatcherClient.Resume(ctx, wf, start, sm.Version, currentServerTime); err != nil {
+		return nil, fmt.Errorf("reading missed changes: %w", err)
+	}
+	return start, nil
 }
 
 func addExpiry(start *changewatcher.Start, keyspace string, key string, version uint64, expiresAt *time.Time) {
@@ -126,6 +180,20 @@ func addExpiry(start *changewatcher.Start, keyspace string, key string, version 
 }
 
 func (c *WatchConfig) validate(wf types.WatchFilter) error {
+	if c.Snapshot != nil {
+		if err := c.Snapshot.Validate(); err != nil {
+			return err
+		}
+
+		if len(wf.Keys) == 0 {
+			return fmt.Errorf("a watch from a snapshot requires keys")
+		}
+
+		if c.IncludeInitial {
+			return fmt.Errorf("initial values cannot be combined with a snapshot")
+		}
+	}
+
 	if !c.IncludeInitial {
 		return nil
 	}

@@ -100,15 +100,18 @@ export const getSettings = async () => (await request('GET', 'database/settings'
 export const setSettings = async (changes) =>
   (await request('PATCH', 'database/settings', { body: JSON.stringify(changes) })).json();
 
-// watch calls onOpen when the server answers, which it only does with the first change
-export async function watch({ keyspace, keys, filter, includeInitial }, { signal, onOpen, onChange, onError }) {
+// watch calls onOpen when the server answers, which it only does with the first change.
+// onSnapshot gets what to resume the watch from, after the changes it includes, only when keys are watched
+export async function watch({ keyspace, keys, filter, includeInitial, snapshot }, { signal, onOpen, onChange, onSnapshot, onError }) {
   const url = new URL(keyspace === undefined ? 'kvs/watch' : `kvs/watch/${pathParam(keyspace, 'keyspace')}`, root);
   if (filter) url.searchParams.set('filter', filter);
   for (const item of keys ?? []) url.searchParams.append(item.keyspace, item.key);
 
-  // the initial values are asked for with a header, which only this SSE stream read with fetch can send:
-  // the browser WebSocket API cannot set request headers, so a WebSocket watch cannot ask for them
-  const headers = includeInitial ? { 'X-INCLUDE-INITIAL': 'true' } : {};
+  // these are headers, which only this SSE stream read with fetch can send:
+  // the browser WebSocket API cannot set request headers, so a WebSocket watch cannot use them
+  const headers = {};
+  if (snapshot) headers['X-SNAPSHOT'] = snapshot;
+  else if (includeInitial) headers['X-INCLUDE-INITIAL'] = 'true';
   const response = await request('GET', url, { signal, headers });
   onOpen();
 
@@ -134,7 +137,8 @@ export async function watch({ keyspace, keys, filter, includeInitial }, { signal
           continue;
         }
         onChange(kv);
-      } else onError(data ?? block);
+      } else if (event === 'snapshot') onSnapshot(data);
+      else onError(data ?? block);
       buffer = buffer.slice(end + 2);
       searchFrom = 0;
     }

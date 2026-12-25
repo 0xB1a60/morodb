@@ -11,7 +11,7 @@ option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1
 // Errors:
 //   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //                     and ListKVs with SNAPSHOT_MODE_FREEZE)
-//   OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
+//   OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
 //   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //   INTERNAL          anything else
@@ -35,8 +35,8 @@ service MoroDB {
   rpc SetKVs(SetKVsRequest) returns (SetKVsResponse);
 
   // WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
-  // The stream never ends successfully: when it fails changes may have been missed,
-  // so read the current state again after re-watching.
+  // The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
+  // it received. The other watches may have missed changes, so read the current state again after re-watching.
   // When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
   rpc WatchKVs(WatchKVsRequest) returns (stream WatchKVsResponse);
 
@@ -136,7 +136,7 @@ enum SnapshotMode {
   // so the listing fails with OUT_OF_RANGE once a compaction ran after the first page
   SNAPSHOT_MODE_READ = 1;
   // Also prevents compaction from moving past the snapshot until the last page is read. Every page extends the freeze,
-  // it expires when no page is read for a while, by default 15 minutes.
+  // it expires when no page is read for a while.
   // Fails with INVALID_ARGUMENT while compaction is running
   SNAPSHOT_MODE_FREEZE = 2;
 }
@@ -197,10 +197,15 @@ message WatchKVsRequest {
   // Deletes have no value, so they never match: the client is not told that a key was deleted,
   // nor that it changed to a value that no longer matches
   optional string filter = 3;
-  // When true, the first response holds the current values of the keys, before any change.
-  // Missing and expired keys are left out, so its values can be empty. Requires keys,
-  // cannot be combined with keyspace or filter
+  // When true, the current values of the keys are sent before any change, up to and including the first response
+  // with a snapshot. Missing and expired keys are left out, so there can be no values. Requires keys,
+  // cannot be combined with keyspace, filter or snapshot
   optional bool include_initial = 4;
+  // The last snapshot of WatchKVsResponse, from any instance. The watch starts after it: what has changed since then
+  // is sent first, and the keys that have expired since then are sent as deletes. Requires keys.
+  // Fails with OUT_OF_RANGE when a compaction went past it: watch again with include_initial instead, and treat
+  // the watched keys that are not in the current values as deleted
+  optional string snapshot = 5;
 }
 
 message WatchKeys {
@@ -209,7 +214,12 @@ message WatchKeys {
 }
 
 message WatchKVsResponse {
+  // Can be empty, then the response is only for its snapshot
   repeated WatchedKV values = 1;
+  // Resumes the watch after this response, store it once the values are processed. Only set when specific keys are
+  // watched. Changes that do not fit in the 4 MiB that clients accept by default are split over several responses,
+  // and only the last one has it. A watch without changes regularly gets a new one
+  optional string snapshot = 2;
 }
 
 message WatchedKV {

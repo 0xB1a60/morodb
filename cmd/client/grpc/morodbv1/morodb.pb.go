@@ -31,7 +31,7 @@ const (
 	// so the listing fails with OUT_OF_RANGE once a compaction ran after the first page
 	SnapshotMode_SNAPSHOT_MODE_READ SnapshotMode = 1
 	// Also prevents compaction from moving past the snapshot until the last page is read. Every page extends the freeze,
-	// it expires when no page is read for a while, by default 15 minutes.
+	// it expires when no page is read for a while.
 	// Fails with INVALID_ARGUMENT while compaction is running
 	SnapshotMode_SNAPSHOT_MODE_FREEZE SnapshotMode = 2
 )
@@ -1041,12 +1041,17 @@ type WatchKVsRequest struct {
 	// Deletes have no value, so they never match: the client is not told that a key was deleted,
 	// nor that it changed to a value that no longer matches
 	Filter *string `protobuf:"bytes,3,opt,name=filter,proto3,oneof" json:"filter,omitempty"`
-	// When true, the first response holds the current values of the keys, before any change.
-	// Missing and expired keys are left out, so its values can be empty. Requires keys,
-	// cannot be combined with keyspace or filter
+	// When true, the current values of the keys are sent before any change, up to and including the first response
+	// with a snapshot. Missing and expired keys are left out, so there can be no values. Requires keys,
+	// cannot be combined with keyspace, filter or snapshot
 	IncludeInitial *bool `protobuf:"varint,4,opt,name=include_initial,json=includeInitial,proto3,oneof" json:"include_initial,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The last snapshot of WatchKVsResponse, from any instance. The watch starts after it: what has changed since then
+	// is sent first, and the keys that have expired since then are sent as deletes. Requires keys.
+	// Fails with OUT_OF_RANGE when a compaction went past it: watch again with include_initial instead, and treat
+	// the watched keys that are not in the current values as deleted
+	Snapshot      *string `protobuf:"bytes,5,opt,name=snapshot,proto3,oneof" json:"snapshot,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchKVsRequest) Reset() {
@@ -1118,6 +1123,13 @@ func (x *WatchKVsRequest) GetIncludeInitial() bool {
 	return false
 }
 
+func (x *WatchKVsRequest) GetSnapshot() string {
+	if x != nil && x.Snapshot != nil {
+		return *x.Snapshot
+	}
+	return ""
+}
+
 type isWatchKVsRequest_Target interface {
 	isWatchKVsRequest_Target()
 }
@@ -1180,8 +1192,13 @@ func (x *WatchKeys) GetKeys() []*Key {
 }
 
 type WatchKVsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Values        []*WatchedKV           `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Can be empty, then the response is only for its snapshot
+	Values []*WatchedKV `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	// Resumes the watch after this response, store it once the values are processed. Only set when specific keys are
+	// watched. Changes that do not fit in the 4 MiB that clients accept by default are split over several responses,
+	// and only the last one has it. A watch without changes regularly gets a new one
+	Snapshot      *string `protobuf:"bytes,2,opt,name=snapshot,proto3,oneof" json:"snapshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1221,6 +1238,13 @@ func (x *WatchKVsResponse) GetValues() []*WatchedKV {
 		return x.Values
 	}
 	return nil
+}
+
+func (x *WatchKVsResponse) GetSnapshot() string {
+	if x != nil && x.Snapshot != nil {
+		return *x.Snapshot
+	}
+	return ""
 }
 
 type WatchedKV struct {
@@ -1893,19 +1917,23 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\bexpectedB\t\n" +
 	"\aexpires\"*\n" +
 	"\x0eSetKVsResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x04R\aversion\"\xcf\x01\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion\"\xfd\x01\n" +
 	"\x0fWatchKVsRequest\x12\x1c\n" +
 	"\bkeyspace\x18\x01 \x01(\tH\x00R\bkeyspace\x12*\n" +
 	"\x04keys\x18\x02 \x01(\v2\x14.morodb.v1.WatchKeysH\x00R\x04keys\x12\x1b\n" +
 	"\x06filter\x18\x03 \x01(\tH\x01R\x06filter\x88\x01\x01\x12,\n" +
-	"\x0finclude_initial\x18\x04 \x01(\bH\x02R\x0eincludeInitial\x88\x01\x01B\b\n" +
+	"\x0finclude_initial\x18\x04 \x01(\bH\x02R\x0eincludeInitial\x88\x01\x01\x12\x1f\n" +
+	"\bsnapshot\x18\x05 \x01(\tH\x03R\bsnapshot\x88\x01\x01B\b\n" +
 	"\x06targetB\t\n" +
 	"\a_filterB\x12\n" +
-	"\x10_include_initial\"/\n" +
+	"\x10_include_initialB\v\n" +
+	"\t_snapshot\"/\n" +
 	"\tWatchKeys\x12\"\n" +
-	"\x04keys\x18\x01 \x03(\v2\x0e.morodb.v1.KeyR\x04keys\"@\n" +
+	"\x04keys\x18\x01 \x03(\v2\x0e.morodb.v1.KeyR\x04keys\"n\n" +
 	"\x10WatchKVsResponse\x12,\n" +
-	"\x06values\x18\x01 \x03(\v2\x14.morodb.v1.WatchedKVR\x06values\"\xc3\x01\n" +
+	"\x06values\x18\x01 \x03(\v2\x14.morodb.v1.WatchedKVR\x06values\x12\x1f\n" +
+	"\bsnapshot\x18\x02 \x01(\tH\x00R\bsnapshot\x88\x01\x01B\v\n" +
+	"\t_snapshot\"\xc3\x01\n" +
 	"\tWatchedKV\x12\x1a\n" +
 	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x18\n" +
@@ -2077,6 +2105,7 @@ func file_morodbv1_morodb_proto_init() {
 		(*WatchKVsRequest_Keyspace)(nil),
 		(*WatchKVsRequest_Keys)(nil),
 	}
+	file_morodbv1_morodb_proto_msgTypes[17].OneofWrappers = []any{}
 	file_morodbv1_morodb_proto_msgTypes[26].OneofWrappers = []any{}
 	file_morodbv1_morodb_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}

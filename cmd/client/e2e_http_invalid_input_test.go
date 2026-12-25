@@ -93,6 +93,7 @@ func TestInvalidInput(t *testing.T) {
 		{"watch include initial all", "GET", "/kvs/watch", "", map[string]string{"X-INCLUDE-INITIAL": "true"}, "initial values require keys"},
 		{"watch include initial keyspace", "GET", "/kvs/watch/a", "", map[string]string{"X-INCLUDE-INITIAL": "true"}, "initial values cannot be combined with the keyspace filter"},
 		{"watch include initial filter", "GET", "/kvs/watch/a?filter=" + url.QueryEscape("age >= 30"), "", map[string]string{"X-INCLUDE-INITIAL": "true"}, "initial values cannot be combined with the keyspace filter"},
+		{"watch snapshot", "GET", "/kvs/watch?a=b", "", map[string]string{"X-SNAPSHOT": "unknown"}, "parsing X-SNAPSHOT header: invalid snapshot"},
 
 		// others
 		{"snapshot", "DELETE", "/snapshot/unknown", "", nil, "invalid snapshot"},

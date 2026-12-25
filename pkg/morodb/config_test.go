@@ -42,8 +42,9 @@ func TestOpenConfig_ApplyDefaults_AllDefaults(t *testing.T) {
 		MaxSize:  128 * 1024 * 1024,
 	}, cfg.SetBatch)
 	require.Equal(t, &WatcherConfig{
-		PullInterval: 5 * time.Second,
-		SendTimeout:  5 * time.Second,
+		PullInterval:         5 * time.Second,
+		SendTimeout:          5 * time.Second,
+		IdleSnapshotInterval: 5 * time.Minute,
 	}, cfg.Watcher)
 	require.Equal(t, &SnapshotFreezeConfig{ExpireDuration: 15 * time.Minute}, cfg.SnapshotFreeze)
 	require.Equal(t, &PeriodicSyncerConfig{Enabled: true, Interval: 10 * time.Minute}, cfg.PeriodicSyncer)
@@ -92,7 +93,7 @@ func TestOpenConfig_ApplyDefaults_KeepsExplicitValues(t *testing.T) {
 
 	retry := &SetRetryConfig{Attempts: 1, Delay: time.Millisecond, MaxDelay: 2 * time.Millisecond}
 	batch := &SetBatchConfig{Interval: 2 * time.Second, MaxSize: 32 * 1024 * 1024}
-	watcher := &WatcherConfig{PullInterval: time.Second, SendTimeout: 2 * time.Second}
+	watcher := &WatcherConfig{PullInterval: time.Second, SendTimeout: 2 * time.Second, IdleSnapshotInterval: 3 * time.Minute}
 	freeze := &SnapshotFreezeConfig{ExpireDuration: 2 * time.Minute}
 	syncer := &PeriodicSyncerConfig{Enabled: false, Interval: time.Hour}
 	local := &LocalStorageConfig{BlockOpenAllowed: 7, ReplayUpkeepInterval: 3 * time.Minute}
@@ -191,6 +192,9 @@ func TestOpenConfig_Validate_Durations(t *testing.T) {
 		{"watcher pull interval zero", func(c *OpenConfig) { c.Watcher.PullInterval = 0 }, "watcher pull interval cannot be zero"},
 		{"watcher send timeout zero", func(c *OpenConfig) { c.Watcher.SendTimeout = 0 }, "watcher send timeout cannot be zero"},
 		{"watcher send timeout below a second", func(c *OpenConfig) { c.Watcher.SendTimeout = 999 * time.Millisecond }, "watcher send timeout should not be less than"},
+		{"watcher idle snapshot interval zero", func(c *OpenConfig) { c.Watcher.IdleSnapshotInterval = 0 }, "watcher idle snapshot interval cannot be zero"},
+		{"watcher idle snapshot interval negative", func(c *OpenConfig) { c.Watcher.IdleSnapshotInterval = -1 }, "watcher idle snapshot interval cannot be negative"},
+		{"watcher idle snapshot interval below a minute", func(c *OpenConfig) { c.Watcher.IdleSnapshotInterval = 59 * time.Second }, "watcher idle snapshot interval should not be less than 1m0s"},
 		{"snapshot freeze expire zero", func(c *OpenConfig) { c.SnapshotFreeze.ExpireDuration = 0 }, "snapshot freeze expire duration cannot be zero"},
 		{"snapshot freeze expire below a minute", func(c *OpenConfig) { c.SnapshotFreeze.ExpireDuration = 59 * time.Second }, "snapshot freeze expire duration should not be less than"},
 		{"replay upkeep interval zero", func(c *OpenConfig) { c.LocalStorage.ReplayUpkeepInterval = 0 }, "local storage replay upkeep interval cannot be zero"},
@@ -219,6 +223,7 @@ func TestOpenConfig_Validate_Boundaries(t *testing.T) {
 	cfg.SetBatch.Interval = time.Second
 	cfg.SetBatch.MaxSize = 16 * 1024 * 1024
 	cfg.Watcher.SendTimeout = time.Second
+	cfg.Watcher.IdleSnapshotInterval = time.Minute
 	cfg.SnapshotFreeze.ExpireDuration = time.Minute
 	cfg.LocalStorage.ReplayUpkeepInterval = time.Minute
 	cfg.LocalStorage.BlockOpenAllowed = 1
@@ -251,7 +256,7 @@ func TestOpenOptions_ApplyToConfig(t *testing.T) {
 	WithSetBatchConfig(batch)(&cfg)
 	require.Equal(t, batch, *cfg.SetBatch)
 
-	watcher := WatcherConfig{PullInterval: time.Second, SendTimeout: 2 * time.Second}
+	watcher := WatcherConfig{PullInterval: time.Second, SendTimeout: 2 * time.Second, IdleSnapshotInterval: 3 * time.Minute}
 	WithWatcher(watcher)(&cfg)
 	require.Equal(t, watcher, *cfg.Watcher)
 

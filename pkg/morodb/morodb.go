@@ -94,8 +94,10 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 		return nil, fmt.Errorf("applying defaults: %w", err)
 	}
 
-	if err := cfg.Validate(); err != nil {
-		return nil, fmt.Errorf("validating config: %w", err)
+	if !cfg.customSkipConfigValidation {
+		if err := cfg.Validate(); err != nil {
+			return nil, fmt.Errorf("validating config: %w", err)
+		}
 	}
 
 	slog.DebugContext(ctx, "data dir",
@@ -109,7 +111,8 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 		"max size", cfg.SetBatch.MaxSize)
 	slog.DebugContext(ctx, "watcher config",
 		"pull interval", cfg.Watcher.PullInterval,
-		"send timeout", cfg.Watcher.SendTimeout)
+		"send timeout", cfg.Watcher.SendTimeout,
+		"idle snapshot interval", cfg.Watcher.IdleSnapshotInterval)
 	slog.DebugContext(ctx, "snapshot freeze config",
 		"expire duration", cfg.SnapshotFreeze.ExpireDuration)
 	slog.DebugContext(ctx, "periodic syncer config",
@@ -209,7 +212,7 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 	}
 
 	changeWatcherClient := changewatcher.New(objectStorageClient, changelogClient, lockerClient, vtrackerClient,
-		periodicSyncer, cfg.Watcher.PullInterval, cfg.Watcher.SendTimeout)
+		periodicSyncer, cfg.Watcher.PullInterval, cfg.Watcher.SendTimeout, cfg.Watcher.IdleSnapshotInterval)
 
 	return &DatabaseImpl{
 		objectStorageClient: objectStorageClient,

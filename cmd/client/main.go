@@ -83,8 +83,9 @@ func main() {
 			MaxSize:  cfg.SetBatch.MaxSize,
 		}),
 		morodb.WithWatcher(morodb.WatcherConfig{
-			PullInterval: cfg.Watcher.PullInterval,
-			SendTimeout:  cfg.Watcher.SendTimeout,
+			PullInterval:         cfg.Watcher.PullInterval,
+			SendTimeout:          cfg.Watcher.SendTimeout,
+			IdleSnapshotInterval: cfg.Watcher.IdleSnapshotInterval,
 		}),
 		morodb.WithSnapshotFreeze(morodb.SnapshotFreezeConfig{
 			ExpireDuration: cfg.SnapshotFreeze.ExpireDuration,

@@ -28,8 +28,8 @@ type consumer struct {
 	// (shared with the other consumers, or kept from before all of them left)
 	fromVersion uint64
 
-	// subscribedAt is in unix seconds, the keys that had expired before it were already missing for the consumer
-	subscribedAt int64
+	// subscribedAt is a server time, the keys that had expired before it were already missing for the consumer
+	subscribedAt time.Time
 
 	// releaseCtx stops waiting for the context of the consumer to be done, false when it already is
 	releaseCtx func() bool
@@ -39,6 +39,17 @@ type consumer struct {
 	// awaited is the result that must be taken for the consumer to not time out, counted as in sent.
 	// It is 0 when the consumer is not in the awaiting queue
 	awaited uint64
+
+	// lastSentAt is when the last result was sent, relative to Client.startedAt
+	lastSentAt time.Duration
+
+	// idleAt is when the consumer is checked for being idle, relative to Client.startedAt,
+	// idleIndex is its position in the heap, notIdleIndex when it is not in it
+	idleAt    time.Duration
+	idleIndex int
+
+	// onlySnapshotSent is true when the last result was sent only for its snapshot
+	onlySnapshotSent bool
 
 	isClosed bool
 }
@@ -52,12 +63,24 @@ type awaitingConsumer struct {
 // send never waits, false when the consumer cannot keep up.
 // The caller holds mu, for reading is enough: a subscription is sent to by a single goroutine at a time
 func (c *Client) send(cons *consumer, result types.WatchResult) bool {
+	if cons.onlySnapshotSent {
+		// the result has a newer snapshot, the previous one must not take the place of a change.
+		// Nothing else was sent after it, so it is the only one that can be pending
+		select {
+		case <-cons.ch:
+			cons.sent--
+		default:
+		}
+		cons.onlySnapshotSent = false
+	}
+
 	select {
 	case cons.ch <- result:
 	default:
 		return false
 	}
 	cons.sent++
+	cons.lastSentAt = time.Since(c.startedAt)
 
 	if cons.awaited == 0 {
 		cons.awaited = cons.sent
@@ -151,7 +174,7 @@ func (c *Client) closeUnresponsive() {
 		switch {
 		case taken < cons.awaited:
 			c.closeConsumerLocked(cons, ErrCannotKeepUp)
-		case taken < cons.sent:
+		case taken < cons.sent && !cons.onlySnapshotSent:
 			cons.awaited = taken + 1
 			c.await(cons)
 		default:

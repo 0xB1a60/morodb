@@ -43,7 +43,6 @@ func nextWatchValues(t *testing.T, watch <-chan types.WatchResult) []types.Watch
 	case change, open := <-watch:
 		require.True(t, open)
 		require.NoError(t, change.Err)
-		require.LessOrEqual(t, change.LowVersion, change.HighVersion)
 		return change.Values
 	case <-time.After(eventTimeout):
 		require.FailNow(t, "did not receive a change")
@@ -266,8 +265,11 @@ func TestWatch_AddedAfterItsVersionWasPolled(t *testing.T) {
 		require.NoError(t, err, name)
 
 		missed := <-changes
-		require.Equal(t, start.Version, missed.LowVersion, name)
-		require.Equal(t, version, missed.HighVersion, name)
+		if tc.expires {
+			require.Equal(t, version, missed.Snapshot.Version(), name)
+		} else {
+			require.Nil(t, missed.Snapshot, name)
+		}
 		require.Len(t, missed.Values, 1, name)
 		require.Equal(t, version, missed.Values[0].Version, name)
 

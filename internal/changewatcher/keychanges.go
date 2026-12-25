@@ -33,6 +33,7 @@ func (c *keyChange) key() types.KVGet {
 
 // pollKeys reads the changes of all the watched keys once, no matter how many subscriptions there are,
 // and sends each subscription the ones of its keys, together with the keys that have expired.
+// The consumers that were sent nothing for a while are sent a snapshot.
 // watchedKeys is nil when there are more than maxSoughtKeys
 func (c *Client) pollKeys(ctx context.Context, lowVersion uint64, highVersion uint64, watchedKeys []types.KVGet, now time.Time) {
 	var changes []keyChange
@@ -53,6 +54,7 @@ func (c *Client) pollKeys(ctx context.Context, lowVersion uint64, highVersion ui
 	for contentId, ch := range pending {
 		c.sendToConsumers(contentId, *ch)
 	}
+	c.sendIdleSnapshots(highVersion)
 }
 
 func (c *Client) readWatchedKeyChanges(ctx context.Context, lowVersion uint64, highVersion uint64, watchedKeys []types.KVGet, now time.Time) ([]keyChange, error) {
@@ -145,11 +147,16 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	postponeExpiries := c.latestFromVersion > highVersion
+	if !postponeExpiries {
+		c.sentExpiries = sentExpiries{until: now, lastConsumerId: c.lastConsumerId.Load()}
+	}
+
 	pending := make(map[uint64]*change)
 	pendingOf := func(contentId uint64) *change {
 		ch, ok := pending[contentId]
 		if !ok {
-			ch = &change{LowVersion: lowVersion, HighVersion: highVersion}
+			ch = &change{lowVersion: lowVersion, highVersion: highVersion, sentExpiries: c.sentExpiries}
 			pending[contentId] = ch
 		}
 		return ch
@@ -167,11 +174,11 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 		c.keyIndex.setExpiry(kc.key(), kc.kv.Version, kc.expiresAt)
 		c.keyIndex.forEachSubscription(kc.key(), func(contentId uint64) {
 			ch := pendingOf(contentId)
-			ch.Values = append(ch.Values, kc.kv)
+			ch.values = append(ch.values, kc.kv)
 		})
 	}
 
-	if c.latestFromVersion > highVersion {
+	if postponeExpiries {
 		// a consumer started from a version that is not read yet, in which an expired key could be set again
 		c.requestPoll()
 	} else {
@@ -183,12 +190,7 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 
 			c.keyIndex.forEachSubscription(key, func(contentId uint64) {
 				ch := pendingOf(contentId)
-				ch.Values = append(ch.Values, types.WatchedKV{
-					Keyspace:  key.Keyspace,
-					Key:       key.Key,
-					Version:   expiry.Version,
-					IsDeleted: true,
-				})
+				ch.values = append(ch.values, expiredKV(key, expiry))
 				ch.expiredAt = append(ch.expiredAt, expiry.At)
 			})
 		}
@@ -198,6 +200,16 @@ func (c *Client) collectKeyChanges(changes []keyChange, lowVersion uint64, highV
 		delete(pending, contentId)
 	}
 	return pending, failed
+}
+
+// expiredKV is the delete that is sent for a key that has expired
+func expiredKV(key types.KVGet, expiry Expiry) types.WatchedKV {
+	return types.WatchedKV{
+		Keyspace:  key.Keyspace,
+		Key:       key.Key,
+		Version:   expiry.Version,
+		IsDeleted: true,
+	}
 }
 
 func (c *Client) keySubscriptions() []uint64 {

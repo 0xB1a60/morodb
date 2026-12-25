@@ -11,15 +11,15 @@ import (
 )
 
 type WatchResult struct {
-	// Values are shared with other watches and must be treated as read-only,
+	// Values can be empty, then the result is only for its Snapshot.
+	// A key that expired is deleted without a change, with the version it was last set at.
+	// They are shared with other watches and must be treated as read-only,
 	// including each value's bytes and ExpiresAt; copy them before modifying
 	Values []WatchedKV
 
-	// LowVersion and HighVersion are the versions between which the changes were made. A key that expired is deleted
-	// without a change, so its version is the one it was last set at, which can be before LowVersion.
-	// Both are 0 when Err is set, the changes were received up to the HighVersion of the last result without an error
-	LowVersion  uint64
-	HighVersion uint64
+	// Snapshot resumes the watch after this result (see morodb.WithWatchSnapshot), store it once Values are processed.
+	// It is nil when Err is set, and for watches that are not of specific keys
+	Snapshot *SnapshotRead
 
 	// Err is why the watch ended, the channel is closed after it
 	Err error

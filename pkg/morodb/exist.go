@@ -56,7 +56,7 @@ func (d *DatabaseImpl) ExistKVs(ctx context.Context, keys []types.KVGet, opts ..
 		return nil, primitive.ReportSpan(span, err)
 	}
 
-	foundKeys, err := d.existAt(ctx, keys, sm)
+	foundKeys, err := d.existAt(ctx, keys, sm, d.objectStorageClient.ServerTime())
 	if err != nil {
 		return nil, primitive.ReportSpan(span, err)
 	}
@@ -87,7 +87,8 @@ func (d *DatabaseImpl) ExistKVs(ctx context.Context, keys []types.KVGet, opts ..
 	return foundKeys, nil
 }
 
-func (d *DatabaseImpl) existAt(ctx context.Context, keys []types.KVGet, sm changelog.StorageMetadata) ([]types.KeyVersioned, error) {
+// existAt returns the keys that exist at the version of sm, and have not expired at serverTime
+func (d *DatabaseImpl) existAt(ctx context.Context, keys []types.KVGet, sm changelog.StorageMetadata, serverTime time.Time) ([]types.KeyVersioned, error) {
 	removeVersionFunc := d.vtrackerClient.Add(sm.Version)
 	defer removeVersionFunc()
 
@@ -95,8 +96,6 @@ func (d *DatabaseImpl) existAt(ctx context.Context, keys []types.KVGet, sm chang
 	if err != nil {
 		return nil, err
 	}
-
-	serverTime := d.objectStorageClient.ServerTime()
 
 	// when the log empty switch directly to the blocks
 	if len(logKeys) == 0 {

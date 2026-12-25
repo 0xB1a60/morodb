@@ -1249,7 +1249,7 @@
         },
         "/kvs/watch": {
             "get": {
-                "description": "Streams changes to one or more keys across one or more keyspaces as they happen.\nWithout any query parameter, the changes of every key in every keyspace are streamed.\nEvery query parameter name is treated as a keyspace, and each value as a key in that keyspace.\nA value filter cannot be used here, watch a keyspace with a filter instead.\nA parameter can be repeated to watch several keys in the same keyspace,\ne.g. `?users=alice\u0026users=bob\u0026sessions=abc123`.\nAt most 10240 distinct keys can be given.\nWith the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,\nas ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.\nThe header is rejected when no keys are given.\nThe transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and\na Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message\ncontaining a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.\nIn the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.\nIf a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,\nand WebSocket clients get a text message containing an ErrorResponse object instead of an array.\nThe stream is then closed, as the changes after the last received one can be missed.\nA client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,\nand WebSocket clients get an ErrorResponse message before the connection is closed.\nWhen keys are given, a key that expires is sent as a delete, with the version it was last set at.\nThe stream stays open until the client disconnects or the server closes it.",
+                "description": "Streams changes to one or more keys across one or more keyspaces as they happen.\nWithout any query parameter, the changes of every key in every keyspace are streamed.\nEvery query parameter name is treated as a keyspace, and each value as a key in that keyspace.\nA value filter cannot be used here, watch a keyspace with a filter instead.\nA parameter can be repeated to watch several keys in the same keyspace,\ne.g. `?users=alice\u0026users=bob\u0026sessions=abc123`.\nAt most 10240 distinct keys can be given.\nWith the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,\nas ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.\nThis header, and X-SNAPSHOT, are rejected when no keys are given.\nWith the X-SNAPSHOT header, the watch is resumed: it starts after the snapshot, what has changed since then is sent\nfirst, and the keys that have expired since then are sent as deletes. It cannot be combined with X-INCLUDE-INITIAL.\nNew snapshots are sent after the changes, and regularly when there are none, store the last one\nonce the changes before it are processed. In the SSE stream it is sent with `event: snapshot` and the snapshot as data,\nover a WebSocket it is a text message containing an object, `{\"snapshot\": \"...\"}`.\nEventSource cannot set headers, so it cannot resume: the changes made while it reconnects are missed.\nA snapshot that a compaction went past is rejected with 410, watch with X-INCLUDE-INITIAL instead\nand treat the watched keys that are not in the current values as deleted.\nThe transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and\na Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message\ncontaining a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.\nIn the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.\nIf a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,\nand WebSocket clients get a text message containing an ErrorResponse object instead of an array.\nThe stream is then closed, as the changes after the last received one can be missed.\nA client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,\nand WebSocket clients get an ErrorResponse message before the connection is closed.\nWhen keys are given, a key that expires is sent as a delete, with the version it was last set at.\nThe stream stays open until the client disconnects or the server closes it.",
                 "produces": [
                     "text/event-stream",
                     "application/json"
@@ -1273,6 +1273,12 @@
                         "type": "boolean",
                         "description": "Set to true to first receive the current values of the keys",
                         "name": "X-INCLUDE-INITIAL",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Snapshot to resume the watch from",
+                        "name": "X-SNAPSHOT",
                         "in": "header"
                     },
                     {
@@ -1312,6 +1318,12 @@
                     },
                     "406": {
                         "description": "Client does not support streaming",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "A compaction went past the snapshot",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
                         }
@@ -1414,7 +1426,7 @@
         },
         "/kvs/watch/{keyspace}/{key}": {
             "get": {
-                "description": "Streams changes to one key in one keyspace as they happen.\nWith the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,\nas ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.\nThe transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and\na Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message\ncontaining a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.\nIn the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.\nIf a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,\nand WebSocket clients get a text message containing an ErrorResponse object instead of an array.\nThe stream is then closed, as the changes after the last received one can be missed.\nA client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,\nand WebSocket clients get an ErrorResponse message before the connection is closed.\nA key that expires is sent as a delete, with the version it was last set at.\nThe stream stays open until the client disconnects or the server closes it.",
+                "description": "Streams changes to one key in one keyspace as they happen.\nWith the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,\nas ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.\nWith the X-SNAPSHOT header, the watch is resumed: it starts after the snapshot, what has changed since then is sent\nfirst, and the keys that have expired since then are sent as deletes. It cannot be combined with X-INCLUDE-INITIAL.\nNew snapshots are sent after the changes, and regularly when there are none, store the last one\nonce the changes before it are processed. In the SSE stream it is sent with `event: snapshot` and the snapshot as data,\nover a WebSocket it is a text message containing an object, `{\"snapshot\": \"...\"}`.\nEventSource cannot set headers, so it cannot resume: the changes made while it reconnects are missed.\nA snapshot that a compaction went past is rejected with 410, watch with X-INCLUDE-INITIAL instead\nand treat the watched keys that are not in the current values as deleted.\nThe transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and\na Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message\ncontaining a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.\nIn the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.\nIf a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,\nand WebSocket clients get a text message containing an ErrorResponse object instead of an array.\nThe stream is then closed, as the changes after the last received one can be missed.\nA client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,\nand WebSocket clients get an ErrorResponse message before the connection is closed.\nA key that expires is sent as a delete, with the version it was last set at.\nThe stream stays open until the client disconnects or the server closes it.",
                 "produces": [
                     "text/event-stream",
                     "application/json"
@@ -1442,6 +1454,12 @@
                         "type": "boolean",
                         "description": "Set to true to first receive the current values of the keys",
                         "name": "X-INCLUDE-INITIAL",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Snapshot to resume the watch from",
+                        "name": "X-SNAPSHOT",
                         "in": "header"
                     },
                     {
@@ -1481,6 +1499,12 @@
                     },
                     "406": {
                         "description": "Client does not support streaming",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "A compaction went past the snapshot",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
                         }
