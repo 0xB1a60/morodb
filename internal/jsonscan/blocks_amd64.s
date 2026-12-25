@@ -1,0 +1,204 @@
+#include "textflag.h"
+
+// func skipBlocks(p *byte, n int, opening byte, closing byte, depth int, inString uint64, escape uint64) (int, int, uint64, uint64)
+TEXT ·skipBlocks(SB), NOSPLIT, $0-80
+	MOVQ p+0(FP), SI
+	MOVQ n+8(FP), DX
+	VPBROADCASTB opening+16(FP), Y0
+	VPBROADCASTB closing+17(FP), Y1
+	MOVQ depth+24(FP), R8
+	MOVQ inString+32(FP), R9
+	MOVQ escape+40(FP), R10
+	MOVL $0x22, AX
+	VMOVD AX, X2
+	VPBROADCASTB X2, Y2
+	MOVL $0x5c, AX
+	VMOVD AX, X3
+	VPBROADCASTB X3, Y3
+	VPCMPEQB Y4, Y4, Y4
+	XORL CX, CX
+	PCALIGN $32
+loop:
+	VMOVDQU (SI)(CX*1), Y5
+	VMOVDQU 32(SI)(CX*1), Y6
+	VPCMPEQB Y5, Y2, Y7
+	VPCMPEQB Y6, Y2, Y8
+	VPMOVMSKB Y7, AX
+	VPMOVMSKB Y8, BX
+	SHLQ $32, BX
+	ORQ BX, AX
+	VPCMPEQB Y5, Y3, Y7
+	VPCMPEQB Y6, Y3, Y8
+	VPOR Y7, Y8, Y9
+	VPMOVMSKB Y9, BX
+	ORQ R10, BX
+	JNZ escapes
+quotes:
+	TESTQ AX, AX
+	JZ noquotes
+	// the xor of all quotes before a byte tells whether it is inside a string
+	VMOVQ AX, X9
+	VPCLMULQDQ $0, X4, X9, X9
+	VMOVQ X9, R11
+	XORQ R9, R11
+	MOVQ R11, R9
+	SARQ $63, R9
+brackets:
+	VPCMPEQB Y5, Y0, Y7
+	VPCMPEQB Y6, Y0, Y8
+	VPMOVMSKB Y7, R12
+	VPMOVMSKB Y8, BX
+	SHLQ $32, BX
+	ORQ BX, R12
+	VPCMPEQB Y5, Y1, Y7
+	VPCMPEQB Y6, Y1, Y8
+	VPMOVMSKB Y7, R13
+	VPMOVMSKB Y8, BX
+	SHLQ $32, BX
+	ORQ BX, R13
+	ANDNQ R12, R11, R12
+	ANDNQ R13, R11, R13
+	// closers whose previous bracket is not an opener
+	MOVQ R12, AX
+	ORQ R13, AX
+	LEAQ -1(R12)(R12*1), BX
+	SUBQ AX, BX
+	ANDNQ R13, BX, BX
+	JZ count
+	POPCNTQ BX, BX
+	CMPQ BX, R8
+	JGE find
+count:
+	POPCNTQ R12, AX
+	POPCNTQ R13, BX
+	ADDQ AX, R8
+	SUBQ BX, R8
+next:
+	ADDQ $64, CX
+	CMPQ CX, DX
+	JLT loop
+	VZEROUPPER
+	MOVQ $-1, ret+48(FP)
+	MOVQ R8, ret1+56(FP)
+	MOVQ R9, ret2+64(FP)
+	MOVQ R10, ret3+72(FP)
+	RET
+noquotes:
+	TESTQ R9, R9
+	JNZ next
+	XORL R11, R11
+	JMP brackets
+find:
+	MOVQ R13, BX
+	MOVL $1, DI
+findloop:
+	BLSIQ BX, AX
+	DECQ AX
+	ANDQ R12, AX
+	POPCNTQ AX, AX
+	ADDQ R8, AX
+	CMPQ AX, DI
+	JEQ found
+	INCQ DI
+	BLSRQ BX, BX
+	JNZ findloop
+	JMP count
+found:
+	TZCNTQ BX, BX
+	LEAQ 1(CX)(BX*1), AX
+	VZEROUPPER
+	MOVQ AX, ret+48(FP)
+	MOVQ $0, ret1+56(FP)
+	MOVQ $0, ret2+64(FP)
+	MOVQ $0, ret3+72(FP)
+	RET
+escapes:
+	// a backslash escapes the next byte, unless it is escaped itself
+	VPMOVMSKB Y7, BX
+	VPMOVMSKB Y8, DI
+	SHLQ $32, DI
+	ORQ DI, BX
+	ANDNQ BX, R10, BX
+	LEAQ (R10)(BX*2), R11
+	MOVQ $0x5555555555555555, R12
+	ANDNQ BX, R12, R13
+	ANDNQ R13, R11, R13
+	ADDQ BX, R13
+	SETCS R10
+	MOVBLZX R10, R10
+	ADDQ R13, R13
+	XORQ R12, R13
+	ANDQ R11, R13
+	ANDNQ AX, R13, AX
+	JMP quotes
+
+// func quoteBlocks(p *byte, n int, escape uint64) (int, uint64, uint64)
+TEXT ·quoteBlocks(SB), NOSPLIT, $0-48
+	MOVQ p+0(FP), SI
+	MOVQ n+8(FP), DX
+	MOVQ escape+16(FP), R10
+	MOVL $0x22, AX
+	VMOVD AX, X2
+	VPBROADCASTB X2, Y2
+	MOVL $0x5c, AX
+	VMOVD AX, X3
+	VPBROADCASTB X3, Y3
+	XORL CX, CX
+	XORL R8, R8
+	PCALIGN $32
+loop:
+	VMOVDQU (SI)(CX*1), Y5
+	VMOVDQU 32(SI)(CX*1), Y6
+	VPCMPEQB Y5, Y2, Y7
+	VPCMPEQB Y6, Y2, Y8
+	VPCMPEQB Y5, Y3, Y9
+	VPCMPEQB Y6, Y3, Y10
+	VPMOVMSKB Y9, BX
+	VPMOVMSKB Y10, DI
+	SHLQ $32, DI
+	ORQ DI, BX
+	VPMOVMSKB Y7, AX
+	VPMOVMSKB Y8, DI
+	SHLQ $32, DI
+	ORQ DI, AX
+	MOVQ BX, DI
+	ORQ R10, DI
+	JNZ escapes
+	TESTQ AX, AX
+	JNZ found
+next:
+	ADDQ $64, CX
+	CMPQ CX, DX
+	JLT loop
+	VZEROUPPER
+	MOVQ $-1, ret+24(FP)
+	MOVQ R10, ret1+32(FP)
+	MOVQ R8, ret2+40(FP)
+	RET
+escapes:
+	ANDNQ BX, R10, R9
+	LEAQ (R10)(R9*2), R11
+	MOVQ $0x5555555555555555, R12
+	ANDNQ R9, R12, R13
+	ANDNQ R13, R11, R13
+	ADDQ R9, R13
+	SETCS R10
+	MOVBLZX R10, R10
+	ADDQ R13, R13
+	XORQ R12, R13
+	ANDQ R11, R13
+	ANDNQ AX, R13, AX
+	JNZ found
+	ORQ BX, R8
+	JMP next
+found:
+	BLSMSKQ AX, DI
+	ANDQ DI, BX
+	ORQ BX, R8
+	TZCNTQ AX, AX
+	LEAQ 1(CX)(AX*1), AX
+	VZEROUPPER
+	MOVQ AX, ret+24(FP)
+	MOVQ $0, ret1+32(FP)
+	MOVQ R8, ret2+40(FP)
+	RET

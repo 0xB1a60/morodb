@@ -85,6 +85,39 @@ jobs:
       - name: Run Tests
         run: ./scripts/test_fail_fast.sh -p 1 ${{ matrix.packages }}
 
+  # internal/jsonscan has assembly for arm64, the other jobs only run the amd64 one
+  jsonscan-arm64:
+    name: jsonscan (arm64)
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # vet compares the assembly with its Go declarations
+      - name: Run Vet
+        run: go vet ./internal/jsonscan
+
+      - name: Run Tests
+        run: ./scripts/test_fail_fast.sh -count=1 ./internal/jsonscan
+
+      - name: Run Benchmarks
+        # bash -eo pipefail, a failing go test is not hidden by tee
+        shell: bash
+        run: |
+          go test -run='^$' -bench=. -count=3 ./internal/jsonscan | tee jsonscan.txt
+          {
+            echo '```'
+            lscpu | grep -E 'Architecture|Vendor ID|Model name'
+            cat jsonscan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # the builds do not wait for lint and test, as they take quite a lot of time
   build-linux:
     name: Build (Linux)
