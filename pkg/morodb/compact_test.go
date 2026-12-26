@@ -458,7 +458,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	}
 	compactionConfig := types.CompactionConfig{
 		MinSize:   defaultCompactionConfig.MinSize,
-		BlockSize: 245_000,
+		BlockSize: 118_000,
 	}
 
 	for i := range 100 {
