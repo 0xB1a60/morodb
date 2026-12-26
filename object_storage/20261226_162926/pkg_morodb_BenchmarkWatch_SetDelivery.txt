@@ -1,0 +1,87 @@
+2026/12/26 16:30:03 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-f3c06b9f/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-f3c06b9f/docker.sock
+  Test SessionID: 7ee8f672c41c24c4f27d79d9ce669ad407ec25aa6afed17bb53b7d822f7923a3
+  Test ProcessID: 1a8ce187-a32b-467f-9745-02074a6e24ad
+2026/12/26 16:30:05 🐳 Creating container for image pgsty/silo
+2026/12/26 16:30:07 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/26 16:30:07 ✅ Container created: 919d045dcfb9
+2026/12/26 16:30:07 🐳 Starting container: 919d045dcfb9
+2026/12/26 16:30:07 ✅ Container started: 919d045dcfb9
+2026/12/26 16:30:07 ⏳ Waiting for container id 919d045dcfb9 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/26 16:30:07 Shell not found in container
+2026/12/26 16:30:07 🔔 Container is ready: 919d045dcfb9
+2026/12/26 16:30:07 ✅ Container created: 6525d1a5f687
+2026/12/26 16:30:07 🐳 Starting container: 6525d1a5f687
+2026/12/26 16:30:08 ✅ Container started: 6525d1a5f687
+2026/12/26 16:30:08 ⏳ Waiting for container id 6525d1a5f687 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/26 16:30:08 🔔 Container is ready: 6525d1a5f687
+time=2026-12-26T16:30:08.874Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:08.892Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-dba62fe2-4b3a-4a75-b74d-02d78cc22c72/locker.json\": context canceled"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkWatch_SetDelivery/1KB-4         	time=2026-12-26T16:30:08.907Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:09.481Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-d8d80fde-bf2a-4ab7-bfaa-fb54e1930274/locker.json\": context canceled"
+time=2026-12-26T16:30:09.522Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:10.739Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-5ef3208e-fb7c-4743-9054-bd881a3e0e7f/locker.json\": context canceled"
+     212	   5697248 ns/op	 2392771 B/op	    2060 allocs/op
+time=2026-12-26T16:30:10.811Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:10.827Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-42f34181-64f3-41bc-9e87-bbd4aaa8638f/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/5KB-4         	time=2026-12-26T16:30:10.835Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:11.415Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-cdf54c36-1b7e-4e1e-8202-6fadea61a06a/locker.json\": context canceled"
+time=2026-12-26T16:30:11.452Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:12.650Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-4f2f21ec-c00d-4fe4-ace1-9b0b851c2ef9/locker.json\": context canceled"
+     210	   5646738 ns/op	 2423409 B/op	    2059 allocs/op
+time=2026-12-26T16:30:12.721Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:12.737Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-01e11536-641f-408c-b4be-d32c36cb8bf9/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/10KB-4        	time=2026-12-26T16:30:12.746Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:13.308Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-25b3d2a8-29d3-48a8-a895-8d3116ea33e1/locker.json\": context canceled"
+time=2026-12-26T16:30:13.347Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:14.566Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-3ef5c149-2533-4215-acfe-c11f5a18e86a/locker.json\": context canceled"
+     217	   5572238 ns/op	 2420284 B/op	    2059 allocs/op
+time=2026-12-26T16:30:14.636Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:14.652Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-ee8d445e-8f76-4063-ac20-99dc9d6af3c3/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/100KB-4       	time=2026-12-26T16:30:14.661Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:15.266Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-99b3c8b9-6582-4f58-a973-9ca5d45fcd0d/locker.json\": context canceled"
+time=2026-12-26T16:30:15.302Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:16.468Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-f8f9bbef-8559-49c4-b1a0-4f392110cf5d/locker.json\": context canceled"
+     201	   5753088 ns/op	 2535322 B/op	    2059 allocs/op
+time=2026-12-26T16:30:16.542Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:16.560Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-d71fe2b1-bfba-43f8-9a04-746c1bfb8bc9/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/1MB-4         	time=2026-12-26T16:30:16.570Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:17.543Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-81d7e290-d4c4-4e7f-8535-986392c767ef/locker.json\": context canceled"
+time=2026-12-26T16:30:17.591Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:18.780Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-5dbe22a6-4657-45b5-89f4-259ac5914dde/locker.json\": context canceled"
+     124	   9498912 ns/op	 4955316 B/op	    2059 allocs/op
+time=2026-12-26T16:30:18.838Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:18.902Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-5bc8657f-dae1-4059-8ee4-a1178f1a5155/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/10MB-4        	time=2026-12-26T16:30:18.912Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:19.871Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-07872d60-8099-4424-a5aa-b3063c75dee5/locker.json\": context canceled"
+time=2026-12-26T16:30:19.932Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:21.045Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-81dae0ae-3717-45eb-9264-17bd296c30b4/locker.json\": context canceled"
+      26	  42339885 ns/op	24725115 B/op	    2747 allocs/op
+time=2026-12-26T16:30:21.111Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:21.187Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-ada0367d-bde9-4a87-b31d-1fd0b29bc159/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/16MB-4        	time=2026-12-26T16:30:21.199Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:22.265Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-37b199e8-1c49-4253-99e7-3c6761b61d86/locker.json\": context canceled"
+      18	  58663645 ns/op	37938337 B/op	    3136 allocs/op
+time=2026-12-26T16:30:22.329Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:22.344Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-75440854-c67c-4d5a-b8ec-8b82fbedacc8/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/1KB/value-filter-4         	time=2026-12-26T16:30:22.353Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:23.023Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-282de87f-3f7c-4caa-907c-c577cb1f5ac4/locker.json\": context canceled"
+time=2026-12-26T16:30:23.061Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-26T16:30:24.225Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-10b63126-e494-4815-825c-c787b3d1b003/locker.json\": context canceled"
+     181	   6362880 ns/op	 3094564 B/op	    2098 allocs/op
+PASS
+2026/12/26 16:30:24 🐳 Stopping container: 6525d1a5f687
+2026/12/26 16:30:24 ✅ Container stopped: 6525d1a5f687
+2026/12/26 16:30:24 🐳 Terminating container: 6525d1a5f687
+2026/12/26 16:30:24 🚫 Container terminated: 6525d1a5f687
+ok  	github.com/0xB1a60/morodb/pkg/morodb	20.873s
