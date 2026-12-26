@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkWatch_Keys/same-key-4         	      15	 914201275 ns/op	      3201 watch-bytes	18372605 B/op	    1389 allocs/op
+BenchmarkWatch_Keys/distinct-keys-4    	      31	  36886140 ns/op	      1022 watch-bytes	 2169196 B/op	     617 allocs/op
+BenchmarkWatch_Keys/distinct-keys-expiring-4         	      31	  37047259 ns/op	      1115 watch-bytes	 2170769 B/op	     657 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	84.759s

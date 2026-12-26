@@ -1,0 +1,30 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/cksumvfs
+cpu: AMD EPYC 9V45 96-Core Processor                
+BenchmarkSelect/rows=1/normal-4         	  202195	      5641 ns/op	      5641 ns/row	    1104 B/op	      28 allocs/op
+BenchmarkSelect/rows=1/cksum-4          	  208216	      5866 ns/op	      5866 ns/row	    1104 B/op	      28 allocs/op
+BenchmarkSelect/rows=100/normal-4       	   27898	     43501 ns/op	       435.0 ns/row	   36744 B/op	     721 allocs/op
+BenchmarkSelect/rows=100/cksum-4        	   26660	     42864 ns/op	       428.6 ns/row	   36744 B/op	     721 allocs/op
+BenchmarkSelect/rows=1000/normal-4      	    2430	    475879 ns/op	       475.9 ns/row	  366721 B/op	    7768 allocs/op
+BenchmarkSelect/rows=1000/cksum-4       	    2461	    484721 ns/op	       484.7 ns/row	  366721 B/op	    7768 allocs/op
+BenchmarkSelect/rows=10000/normal-4     	     249	   4739615 ns/op	       474.0 ns/row	 3678731 B/op	   79768 allocs/op
+BenchmarkSelect/rows=10000/cksum-4      	     258	   4639553 ns/op	       464.0 ns/row	 3678734 B/op	   79768 allocs/op
+BenchmarkInsert/rows=1/normal-4         	   47841	     24789 ns/op	     24789 ns/row	    1153 B/op	      28 allocs/op
+BenchmarkInsert/rows=1/cksum-4          	   47043	     24794 ns/op	     24794 ns/row	    1152 B/op	      28 allocs/op
+BenchmarkInsert/rows=100/normal-4       	    7764	    351133 ns/op	      3511 ns/row	   24134 B/op	     622 allocs/op
+BenchmarkInsert/rows=100/cksum-4        	    7296	    348264 ns/op	      3483 ns/row	   24131 B/op	     622 allocs/op
+BenchmarkInsert/rows=1000/normal-4      	     400	   2783087 ns/op	      2783 ns/row	  232923 B/op	    6022 allocs/op
+BenchmarkInsert/rows=1000/cksum-4       	     428	   2886218 ns/op	      2886 ns/row	  232926 B/op	    6022 allocs/op
+BenchmarkInsert/rows=10000/normal-4     	      93	  26996061 ns/op	      2700 ns/row	 2320926 B/op	   60022 allocs/op
+BenchmarkInsert/rows=10000/cksum-4      	      93	  26302297 ns/op	      2630 ns/row	 2320933 B/op	   60022 allocs/op
+BenchmarkDelete/rows=1/normal-4         	   44581	     29784 ns/op	     29784 ns/row	     199 B/op	       9 allocs/op
+BenchmarkDelete/rows=1/cksum-4          	   49104	     24213 ns/op	     24212 ns/row	     199 B/op	       9 allocs/op
+BenchmarkDelete/rows=100/normal-4       	    4058	    256794 ns/op	      2568 ns/row	     199 B/op	       9 allocs/op
+BenchmarkDelete/rows=100/cksum-4        	   10000	    187987 ns/op	      1880 ns/row	     199 B/op	       9 allocs/op
+BenchmarkDelete/rows=1000/normal-4      	    1036	   1413171 ns/op	      1413 ns/row	     215 B/op	      11 allocs/op
+BenchmarkDelete/rows=1000/cksum-4       	     728	   1503243 ns/op	      1503 ns/row	     216 B/op	      11 allocs/op
+BenchmarkDelete/rows=10000/normal-4     	     100	  16590956 ns/op	      1659 ns/row	     214 B/op	      11 allocs/op
+BenchmarkDelete/rows=10000/cksum-4      	     100	  11596355 ns/op	      1160 ns/row	     220 B/op	      11 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/cksumvfs	69.298s

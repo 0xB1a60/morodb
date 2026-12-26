@@ -1,0 +1,8 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/internal/json
+cpu: Intel(R) Xeon(R) 6975P-C
+Benchmark_Analyze/not_included-4         	15849769	        75.86 ns/op	5523.00 MB/s	       0 B/op	       0 allocs/op
+Benchmark_Analyze/included-4             	  785204	      1484 ns/op	 326.15 MB/s	     176 B/op	      12 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/internal/json	2.471s

@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/debouncer
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkDo-4            	 4453484	       262.4 ns/op	     136 B/op	       2 allocs/op
+BenchmarkDo_Parallel-4   	 3600465	       330.8 ns/op	     136 B/op	       2 allocs/op
+BenchmarkDoFlush-4       	 4273178	       279.7 ns/op	     136 B/op	       2 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/debouncer	4.463s
