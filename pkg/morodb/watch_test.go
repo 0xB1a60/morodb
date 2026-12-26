@@ -543,14 +543,23 @@ func TestWatch_ManyInstancesStartWatchingAtOnce(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// read at the same time: the chaos mode delays each instance differently, and a change that is not taken
+	// while waiting for a slower instance would reach the send timeout
+	g, _ := errgroup.WithContext(t.Context())
 	for _, watch := range watches {
-		select {
-		case change := <-watch:
-			require.NoError(t, change.Err)
-		case <-time.After(15 * time.Second):
-			require.FailNow(t, "did not receive the change")
-		}
+		g.Go(func() error {
+			select {
+			case change, ok := <-watch:
+				if !ok {
+					return fmt.Errorf("the watch was closed")
+				}
+				return change.Err
+			case <-time.After(time.Minute):
+				return fmt.Errorf("did not receive the change")
+			}
+		})
 	}
+	require.NoError(t, g.Wait())
 
 	// the registrations reach the locker in the background, the chaos mode delays them
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
