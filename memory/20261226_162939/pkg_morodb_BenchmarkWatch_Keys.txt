@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkWatch_Keys/same-key-4         	       2	 792900802 ns/op	      3202 watch-bytes	46778956 B/op	    2701 allocs/op
+BenchmarkWatch_Keys/distinct-keys-4    	      48	  24059328 ns/op	      1023 watch-bytes	 2157280 B/op	     616 allocs/op
+BenchmarkWatch_Keys/distinct-keys-expiring-4         	      46	  24225886 ns/op	      1115 watch-bytes	 2159913 B/op	     657 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	54.229s

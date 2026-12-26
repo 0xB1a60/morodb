@@ -1,0 +1,21 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkSet/1KB-4         	    2828	    442261 ns/op	  101728 B/op	     293 allocs/op
+BenchmarkSet/5KB-4         	    2529	    465543 ns/op	  102119 B/op	     293 allocs/op
+BenchmarkSet/10KB-4        	    2492	    489570 ns/op	  104553 B/op	     293 allocs/op
+BenchmarkSet/100KB-4       	    1896	    669856 ns/op	  114518 B/op	     293 allocs/op
+BenchmarkSet/1MB-4         	     522	   2295338 ns/op	 1277228 B/op	     295 allocs/op
+BenchmarkSet/10MB-4        	      62	  19185729 ns/op	12659799 B/op	     302 allocs/op
+BenchmarkSet/16MB-4        	      37	  30053957 ns/op	20059862 B/op	     304 allocs/op
+BenchmarkSet/1KB/keys:100-4         	     756	   1706524 ns/op	  275873 B/op	    1812 allocs/op
+BenchmarkSet/1KB/keys:1000-4        	     100	  11778962 ns/op	 1914565 B/op	   14285 allocs/op
+BenchmarkSet/1KB/expected-version-4 	    1012	   1074386 ns/op	 2139201 B/op	     551 allocs/op
+BenchmarkSet/1KB/expected-precondition-4         	    1023	   1088435 ns/op	 2139357 B/op	     560 allocs/op
+BenchmarkSet/1KB/batch-4                         	       1	1001096985 ns/op	  536384 B/op	    8540 allocs/op
+BenchmarkSet/1KB/instances:2-4                   	    1149	    937975 ns/op	  482591 B/op	     753 allocs/op
+BenchmarkSet/1KB/compact:new-block-4             	       7	 229504333 ns/op	11446649 B/op	   27428 allocs/op
+BenchmarkSet/1KB/compact:existing-block-4        	       8	 237257012 ns/op	11226597 B/op	   27061 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	23.692s
