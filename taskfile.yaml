@@ -61,3 +61,14 @@ tasks:
       - mkdir -p {{.OUT_DIR}}
       - set -o pipefail; go test -run '^$' -bench '{{.BENCH}}' -benchmem -count {{.COUNT}} -timeout 0 {{.PKG}} | tee {{.OUT}}
       - echo "Saved to {{.OUT}}"
+
+  bench-object-storage:
+    desc: Run the pkg/morodb benchmarks with a real object storage, needs Docker
+    env:
+      TESTS_DEPLOY_OBJECT_STORAGE: "true"
+    cmds:
+      - task: bench
+        vars:
+          PKG: ./pkg/morodb
+          BENCH: '{{.BENCH | default "."}}'
+          COUNT: '{{.COUNT | default "1"}}'

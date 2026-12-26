@@ -226,7 +226,7 @@ func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*Dat
 			Region:          "eu01",
 			AccessKeyId:     "minioadmin",
 			SecretAccessKey: "minioadmin",
-			BucketName:      uuid.NewSHA1(uuid.NameSpaceURL, []byte(t.Name())).String(),
+			BucketName:      uuid.NewString(),
 			UsePathStyle:    true,
 		}
 	} else {
@@ -330,6 +330,8 @@ total cost: $%.6f
 
 			if memoryStorage != nil {
 				memoryStorage.dropAll()
+			} else {
+				removeAllObjects(t, databases[0].objectStorageClient)
 			}
 
 			elapsed := time.Since(start)
@@ -339,6 +341,21 @@ total cost: $%.6f
 		})
 	}
 	return databases
+}
+
+// removeAllObjects empties the bucket, so the benchmarks do not fill the disk
+func removeAllObjects(t testing.TB, client objectstorage.Client) {
+	t.Helper()
+
+	var names []string
+	for object, err := range client.ListObjects(context.Background(), objectstorage.ListObjectsOptions{}) {
+		require.NoError(t, err)
+		names = append(names, object.Key)
+	}
+
+	if len(names) != 0 {
+		require.NoError(t, client.RemoveObjects(context.Background(), names))
+	}
 }
 
 func sample(attrs attribute.Set, v float64) string {
