@@ -12,143 +12,24 @@ concurrency:
   group: benchmark
   cancel-in-progress: false
 
-defaults:
-  run:
-    # bash -eo pipefail, a failing go test is not hidden by tee
-    shell: bash
-
 jobs:
-  list:
-    name: List benchmarks
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.list.outputs.matrix }}
-      run_dir: ${{ steps.list.outputs.run_dir }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: List benchmarks
-        id: list
-        # every package with a benchmark gets a job, pkg/morodb gets one per benchmark function as it takes the longest,
-        # cmd/client has none and its TestMain builds the app image for the e2e tests
-        env:
-          SPLIT_PACKAGES: pkg/morodb
-        run: |
-          module=$(go list -m)
-          matrix=$(
-            for pkg in $(go list ./... | grep -v '/cmd/client'); do
-              short=${pkg#"$module"/}
-              benchmarks=$(go test -run='^$' -list='^Benchmark' "$pkg" | grep '^Benchmark' || true)
-              [ -z "$benchmarks" ] && continue
-
-              if [[ " $SPLIT_PACKAGES " == *" $short "* ]]; then
-                for benchmark in $benchmarks; do
-                  jq -nc --arg name "$short $benchmark" --arg pkg "$pkg" --arg bench "^${benchmark}\$" \
-                    --arg file "${short//\//_}_${benchmark}" '{name: $name, pkg: $pkg, bench: $bench, file: $file}'
-                done
-              else
-                jq -nc --arg name "$short" --arg pkg "$pkg" --arg bench "." \
-                  --arg file "${short//\//_}" '{name: $name, pkg: $pkg, bench: $bench, file: $file}'
-              fi
-            done | jq -sc .
-          )
-          echo "$matrix" | jq .
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "run_dir=$(date -u +%Y%m%d_%H%M%S)" >> "$GITHUB_OUTPUT"
-
-  benchmark:
-    name: Benchmark (${{ matrix.name }})
-    runs-on: ubuntu-24.04
-    needs: list
-    strategy:
-      # a failing benchmark does not stop the others
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.list.outputs.matrix) }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Run Benchmarks
-        env:
-          PKG: ${{ matrix.pkg }}
-          BENCH: ${{ matrix.bench }}
-          FILE: ${{ matrix.file }}
-        run: |
-          mkdir -p benchmarks
-          go test -run='^$' -bench="$BENCH" -benchmem -count=1 -timeout=0 "$PKG" | tee "benchmarks/${FILE}.txt"
-
-      - name: Upload benchmark results
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: bench-${{ matrix.file }}
-          path: benchmarks/
-          if-no-files-found: error
-          # merged into one artifact by the save job
-          retention-days: 1
-
-  save:
-    name: Save results
-    runs-on: ubuntu-24.04
-    needs: [list, benchmark]
-    # a failed benchmark still saves the output the others produced
-    if: ${{ !cancelled() && needs.list.result == 'success' }}
+  in-memory:
+    name: In-memory
+    uses: ./.github/workflows/benchmark_storage.yml
     permissions:
       contents: write  # push results to the benchmarks branch
       actions: write  # delete the per-job artifacts once merged
+    with:
+      storage: memory
+      packages: ./...
 
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      # the per-job artifacts, a just merged one is not always found right away
-      - name: Download benchmark results
-        uses: actions/download-artifact@v8
-        with:
-          pattern: bench-*
-          merge-multiple: true
-          path: benchmarks/
-
-      - name: Merge benchmark results
-        uses: actions/upload-artifact/merge@v7
-        with:
-          name: benchmark-${{ github.run_number }}-${{ github.sha }}
-          pattern: bench-*
-          delete-merged: true
-          retention-days: 90
-
-      - name: Commit results to the benchmarks branch
-        env:
-          RUN_DIR: ${{ needs.list.outputs.run_dir }}
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if git ls-remote --exit-code --heads origin benchmarks > /dev/null; then
-            git fetch --depth=1 origin benchmarks
-            git worktree add -B benchmarks results origin/benchmarks
-          else
-            git worktree add --orphan -b benchmarks results
-          fi
-
-          # one folder per run, one file per job
-          mkdir -p "results/memory/${RUN_DIR}"
-          cp benchmarks/*.txt "results/memory/${RUN_DIR}/"
-          cd results
-          git add .
-          git commit -m "bench: ${GITHUB_SHA} (run ${GITHUB_RUN_NUMBER})"
-          git push origin benchmarks
+  object-storage:
+    name: Object storage
+    uses: ./.github/workflows/benchmark_storage.yml
+    permissions:
+      contents: write  # push results to the benchmarks branch
+      actions: write  # delete the per-job artifacts once merged
+    with:
+      storage: object_storage
+      # the only package that uses the object storage
+      packages: ./pkg/morodb
