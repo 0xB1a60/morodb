@@ -16,7 +16,7 @@ func minLZCompress(in []byte) (*ReusableBytes, error) {
 	if rb == nil {
 		rb = &ReusableBytes{}
 	}
-	compressed, err := minlz.Encode(rb.B[:0], in, minlz.LevelFastest)
+	compressed, err := minlz.Encode(rb.B[:0], in, minlz.LevelFastestSIMD)
 	if err != nil {
 		pool.put(rb)
 		return nil, err

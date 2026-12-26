@@ -1262,7 +1262,7 @@ func TestList_CompactionAndReloadDuringList(t *testing.T) {
 	}
 	compactionConfig := types.CompactionConfig{
 		MinSize:   defaultCompactionConfig.MinSize,
-		BlockSize: 245_000,
+		BlockSize: 118_000,
 	}
 
 	const keyCount = 100
