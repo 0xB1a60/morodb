@@ -16,15 +16,6 @@ import (
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
-// ttlSeconds returns the TTL to use in a test. In the chaos mode it is longer than the delays of the object storage,
-// so a key does not expire before the test has done what it needs
-func ttlSeconds(ttl uint64) uint64 {
-	if currentConfig.ChaosMode {
-		return ttl + 25
-	}
-	return ttl
-}
-
 // setExpiringKeys sets the keys of the default keyspace, ttl is in seconds, 0 when they do not expire
 func setExpiringKeys(t *testing.T, db *DatabaseTestImpl, ttl uint64, keys ...string) uint64 {
 	var expiresAt *expiremarker.ExpireMarker
@@ -54,7 +45,7 @@ func nextWatchValues(t *testing.T, watch <-chan types.WatchResult) []types.Watch
 		require.NoError(t, change.Err)
 		require.LessOrEqual(t, change.LowVersion, change.HighVersion)
 		return change.Values
-	case <-time.After(2 * time.Minute):
+	case <-time.After(eventTimeout):
 		require.FailNow(t, "did not receive a change")
 		return nil
 	}
@@ -126,7 +117,7 @@ func TestWatch_KeyExpiredBeforeSubscribingIsNotSent(t *testing.T) {
 
 	db := NewDatabases(t, 1)[0]
 	setExpiringKeys(t, db, 1, "key")
-	time.Sleep(time.Duration(ttlSeconds(1)+2) * time.Second)
+	sleepUntilExpired(1)
 
 	requireNoChange(t, watchDefaultKeys(t, db, []string{"key"}), 7*time.Second)
 }
@@ -289,7 +280,7 @@ func TestWatch_AddedAfterItsVersionWasPolled(t *testing.T) {
 		select {
 		case change := <-changes:
 			require.Equal(t, []types.WatchedKV{deletedKV("key", version)}, change.Values, name)
-		case <-time.After(2 * time.Minute):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "did not expire", name)
 		}
 	}

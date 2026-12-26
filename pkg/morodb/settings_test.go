@@ -387,7 +387,7 @@ func TestGetSettings_DuringCloseReturnsErrClosed(t *testing.T) {
 func TestSettings_ChangeDuringCompactionIsRejected(t *testing.T) {
 	t.Parallel()
 
-	dbs := NewDatabases(t, 1)
+	dbs := NewDatabases(t, 1, WithSteadyStorage())
 	firstDb := dbs[0]
 
 	for range 10 {

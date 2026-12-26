@@ -1,14 +1,12 @@
 package morodb
 
 import (
-	"context"
 	"errors"
 	"testing"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -228,34 +226,12 @@ func TestRunGarbageCollection_WhileMaintenanceRunningIsUserError(t *testing.T) {
 	dbs := NewDatabases(t, 1)
 	firstDb := dbs[0]
 
-	for _, key := range []string{"a", "b", "c"} {
-		_, err := firstDb.SetKVs(t.Context(), []types.KVSet{
-			{Keyspace: "default", Key: key, Value: toJson(t, map[string]any{"k": uuid.NewString()})},
-		})
-		require.NoError(t, err)
-	}
+	_, _, finish, err := firstDb.lockerClient.StartMaintenance(t.Context(), locker.GarbageCollectionMaintenance)
+	require.NoError(t, err)
+	defer finish()
 
-	requireCompact(t, firstDb, defaultCompactionConfig)
-
-	// there is something to collect, so the first collection holds the maintenance lock while it waits
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = firstDb.RunGarbageCollection(ctx)
-	}()
-	defer func() {
-		cancel()
-		<-done
-	}()
-
-	time.Sleep(500 * time.Millisecond)
-
-	gc, err := firstDb.RunGarbageCollection(t.Context())
-	if err == nil {
-		require.True(t, gc.Skipped)
-		return
-	}
+	_, err = firstDb.RunGarbageCollection(t.Context())
+	require.ErrorIs(t, err, locker.ErrMaintenanceAlreadyRunning)
 
 	dbErr, ok := errors.AsType[*Error](err)
 	require.True(t, ok, "expected a user error, got: %v", err)

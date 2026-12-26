@@ -6,9 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bytedance/sonic/decoder"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xB1a60/morodb/internal/locker"
@@ -214,22 +212,12 @@ func TestFreezeSnapshot_TooOldDoesNotHoldBackCompaction(t *testing.T) {
 	require.ErrorIs(t, err, ErrSnapshotTooOld)
 	require.ErrorIs(t, firstDb.RemoveSnapshotFreeze(t.Context(), *old), snapshotfreezer.ErrNotFound)
 
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		body, err := firstDb.objectStorageClient.GetObject(t.Context(), "locker.json")
-		if !assert.NoError(c, err) {
-			return
+	requireLocker(t, firstDb, func(t require.TestingT, l locker.Locker) {
+		require.Len(t, l.SnapshotFreezes, 1)
+		for _, freeze := range l.SnapshotFreezes {
+			require.Equal(t, held.Version(), freeze.Version)
 		}
-		defer func() {
-			assert.NoError(c, body.Body.Close())
-		}()
-
-		var l locker.Locker
-		if assert.NoError(c, decoder.NewStreamDecoder(body.Body).Decode(&l)) && assert.Len(c, l.SnapshotFreezes, 1) {
-			for _, freeze := range l.SnapshotFreezes {
-				assert.Equal(c, held.Version(), freeze.Version)
-			}
-		}
-	}, 10*time.Second, 200*time.Millisecond)
+	})
 }
 
 func TestSnapshot_TooOldAfterCompaction(t *testing.T) {
@@ -283,8 +271,7 @@ func TestRemoveSnapshotFreeze_AllowsCompactionPastIt(t *testing.T) {
 
 	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), sr))
 
-	// let the removal reach the locker
-	time.Sleep(5 * time.Second)
+	requireNoSnapshotFreezes(t, firstDb)
 
 	for _, key := range []string{"key", "other"} {
 		_, err = firstDb.SetKVs(t.Context(), []types.KVSet{
@@ -352,7 +339,7 @@ func TestSnapshotFreeze_KeyExpiredAfterSnapshotSurvivesCompaction(t *testing.T) 
 			Keyspace:  "default",
 			Key:       "key",
 			Value:     toJson(t, map[string]any{"id": uuid.NewString(), "other": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(2))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(2))},
 		},
 	})
 	require.NoError(t, err)
@@ -367,7 +354,7 @@ func TestSnapshotFreeze_KeyExpiredAfterSnapshotSurvivesCompaction(t *testing.T) 
 	sr := newFrozenSnapshot(t, firstDb)
 
 	// let the freeze be registered in the locker and the key expire
-	time.Sleep(4 * time.Second)
+	sleepUntilExpired(2)
 
 	keys := listKeys(t, firstDb, WithListKVSnapshot(sr))
 	require.Equal(t, []string{"key", "other"}, keys, "the key expired after the snapshot, so the snapshot must see it")
@@ -395,7 +382,7 @@ func TestSnapshotRead_CompactionAfterSnapshotInvalidatesIt(t *testing.T) {
 			Keyspace:  "default",
 			Key:       "key",
 			Value:     toJson(t, map[string]any{"id": uuid.NewString(), "other": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(2))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(2))},
 		},
 	})
 	require.NoError(t, err)
@@ -409,7 +396,7 @@ func TestSnapshotRead_CompactionAfterSnapshotInvalidatesIt(t *testing.T) {
 	require.NoError(t, err)
 
 	// let the key expire, the snapshot still sees it
-	time.Sleep(4 * time.Second)
+	sleepUntilExpired(2)
 
 	keys := listKeys(t, firstDb, WithListKVSnapshot(*sr))
 	require.Equal(t, []string{"key", "other"}, keys)
@@ -506,7 +493,7 @@ func TestListKVs_DoesNotExtendFreeze(t *testing.T) {
 	firstDb := dbs[0]
 
 	// the smallest expire duration that can be configured is a minute
-	const expireDuration = 3 * time.Second
+	expireDuration := chaosWait(3 * time.Second)
 	firstDb.snapshotFreezerClient.Close()
 	firstDb.snapshotFreezerClient = snapshotfreezer.New(firstDb.lockerClient, expireDuration)
 

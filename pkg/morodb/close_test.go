@@ -558,7 +558,8 @@ func TestClose_ReturnsWhenContextExpiresWhileWaiting(t *testing.T) {
 			case err := <-closeErrCh:
 				closeReturned = true
 				require.ErrorIs(t, err, context.DeadlineExceeded)
-			case <-time.After(5 * time.Second):
+			// it also waits for the call to the object storage of a running background sync
+			case <-time.After(chaosWait(5 * time.Second)):
 				require.Fail(t, "Close did not return after its context expired")
 			}
 		}
