@@ -44,14 +44,14 @@ func miniSet(ctx context.Context, changelogClient *changelog.Client,
 
 		// Try an optimistic write first, skipping the sync step. This saves a stat
 		// and possibly a list operation. On conflict, fall back to the normal sync path.
-		if !isFirst || !changelogClient.CanSkipSync() {
+		if isFirst && changelogClient.CanSkipSync() {
+			compression = changelogClient.CurrentSettings().Compression
+		} else {
 			sm, err := changelogClient.Sync()
 			if err != nil {
 				return 0, fmt.Errorf("syncing changelog: %w", err)
 			}
 			compression = sm.Settings.Compression
-		} else {
-			compression = changelogClient.CurrentSettings().Compression
 		}
 		isFirst = false
 
