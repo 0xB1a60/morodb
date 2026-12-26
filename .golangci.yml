@@ -29,6 +29,7 @@ linters:
     - protogetter
     - reassign
     - recvcheck
+    - revive
     - rowserrcheck
     - sloglint
     - spancheck
@@ -62,9 +63,36 @@ linters:
           pkg: ^golang\.org/x/sync/errgroup$
           msg: use errgroup.WithContext
     govet:
-      enable:
-        - nilness
-        - shadow
+      enable-all: true
+      disable:
+        - fieldalignment
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: atomic
+        - name: context-keys-type
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: identical-branches
+        - name: import-shadowing
+        - name: modifies-value-receiver
+        - name: time-naming
+        - name: unexported-return
+    staticcheck:
+      checks:
+        - all
+        # naming and comment style
+        - -ST1000
+        - -ST1003
+        - -ST1020
+        - -ST1021
+        - -ST1022
+    testifylint:
+      enable-all: true
   exclusions:
     rules:
       # the request helpers close the body in t.Cleanup, which the linter does not follow

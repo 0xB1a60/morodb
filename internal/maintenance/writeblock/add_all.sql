@@ -5,8 +5,8 @@ WHERE key IN (SELECT key
               WHERE is_deleted = 1 AND keyspace = ?);
 
 INSERT OR
-REPLACE INTO main.kvs
-SELECT key, value, version, compression, expires_at
+REPLACE INTO main.kvs (key, value, version, expires_at)
+SELECT key, value, version, expires_at
 FROM other.kvs
 WHERE is_deleted = 0
   AND keyspace = ?;

@@ -1,8 +1,10 @@
 package morodb
 
 import (
+	"bytes"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -927,6 +929,76 @@ func TestCompact_KeyspaceWithSpecialCharacters(t *testing.T) {
 
 			require.NoDirExists(t, filepath.Join(firstDb.Dir, "escaped"), "block is stored outside of the blocks directory")
 		})
+	}
+}
+
+// a value which is compressed with S2 because of its size can become tiny once its write timestamp is resolved.
+// S2 starts with the length of the value and 123 is '{', the start of an uncompressed value
+func TestCompact_WriteTimestampShrinksS2Value(t *testing.T) {
+	t.Parallel()
+
+	const (
+		resolvedSize = '{'
+		timestamp    = "2006-01-02T15:04:05Z"
+	)
+
+	build := func(id string, writtenAt string) string {
+		return `{"id":"` + id + `","written_at":` + writtenAt + `}`
+	}
+	id := strings.Repeat("a", resolvedSize-len(build("", `"`+timestamp+`"`)))
+	marker := `{"morodb_internal":true,` + strings.Repeat(" ", 8<<20) + `"type":"write_timestamp"}`
+
+	db := NewDatabases(t, 1)[0]
+	key := types.KVGet{Keyspace: "default", Key: "key"}
+
+	requireSet(t, db, []types.KVSet{{Keyspace: key.Keyspace, Key: key.Key, Value: []byte(build(id, marker))}})
+	// the last changelog is also kept after the compaction and the key must be only in the blocks
+	requireSet(t, db, []types.KVSet{{Keyspace: "other", Key: "key", Value: []byte(`{}`)}})
+
+	before, err := db.GetKVs(t.Context(), []types.KVGet{key})
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+	require.Len(t, before[0].Value, resolvedSize)
+
+	requireCompact(t, db, defaultCompactionConfig)
+	db.OpenNew()
+
+	after, err := db.GetKVs(t.Context(), []types.KVGet{key})
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	require.Equal(t, string(before[0].Value), string(after[0].Value))
+}
+
+func TestCompact_ChangeCompressionKeepsValues(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	want := map[string][]byte{}
+	sets := make([]types.KVSet, 0)
+	gets := make([]types.KVGet, 0)
+	for _, size := range []int{12, 123, 1_023, 1_024, 100_000, 8 << 20, 8<<20 + 1, 12 << 20} {
+		key := strconv.Itoa(size)
+		value := []byte(`{"k":"` + strings.Repeat("a", size-len(`{"k":""}`)) + `"}`)
+		want[key] = value
+		sets = append(sets, types.KVSet{Keyspace: "default", Key: key, Value: value})
+		gets = append(gets, types.KVGet{Keyspace: "default", Key: key})
+	}
+	requireSet(t, db, sets)
+	requireCompact(t, db, defaultCompactionConfig)
+
+	for _, compression := range []bool{false, true, false} {
+		_, err := db.SetSettings(t.Context(), WithSettingCompression(compression))
+		require.NoError(t, err)
+		requireCompact(t, db, defaultCompactionConfig)
+		db.OpenNew()
+
+		got, err := db.GetKVs(t.Context(), gets)
+		require.NoError(t, err)
+		require.Len(t, got, len(want))
+		for _, kv := range got {
+			require.True(t, bytes.Equal(want[kv.Key], kv.Value), "compression %t, size %s", compression, kv.Key)
+		}
 	}
 }
 

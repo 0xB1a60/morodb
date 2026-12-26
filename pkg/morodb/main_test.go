@@ -57,11 +57,11 @@ var currentConfig TestConfig
 const eventTimeout = 2 * time.Minute
 
 // chaosWait returns a wait that is longer than the delays of the object storage in the chaos mode
-func chaosWait(wait time.Duration) time.Duration {
+func chaosWait(duration time.Duration) time.Duration {
 	if currentConfig.ChaosMode {
-		return wait + 25*time.Second
+		return duration + 25*time.Second
 	}
-	return wait
+	return duration
 }
 
 // ttlSeconds returns the TTL to use in a test. In the chaos mode it is longer than the delays of the object storage,
@@ -379,17 +379,17 @@ total cost: $%.6f
 }
 
 // removeAllObjects empties the bucket, so the benchmarks do not fill the disk
-func removeAllObjects(t testing.TB, client objectstorage.Client) {
+func removeAllObjects(t testing.TB, objectStorageClient objectstorage.Client) {
 	t.Helper()
 
 	var names []string
-	for object, err := range client.ListObjects(context.Background(), objectstorage.ListObjectsOptions{}) {
+	for object, err := range objectStorageClient.ListObjects(context.Background(), objectstorage.ListObjectsOptions{}) {
 		require.NoError(t, err)
 		names = append(names, object.Key)
 	}
 
 	if len(names) != 0 {
-		require.NoError(t, client.RemoveObjects(context.Background(), names))
+		require.NoError(t, objectStorageClient.RemoveObjects(context.Background(), names))
 	}
 }
 

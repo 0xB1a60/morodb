@@ -165,7 +165,7 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	rawValue, err := loadValue(key, it.logCursor.value, it.logCursor.compression)
+	rawValue, err := loadValue(key, it.logCursor.value)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	value, err := loadValue(key, it.currentBlockCursor.value, it.currentBlockCursor.compression)
+	value, err := loadValue(key, it.currentBlockCursor.value)
 	if err != nil {
 		return nil, err
 	}
@@ -228,12 +228,12 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 }
 
 // loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves
-func loadValue(key string, raw sql.RawBytes, compressionType compression.Type) ([]byte, error) {
-	if compressionType == compression.None {
+func loadValue(key string, raw sql.RawBytes) ([]byte, error) {
+	if !compression.IsCompressed(raw) {
 		return append([]byte(nil), raw...), nil
 	}
 
-	val, err := compression.Decompress(raw, compressionType)
+	val, err := compression.Decompress(raw)
 	if err != nil {
 		return nil, fmt.Errorf("decompressing value of key %s: %w", key, err)
 	}

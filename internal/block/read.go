@@ -15,7 +15,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 )
 
-const selectKVsQuery = "SELECT key, compression, value, version, expires_at FROM kvs"
+const selectKVsQuery = "SELECT key, value, version, expires_at FROM kvs"
 
 type KV struct {
 	Key   string
@@ -130,11 +130,10 @@ func (rb *ReadBlock) Get(ctx context.Context, keys []string) ([]KV, error) {
 	result := make([]KV, 0, len(keys))
 	var value sql.RawBytes
 	for rows.Next() {
-		var compressionType compression.Type
 		var expiresAt sql.NullString
 
 		var kv KV
-		if err = rows.Scan(&kv.Key, &compressionType, &value, &kv.Version, &expiresAt); err != nil {
+		if err = rows.Scan(&kv.Key, &value, &kv.Version, &expiresAt); err != nil {
 			return nil, errors.Join(fmt.Errorf("scanning: %w", err), rows.Close())
 		}
 
@@ -142,10 +141,10 @@ func (rb *ReadBlock) Get(ctx context.Context, keys []string) ([]KV, error) {
 			kv.ExpiresAt = &expiresAt.String
 		}
 
-		if compressionType == compression.None {
+		if !compression.IsCompressed(value) {
 			kv.Value = append([]byte(nil), value...)
 		} else {
-			val, decompressErr := compression.Decompress(value, compressionType)
+			val, decompressErr := compression.Decompress(value)
 			if decompressErr != nil {
 				return nil, errors.Join(fmt.Errorf("decompressing value of key %s: %w", kv.Key, decompressErr), rows.Close())
 			}

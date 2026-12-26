@@ -233,7 +233,7 @@ func (ml *MergeLog) loadKeyspaces(ctx context.Context, db *sql.DB) ([]string, er
 
 func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) error {
 	// prepared once, as they run for every row with write timestamps or an expiration
-	nextStmt, err := db.PrepareContext(ctx, "SELECT rowid, key, compression, value, version, expires_at, metadata FROM kvs where (length(metadata) OR expires_at IS NOT NULL) > 0 AND rowid > ? ORDER BY ROWID LIMIT 1")
+	nextStmt, err := db.PrepareContext(ctx, "SELECT rowid, key, value, version, expires_at, metadata FROM kvs where (length(metadata) OR expires_at IS NOT NULL) > 0 AND rowid > ? ORDER BY ROWID LIMIT 1")
 	if err != nil {
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
@@ -261,17 +261,16 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 		if lastId != nil {
 			row = nextStmt.QueryRowContext(ctx, *lastId)
 		} else {
-			row = db.QueryRowContext(ctx, "SELECT rowid, key, compression, value, version, expires_at, metadata FROM kvs where length(metadata) > 0 OR expires_at IS NOT NULL ORDER BY ROWID LIMIT 1")
+			row = db.QueryRowContext(ctx, "SELECT rowid, key, value, version, expires_at, metadata FROM kvs where length(metadata) > 0 OR expires_at IS NOT NULL ORDER BY ROWID LIMIT 1")
 		}
 
 		var id int
 		var key string
-		var compressionType compression.Type
 		var value []byte
 		var version uint64
 		var expiresAt sql.NullString
 		var metadataRaw []byte
-		if err := row.Scan(&id, &key, &compressionType, &value, &version, &expiresAt, &metadataRaw); err != nil {
+		if err := row.Scan(&id, &key, &value, &version, &expiresAt, &metadataRaw); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
@@ -279,8 +278,9 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 		}
 		lastId = &id
 
-		if compressionType != compression.None {
-			val, err := compression.Decompress(value, compressionType)
+		wasCompressed := compression.IsCompressed(value)
+		if wasCompressed {
+			val, err := compression.Decompress(value)
 			if err != nil {
 				return fmt.Errorf("decompressing value of key %s: %w", key, err)
 			}
@@ -298,10 +298,10 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 				return fmt.Errorf("fetching server timestamps for version (%d): %w", version, err)
 			}
 
-			for _, path := range metadata.WriteTimestampPaths {
-				set, err := sjson.SetBytes(value, path, t.Format(time.RFC3339))
+			for _, timestampPath := range metadata.WriteTimestampPaths {
+				set, err := sjson.SetBytes(value, timestampPath, t.Format(time.RFC3339))
 				if err != nil {
-					return fmt.Errorf("setting server timestamp for path(%s): %w", path, err)
+					return fmt.Errorf("setting server timestamp for path(%s): %w", timestampPath, err)
 				}
 				value = set
 			}
@@ -325,14 +325,16 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 			}))
 		}
 
-		if compressionType == compression.None {
+		// an uncompressed value stays as it is, compression can be disabled.
+		// A compressed one can become too small once its write timestamps are resolved
+		if !wasCompressed || !compression.ShouldCompress(value) {
 			if _, err := updateStmt.ExecContext(ctx, value, updatesExpireAt, lastId); err != nil {
 				return fmt.Errorf("updating set timestamps for key(%s): %w", key, err)
 			}
 			continue
 		}
 
-		compressed, err := compression.Compress(value, compressionType)
+		compressed, err := compression.Compress(value)
 		if err != nil {
 			return fmt.Errorf("compressing value: %w", err)
 		}

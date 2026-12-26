@@ -3,55 +3,53 @@ package compression
 import (
 	"log"
 	"runtime"
+
+	"github.com/minio/minlz"
 )
 
-type Type uint8
+// ShouldCompress reports whether the value is big enough to be compressed
+func ShouldCompress(value []byte) bool {
+	const minSizeToCompress = 1_024
+	return len(value) >= minSizeToCompress
+}
 
-const (
-	None  Type = 0
-	MinLZ Type = 1
-	S2    Type = 2
-)
+// Compress compresses the value with MinLZ, or with S2 when it is bigger than the MinLZ maximum block size
+func Compress(value []byte) (*ReusableBytes, error) {
+	if !ShouldCompress(value) {
+		log.Panic("BUG: compress on a value which is too small is not supported")
+	}
 
-func Compress(value []byte, compressionType Type) (*ReusableBytes, error) {
-	switch compressionType {
-	case S2:
-		return s2Compress(value)
-	case MinLZ:
+	if len(value) <= minlz.MaxBlockSize {
 		return minLZCompress(value)
-	case None:
-		log.Panic("BUG: compress on type of None is not supported")
-		return nil, nil // not reachable
 	}
-	log.Panicf("BUG: unknown compression type: %v", compressionType)
-	return nil, nil // not reachable
+	return s2Compress(value)
 }
 
-func Decompress(value []byte, compressionType Type) (*ReusableBytes, error) {
-	switch compressionType {
-	case S2:
-		return s2Decompress(value)
-	case MinLZ:
+// IsCompressed reports whether a stored value is compressed, which its first byte tells:
+//   - an uncompressed value is a JSON object, so it starts with '{' (see json.IsValid)
+//   - MinLZ starts with 0
+//   - S2 starts with the varint length of the value, its first byte is at least 0x80 for a length of 128 or more.
+//     A value of 123 bytes would start with '{', so S2 must only be used for the sizes Compress picks it for
+//
+// A deleted key has no value, which is not compressed.
+func IsCompressed(value []byte) bool {
+	return len(value) != 0 && value[0] != '{'
+}
+
+func Decompress(value []byte) (*ReusableBytes, error) {
+	if len(value) == 0 {
+		log.Panic("BUG: decompress on an empty value is not supported")
+	}
+
+	firstByte := value[0]
+	if firstByte == '{' {
+		log.Panic("BUG: decompress on a value which is not compressed is not supported")
+	}
+
+	if firstByte == 0 {
 		return minLZDecompress(value)
-	case None:
-		log.Panic("BUG: decompress on type of None is not supported")
-		return nil, nil // not reachable
 	}
-	log.Panicf("BUG: unknown compression type: %v", compressionType)
-	return nil, nil // not reachable
-}
-
-func (t Type) String() string {
-	switch t {
-	case None:
-		return "None"
-	case S2:
-		return "S2"
-	case MinLZ:
-		return "MinLZ"
-	}
-	log.Panicf("BUG: unknown compression type(%d)", t)
-	return "" // not reachable
+	return s2Decompress(value)
 }
 
 var (

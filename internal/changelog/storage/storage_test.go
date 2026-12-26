@@ -86,7 +86,7 @@ func TestForEachChangedKey(t *testing.T) {
 
 	for version, key := range []string{"before", "a", "b", "a", "after"} {
 		_, err = s.db.ExecContext(t.Context(),
-			"INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression) VALUES ('default', ?, '{}', 0, ?, 0)", key, version+1)
+			"INSERT INTO kvs (keyspace, key, value, is_deleted, version) VALUES ('default', ?, '{}', 0, ?)", key, version+1)
 		require.NoError(t, err)
 	}
 

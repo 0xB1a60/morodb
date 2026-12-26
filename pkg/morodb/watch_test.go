@@ -887,7 +887,7 @@ func TestWatch_ClosedWhenChangesCannotBeRead(t *testing.T) {
 		extendedsqlite.ConnectionParameters(filepath.Join(db.Dir, "replay.log")).Replay().Build())
 	require.NoError(t, err)
 	_, err = replayLog.ExecContext(t.Context(),
-		`INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression, metadata) VALUES ('default', 'broken', '{"k":"v"}', 0, ?, 0, x'ff')`,
+		`INSERT INTO kvs (keyspace, key, value, is_deleted, version, metadata) VALUES ('default', 'broken', '{"k":"v"}', 0, ?, x'ff')`,
 		version+1)
 	require.NoError(t, err)
 	require.NoError(t, replayLog.Close())

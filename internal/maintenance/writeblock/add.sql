@@ -38,8 +38,8 @@ WHERE is_deleted = 0
 
 -- Perform the insert/upsert
 INSERT OR
-REPLACE INTO main.kvs (key, value, compression, version, expires_at)
-SELECT key, value, compression, version, expires_at
+REPLACE INTO main.kvs (key, value, version, expires_at)
+SELECT key, value, version, expires_at
 FROM other.kvs
 WHERE keyspace = ?
   AND key IN (SELECT key FROM to_upsert);

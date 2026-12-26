@@ -12,8 +12,8 @@ WHERE fd.old_location = ?
  AND fd.new_location = ?;
 
 -- Insert those rows into the destination table
-INSERT INTO kvs (key, value, compression, version, expires_at)
-SELECT old.kvs.key, old.kvs.value, old.kvs.compression, old.kvs.version, old.kvs.expires_at
+INSERT INTO kvs (key, value, version, expires_at)
+SELECT old.kvs.key, old.kvs.value, old.kvs.version, old.kvs.expires_at
 FROM old.kvs
 JOIN keys_to_move ON keys_to_move.key = old.kvs.key;
 
