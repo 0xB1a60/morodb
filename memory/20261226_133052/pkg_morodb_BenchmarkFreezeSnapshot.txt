@@ -1,0 +1,7 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkFreezeSnapshot-4   	   12673	     83659 ns/op	    5082 B/op	      54 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	3.540s

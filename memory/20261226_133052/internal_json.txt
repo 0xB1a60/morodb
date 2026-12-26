@@ -1,0 +1,8 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/internal/json
+cpu: AMD EPYC 9V74 80-Core Processor                
+Benchmark_Analyze/not_included-4         	17323296	        69.51 ns/op	6028.10 MB/s	       0 B/op	       0 allocs/op
+Benchmark_Analyze/included-4             	  655905	      1795 ns/op	 269.69 MB/s	     176 B/op	      12 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/internal/json	2.483s
