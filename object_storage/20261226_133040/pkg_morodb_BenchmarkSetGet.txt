@@ -1,0 +1,41 @@
+2026/12/26 13:31:15 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-c3d087ed/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-c3d087ed/docker.sock
+  Test SessionID: 7104621c2338f4f2f07da1f3107da03002a9f16f1b12faedab9c7a1bdcafa7fe
+  Test ProcessID: e5c3bfad-94e8-4687-8edd-01a01f06532e
+2026/12/26 13:31:17 🐳 Creating container for image pgsty/silo
+2026/12/26 13:31:22 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/26 13:31:22 ✅ Container created: 122fc7945865
+2026/12/26 13:31:22 🐳 Starting container: 122fc7945865
+2026/12/26 13:31:22 ✅ Container started: 122fc7945865
+2026/12/26 13:31:22 ⏳ Waiting for container id 122fc7945865 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/26 13:31:22 Shell not found in container
+2026/12/26 13:31:22 🔔 Container is ready: 122fc7945865
+2026/12/26 13:31:22 ✅ Container created: b16eb4b3a8d7
+2026/12/26 13:31:22 🐳 Starting container: b16eb4b3a8d7
+2026/12/26 13:31:23 ✅ Container started: b16eb4b3a8d7
+2026/12/26 13:31:23 ⏳ Waiting for container id b16eb4b3a8d7 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/26 13:31:23 🔔 Container is ready: b16eb4b3a8d7
+time=2026-12-26T13:31:23.695Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkSetGet/1KB-4         	     244	   4749972 ns/op	 2262257 B/op	    1501 allocs/op
+BenchmarkSetGet/5KB-4         	     234	   4893248 ns/op	 2266611 B/op	    1507 allocs/op
+BenchmarkSetGet/10KB-4        	     213	   5219925 ns/op	 2276190 B/op	    1507 allocs/op
+BenchmarkSetGet/100KB-4       	     193	   5747876 ns/op	 2403926 B/op	    1506 allocs/op
+BenchmarkSetGet/1MB-4         	     133	   8276047 ns/op	 4555960 B/op	    1559 allocs/op
+BenchmarkSetGet/10MB-4        	      26	  40171675 ns/op	24493476 B/op	    2198 allocs/op
+BenchmarkSetGet/16MB-4        	      21	  55544014 ns/op	37660811 B/op	    2592 allocs/op
+PASS
+2026/12/26 13:31:37 🐳 Stopping container: b16eb4b3a8d7
+2026/12/26 13:31:37 ✅ Container stopped: b16eb4b3a8d7
+2026/12/26 13:31:37 🐳 Terminating container: b16eb4b3a8d7
+2026/12/26 13:31:37 🚫 Container terminated: b16eb4b3a8d7
+ok  	github.com/0xB1a60/morodb/pkg/morodb	22.429s

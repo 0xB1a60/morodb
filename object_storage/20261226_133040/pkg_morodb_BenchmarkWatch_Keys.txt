@@ -1,0 +1,39 @@
+2026/12/26 13:32:06 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-715bb15c/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-715bb15c/docker.sock
+  Test SessionID: 2efe1b061b783f482fcf519b03f8e320c8c507dda6c818dcf1b12d97e8e5de09
+  Test ProcessID: 2fa1605e-e70a-4fc6-bab2-e2598781b232
+2026/12/26 13:32:07 🐳 Creating container for image pgsty/silo
+2026/12/26 13:32:10 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/26 13:32:10 ✅ Container created: e50f2082790b
+2026/12/26 13:32:10 🐳 Starting container: e50f2082790b
+2026/12/26 13:32:11 ✅ Container started: e50f2082790b
+2026/12/26 13:32:11 ⏳ Waiting for container id e50f2082790b image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/26 13:32:11 Shell not found in container
+2026/12/26 13:32:11 🔔 Container is ready: e50f2082790b
+2026/12/26 13:32:11 ✅ Container created: 0c281405f526
+2026/12/26 13:32:11 🐳 Starting container: 0c281405f526
+2026/12/26 13:32:11 ✅ Container started: 0c281405f526
+2026/12/26 13:32:11 ⏳ Waiting for container id 0c281405f526 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/26 13:32:11 🔔 Container is ready: 0c281405f526
+time=2026-12-26T13:32:11.788Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkWatch_Keys/same-key-4         	       2	 573628463 ns/op	      3200 watch-bytes	47064616 B/op	    4034 allocs/op
+time=2026-12-26T13:32:51.075Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkWatch_Keys/distinct-keys-4    	      42	  25165427 ns/op	      1020 watch-bytes	 2392463 B/op	    2091 allocs/op
+time=2026-12-26T13:33:33.686Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkWatch_Keys/distinct-keys-expiring-4         	      39	  27663578 ns/op	      1115 watch-bytes	 2410796 B/op	    2332 allocs/op
+PASS
+2026/12/26 13:34:17 🐳 Stopping container: 0c281405f526
+2026/12/26 13:34:17 ✅ Container stopped: 0c281405f526
+2026/12/26 13:34:17 🐳 Terminating container: 0c281405f526
+2026/12/26 13:34:17 🚫 Container terminated: 0c281405f526
+ok  	github.com/0xB1a60/morodb/pkg/morodb	131.305s
