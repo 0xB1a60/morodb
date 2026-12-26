@@ -3,6 +3,7 @@ package morodb
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/caarlos0/env/v11"
 	"github.com/google/uuid"
 	"github.com/moby/moby/client"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -26,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.uber.org/goleak"
 
+	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -48,6 +51,29 @@ type TestConfig struct {
 }
 
 var currentConfig TestConfig
+
+// eventTimeout is how long to wait for something that must happen. It is far longer than it takes even in the chaos mode,
+// where a single call to the object storage can be delayed by up to 10 seconds
+const eventTimeout = 2 * time.Minute
+
+// chaosWait returns a wait that is longer than the delays of the object storage in the chaos mode
+func chaosWait(wait time.Duration) time.Duration {
+	if currentConfig.ChaosMode {
+		return wait + 25*time.Second
+	}
+	return wait
+}
+
+// ttlSeconds returns the TTL to use in a test. In the chaos mode it is longer than the delays of the object storage,
+// so a key does not expire before the test has done what it needs
+func ttlSeconds(ttl uint64) uint64 {
+	return uint64(chaosWait(time.Duration(ttl)*time.Second) / time.Second)
+}
+
+// sleepUntilExpired waits for a key that was set with ttlSeconds(ttl) to expire
+func sleepUntilExpired(ttl uint64) {
+	time.Sleep(time.Duration(ttlSeconds(ttl)+2) * time.Second)
+}
 
 func TestMain(m *testing.M) {
 	purgeOldContainers(context.Background())
@@ -138,9 +164,10 @@ func TestMain(m *testing.M) {
 }
 
 type TestDatabaseOptions struct {
-	verbose   bool
-	skipClose bool
-	openOpts  []OpenOption
+	verbose       bool
+	skipClose     bool
+	steadyStorage bool
+	openOpts      []OpenOption
 }
 
 type TestDatabaseOption func(*TestDatabaseOptions)
@@ -154,6 +181,14 @@ func WithDisableVerbose() TestDatabaseOption {
 func WithSkipClose() TestDatabaseOption {
 	return func(s *TestDatabaseOptions) {
 		s.skipClose = true
+	}
+}
+
+// WithSteadyStorage does not delay the object storage in the chaos mode, for a test that has to do something
+// while something else is still running
+func WithSteadyStorage() TestDatabaseOption {
+	return func(s *TestDatabaseOptions) {
+		s.steadyStorage = true
 	}
 }
 
@@ -230,7 +265,7 @@ func NewDatabases(t testing.TB, count uint64, opts ...TestDatabaseOption) []*Dat
 			UsePathStyle:    true,
 		}
 	} else {
-		memoryStorage = NewMemoryObjectStorage(currentConfig.ChaosMode)
+		memoryStorage = NewMemoryObjectStorage(currentConfig.ChaosMode && !s.steadyStorage)
 
 		if s.verbose {
 			t.Cleanup(func() {
@@ -464,6 +499,43 @@ func purgeOldContainers(ctx context.Context) {
 		fmt.Fprintf(os.Stderr, "could not close client: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// requireLocker checks the locker in the object storage once the instances have written to it, which they do in the
+// background. In the chaos mode the writes are delayed, so the check is repeated until it passes
+func requireLocker(t *testing.T, db *DatabaseTestImpl, check func(t require.TestingT, l locker.Locker)) {
+	t.Helper()
+
+	checkCurrent := func(rt require.TestingT) {
+		object, err := db.objectStorageClient.GetObject(t.Context(), "locker.json")
+		require.NoError(rt, err)
+
+		raw, err := io.ReadAll(object.Body)
+		require.NoError(rt, err)
+		require.NoError(rt, object.Body.Close())
+
+		var l locker.Locker
+		require.NoError(rt, sonic.Unmarshal(raw, &l))
+		check(rt, l)
+	}
+
+	if currentConfig.ChaosMode {
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			checkCurrent(c)
+		}, eventTimeout, 200*time.Millisecond)
+		return
+	}
+
+	time.Sleep(5 * time.Second)
+	checkCurrent(t)
+}
+
+func requireNoSnapshotFreezes(t *testing.T, db *DatabaseTestImpl) {
+	t.Helper()
+
+	requireLocker(t, db, func(t require.TestingT, l locker.Locker) {
+		require.Empty(t, l.SnapshotFreezes)
+	})
 }
 
 func toJson(t testing.TB, v any) []byte {

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"math/rand"
 	"path/filepath"
 	"runtime"
@@ -15,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -285,7 +283,7 @@ func TestWatch_Multi(t *testing.T) {
 		return len(firstValues) == 110 && len(secondValues) == 110 && len(thirdValues) == 22 && len(forthValues) == 11 && len(sixthValues) == 10
 	}
 
-	deadline := time.Now().Add(time.Minute)
+	deadline := time.Now().Add(5 * eventTimeout)
 	for time.Now().Before(deadline) && !checkDone() {
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -339,7 +337,7 @@ func TestWatch_Blocked(t *testing.T) {
 	require.NotNil(t, set)
 
 	// not read for longer than the send timeout
-	time.Sleep(3 * time.Second)
+	time.Sleep(chaosWait(3 * time.Second))
 
 	require.Equal(t, types.WatchResult{Err: ErrCannotKeepUp}, <-watch)
 	_, open := <-watch
@@ -383,7 +381,7 @@ func TestWatch_BlockedDoesNotAffectOthers(t *testing.T) {
 			require.NoError(t, change.Err)
 			require.Len(t, change.Values, 1)
 			require.Equal(t, key, change.Values[0].Key)
-		case <-time.After(10 * time.Second):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "healthy watcher did not receive the change", key)
 		}
 	}
@@ -451,12 +449,18 @@ func TestWatch_KeyspaceDeliversChangesOfSameKeyInVersionOrder(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 
 	// written by another instance, so they are picked up together by the next pull
-	for i := range 3 {
-		_, err = writer.SetKVs(t.Context(), []types.KVSet{
-			{Keyspace: "default", Key: "key", Value: toJson(t, map[string]any{"i": i})},
-		})
-		require.NoError(t, err)
-	}
+	// not waited for before reading, they can take longer than the send timeout
+	g, gCtx := errgroup.WithContext(t.Context())
+	g.Go(func() error {
+		for i := range 3 {
+			if _, err := writer.SetKVs(gCtx, []types.KVSet{
+				{Keyspace: "default", Key: "key", Value: toJson(t, map[string]any{"i": i})},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 
 	values := make([]types.WatchedKV, 0, 3)
 	for len(values) < 3 {
@@ -465,10 +469,12 @@ func TestWatch_KeyspaceDeliversChangesOfSameKeyInVersionOrder(t *testing.T) {
 			require.True(t, open)
 			require.NoError(t, change.Err)
 			values = append(values, change.Values...)
-		case <-time.After(15 * time.Second):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "did not receive the changes")
 		}
 	}
+
+	require.NoError(t, g.Wait())
 
 	require.True(t, slices.IsSortedFunc(values, func(a, b types.WatchedKV) int {
 		return cmp.Compare(a.Version, b.Version)
@@ -511,7 +517,7 @@ func TestWatch_StaleInstanceDoesNotReceiveChangesBeforeSubscription(t *testing.T
 			for _, value := range change.Values {
 				keys = append(keys, value.Key)
 			}
-		case <-time.After(15 * time.Second):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "did not receive the change made after the subscription")
 		}
 	}
@@ -554,7 +560,7 @@ func TestWatch_ManyInstancesStartWatchingAtOnce(t *testing.T) {
 					return fmt.Errorf("the watch was closed")
 				}
 				return change.Err
-			case <-time.After(time.Minute):
+			case <-time.After(eventTimeout):
 				return fmt.Errorf("did not receive the change")
 			}
 		})
@@ -562,20 +568,9 @@ func TestWatch_ManyInstancesStartWatchingAtOnce(t *testing.T) {
 	require.NoError(t, g.Wait())
 
 	// the registrations reach the locker in the background, the chaos mode delays them
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		lockerObject, err := dbs[0].objectStorageClient.GetObject(t.Context(), "locker.json")
-		if !assert.NoError(c, err) {
-			return
-		}
-
-		raw, err := io.ReadAll(lockerObject.Body)
-		assert.NoError(c, err)
-		assert.NoError(c, lockerObject.Body.Close())
-
-		var current locker.Locker
-		assert.NoError(c, sonic.Unmarshal(raw, &current))
-		assert.Len(c, current.Watchers, len(watches))
-	}, 2*time.Minute, 500*time.Millisecond)
+	requireLocker(t, dbs[0], func(t require.TestingT, l locker.Locker) {
+		require.Len(t, l.Watchers, len(watches))
+	})
 }
 
 func TestWatch_ValueFilterWithoutRawIsRejected(t *testing.T) {
@@ -722,7 +717,7 @@ func TestWatch_IncludeInitialDoNotRepeatOrMissChanges(t *testing.T) {
 				lastVersion = kv.Version
 				lastI = i
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "did not receive the changes")
 		}
 	}
@@ -792,7 +787,11 @@ func TestWatch_CloseWaitsForTheCanceledWatches(t *testing.T) {
 	before := runtime.NumGoroutine()
 	db := NewDatabases(t, 1, WithSkipClose())[0]
 
-	const count = 50_000
+	count := 50_000
+	if currentConfig.ChaosMode {
+		// each watch is delayed on its own, 50 000 of them take over an hour
+		count = 2_000
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	for range count {
@@ -839,7 +838,9 @@ func TestWatch_CanceledIsClosed(t *testing.T) {
 func TestWatch_IsClosedWithTheDatabase(t *testing.T) {
 	t.Parallel()
 
-	db := NewDatabases(t, 1, WithSkipClose())[0]
+	// closing the database can take longer than the default send timeout in the chaos mode
+	db := NewDatabases(t, 1, WithSkipClose(), WithTestOpenOptions(
+		WithWatcher(WatcherConfig{PullInterval: 5 * time.Second, SendTimeout: eventTimeout})))[0]
 	_, err := db.SetKVs(t.Context(), []types.KVSet{{Keyspace: "default", Key: "key", Value: []byte(`{}`)}})
 	require.NoError(t, err)
 
@@ -897,7 +898,7 @@ func TestWatch_ClosedWhenChangesCannotBeRead(t *testing.T) {
 		select {
 		case change := <-watch:
 			require.ErrorContains(t, change.Err, "unmarshaling metadata", name)
-		case <-time.After(2 * time.Minute):
+		case <-time.After(eventTimeout):
 			require.FailNow(t, "did not receive the error", name)
 		}
 	}

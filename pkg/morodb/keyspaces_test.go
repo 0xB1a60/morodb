@@ -418,7 +418,7 @@ func TestKeyspaces_CompactedKeysOverwrittenWithExpired(t *testing.T) {
 
 	// the compacted keys are still in the block, but are hidden by the expired ones in the log
 	for i := range values {
-		values[i].ExpiresAt = &expiremarker.ExpireMarker{TTL: new(uint64(2))}
+		values[i].ExpiresAt = &expiremarker.ExpireMarker{TTL: new(ttlSeconds(2))}
 	}
 	_, err = firstDb.SetKVs(t.Context(), values)
 	require.NoError(t, err)
@@ -427,7 +427,7 @@ func TestKeyspaces_CompactedKeysOverwrittenWithExpired(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []Keyspace{{Name: "ks"}}, keyspaces)
 
-	time.Sleep(3 * time.Second)
+	sleepUntilExpired(2)
 
 	keyspaces, err = firstDb.ListKeyspaces(t.Context())
 	require.NoError(t, err)
@@ -445,7 +445,7 @@ func TestKeyspaces_OnlyExpiredInBlocks(t *testing.T) {
 			Keyspace:  "expired",
 			Key:       "key",
 			Value:     toJson(t, map[string]any{"k": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(3))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(3))},
 		},
 	})
 	require.NoError(t, err)
@@ -465,7 +465,7 @@ func TestKeyspaces_OnlyExpiredInBlocks(t *testing.T) {
 	// a fresh instance does not have the compacted changelogs
 	firstDb.OpenNew()
 
-	time.Sleep(4 * time.Second)
+	sleepUntilExpired(3)
 
 	kvs, err := firstDb.GetKVs(t.Context(), []types.KVGet{{Keyspace: "expired", Key: "key"}})
 	require.NoError(t, err)
@@ -487,13 +487,13 @@ func TestKeyspaces_ExpiredInBlocksWithDeletedInLog(t *testing.T) {
 			Keyspace:  "gone",
 			Key:       "a",
 			Value:     toJson(t, map[string]any{"k": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(3))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(3))},
 		},
 		{
 			Keyspace:  "gone",
 			Key:       "b",
 			Value:     toJson(t, map[string]any{"k": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(3))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(3))},
 		},
 		{Keyspace: "gone", Key: "c", Value: toJson(t, map[string]any{"k": uuid.NewString()})},
 	})
@@ -518,7 +518,7 @@ func TestKeyspaces_ExpiredInBlocksWithDeletedInLog(t *testing.T) {
 	_, err = firstDb.SetKVs(t.Context(), []types.KVSet{{Keyspace: "gone", Key: "c", IsDeleted: true}})
 	require.NoError(t, err)
 
-	time.Sleep(4 * time.Second)
+	sleepUntilExpired(3)
 
 	kvs, err := firstDb.GetKVs(t.Context(), []types.KVGet{
 		{Keyspace: "gone", Key: "a"},
@@ -577,7 +577,7 @@ func TestKeyspaces_ManyExpiringKeyspacesInNotYetLoadedBlocks(t *testing.T) {
 	case <-done:
 		require.NoError(t, err)
 		require.Len(t, keyspaces, ioconcurrency.Max+1)
-	case <-time.After(30 * time.Second):
+	case <-time.After(eventTimeout):
 		t.Fatal("ListKeyspaces did not return")
 	}
 
@@ -627,7 +627,7 @@ func TestKeyspaces_MoreKeyspacesThanBlockOpenAllowed(t *testing.T) {
 		case <-done:
 			require.NoError(t, err)
 			require.Len(t, keyspaces, keyspaceCount+1)
-		case <-time.After(30 * time.Second):
+		case <-time.After(eventTimeout):
 			t.Fatal("ListKeyspaces did not return")
 		}
 	}

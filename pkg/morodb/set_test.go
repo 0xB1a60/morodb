@@ -316,7 +316,7 @@ func TestSet_Expired(t *testing.T) {
 				"key2": "value2",
 			}),
 			ExpiresAt: &expiremarker.ExpireMarker{
-				TTL: new(uint64(5)),
+				TTL: new(ttlSeconds(5)),
 			},
 		},
 	})
@@ -334,7 +334,7 @@ func TestSet_Expired(t *testing.T) {
 
 	require.NotNil(t, get[0].ExpiresAt)
 
-	time.Sleep(6 * time.Second)
+	sleepUntilExpired(5)
 
 	get, err = firstDb.GetKVs(t.Context(), []types.KVGet{
 		{

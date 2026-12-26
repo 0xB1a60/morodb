@@ -82,7 +82,7 @@ func TestCompact_DropsExpiredKeysOfKeyspaceWithoutChanges(t *testing.T) {
 			Keyspace:  "expiring",
 			Key:       "expired",
 			Value:     toJson(t, map[string]any{"k": uuid.NewString()}),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(3))},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(ttlSeconds(3))},
 		},
 		{Keyspace: "expiring", Key: "live", Value: toJson(t, map[string]any{"k": uuid.NewString()})},
 	})
@@ -95,7 +95,7 @@ func TestCompact_DropsExpiredKeysOfKeyspaceWithoutChanges(t *testing.T) {
 
 	requireCompact(t, firstDb, defaultCompactionConfig)
 
-	time.Sleep(4 * time.Second)
+	sleepUntilExpired(3)
 
 	// the next compaction only has changes for the other keyspace
 	_, err = firstDb.SetKVs(t.Context(), []types.KVSet{
@@ -1074,8 +1074,7 @@ func TestCompact_FreezeAtLastCompactedVersionKeepsChangesWrittenSince(t *testing
 
 	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), sr))
 
-	// let the removal reach the locker
-	time.Sleep(5 * time.Second)
+	requireNoSnapshotFreezes(t, firstDb)
 
 	write()
 
@@ -1155,8 +1154,7 @@ func TestCompact_SettingsChangeWithNothingToCompact(t *testing.T) {
 
 	require.NoError(t, firstDb.RemoveSnapshotFreeze(t.Context(), sr))
 
-	// let the removal reach the locker
-	time.Sleep(5 * time.Second)
+	requireNoSnapshotFreezes(t, firstDb)
 
 	write()
 

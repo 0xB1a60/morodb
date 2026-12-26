@@ -130,7 +130,7 @@ func TestSet_ExpectedPrecondition_Expired(t *testing.T) {
 		assert.NoError(t, err)
 		kvs, err := db.ExistKVs(t.Context(), []types.KVGet{{Keyspace: "default", Key: "key"}})
 		return assert.NoError(t, err) && len(kvs) == 0
-	}, 30*time.Second, 200*time.Millisecond)
+	}, eventTimeout, 200*time.Millisecond)
 
 	failures := requirePreconditionFailed(t, set(nil, mustFilter(t, "n = 1")))
 	require.Zero(t, failures[0].CurrentVersion)
