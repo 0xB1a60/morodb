@@ -105,11 +105,11 @@ func explainCondition(c Condition, root gjson.Result, now time.Time) (bool, Trac
 	var pass bool
 	var expected, actual string
 	var hasEA bool
-	if !hasFan {
+	if hasFan {
+		pass, expected, actual, hasEA = evalFanOut(c.Path, c.Operator, c.Value, root, now)
+	} else {
 		val := resolveLinearPath(c.Path, root)
 		pass, expected, actual, hasEA = evalTerminate(c.Operator, c.Value, val, now)
-	} else {
-		pass, expected, actual, hasEA = evalFanOut(c.Path, c.Operator, c.Value, root, now)
 	}
 
 	trace := Trace{Label: label, Pass: pass, Props: []string{statusLabel(pass)}}

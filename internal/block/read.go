@@ -141,14 +141,14 @@ func (rb *ReadBlock) Get(ctx context.Context, keys []string) ([]KV, error) {
 			kv.ExpiresAt = &expiresAt.String
 		}
 
-		if !compression.IsCompressed(value) {
-			kv.Value = append([]byte(nil), value...)
-		} else {
+		if compression.IsCompressed(value) {
 			val, decompressErr := compression.Decompress(value)
 			if decompressErr != nil {
 				return nil, errors.Join(fmt.Errorf("decompressing value of key %s: %w", kv.Key, decompressErr), rows.Close())
 			}
 			kv.Value = val.B
+		} else {
+			kv.Value = append([]byte(nil), value...)
 		}
 
 		result = append(result, kv)

@@ -81,14 +81,14 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 
 			// Try an optimistic write first, skipping the sync step. This saves a stat
 			// and possibly a list operation. On conflict, fall back to the normal sync path.
-			if !isFirst || !d.changelogClient.CanSkipSync() {
+			if isFirst && d.changelogClient.CanSkipSync() {
+				compression = d.changelogClient.CurrentSettings().Compression
+			} else {
 				sm, err := d.changelogClient.Sync()
 				if err != nil {
 					return 0, fmt.Errorf("syncing changelog: %w", err)
 				}
 				compression = sm.Settings.Compression
-			} else {
-				compression = d.changelogClient.CurrentSettings().Compression
 			}
 			isFirst = false
 
