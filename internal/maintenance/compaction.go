@@ -560,7 +560,8 @@ func putRetryOptions() []retry.Option {
 
 // mergeMove moves everything from src into dst, merging with the existing content of dst.
 // A file already at dst is kept: the distributor gives every block a name no current block has,
-// so such a file was moved there by an earlier, interrupted run.
+// so such a file is the same block, downloaded by a sync that ran after the commit.
+// src and the files that were not moved are left for the caller, which removes the whole compaction directory.
 func mergeMove(ctx context.Context, src, dst string) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -591,10 +592,6 @@ func mergeMove(ctx context.Context, src, dst string) error {
 		if err = os.Rename(srcPath, dstPath); err != nil {
 			return fmt.Errorf("moving %s to %s: %w", srcPath, dstPath, err)
 		}
-	}
-
-	if err := os.Remove(src); err != nil {
-		return fmt.Errorf("removing %s: %w", src, err)
 	}
 	return nil
 }
