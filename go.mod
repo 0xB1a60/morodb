@@ -39,7 +39,7 @@ require (
 	github.com/swaggo/echo-swagger/v2 v2.0.1
 	github.com/swaggo/swag v1.16.6
 	github.com/testcontainers/testcontainers-go v0.45.0
-	github.com/tidwall/gjson v1.22.1
+	github.com/tidwall/gjson v1.22.2
 	github.com/tidwall/sjson v1.2.12
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/contrib/exporters/autoexport v0.73.0
@@ -76,10 +76,10 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.3 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/bytedance/gopkg v0.1.4 // indirect
+	github.com/bytedance/gopkg v0.2.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
-	github.com/cenkalti/backoff/v7 v7.1.1 // indirect
+	github.com/cenkalti/backoff/v7 v7.1.3 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
@@ -141,7 +141,7 @@ require (
 	github.com/sv-tools/openapi v0.4.0 // indirect
 	github.com/swaggo/files/v2 v2.0.2 // indirect
 	github.com/swaggo/swag/v2 v2.0.0-rc6 // indirect
-	github.com/tidwall/match v1.2.2 // indirect
+	github.com/tidwall/match v1.2.3 // indirect
 	github.com/tidwall/pretty v1.4.0 // indirect
 	github.com/tinylib/msgp v1.6.5 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect

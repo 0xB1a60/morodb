@@ -36,8 +36,8 @@ func AddFromDatabase(filePath string, applyBlocks bool) string {
 	return extendedsqlite.ExecuteFromAttachedDatabase(filePath, fmt.Sprintf(`
 BEGIN;
 
-INSERT INTO main.kvs (keyspace, key, value, is_deleted, version, compression, expires_at, metadata)
-SELECT o.keyspace, o.key, o.value, o.is_deleted, o.version, o.compression, o.expires_at, o.metadata
+INSERT INTO main.kvs (keyspace, key, value, is_deleted, version, expires_at, metadata)
+SELECT o.keyspace, o.key, o.value, o.is_deleted, o.version, o.expires_at, o.metadata
 FROM other.kvs AS o
 WHERE true
 ON CONFLICT(keyspace, key, version) DO NOTHING;

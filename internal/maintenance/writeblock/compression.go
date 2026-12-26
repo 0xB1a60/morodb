@@ -21,7 +21,7 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 	}()
 
 	// prepared once, as they run for every row
-	nextStmt, err := wb.db.PrepareContext(ctx, "SELECT key, compression, value FROM kvs WHERE key > ? ORDER BY key LIMIT 1")
+	nextStmt, err := wb.db.PrepareContext(ctx, "SELECT key, value FROM kvs WHERE key > ? ORDER BY key LIMIT 1")
 	if err != nil {
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
@@ -32,7 +32,7 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 		}
 	}()
 
-	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ?, compression = ? WHERE key = ?`)
+	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ? WHERE key = ?`)
 	if err != nil {
 		return fmt.Errorf("preparing update statement: %w", err)
 	}
@@ -49,13 +49,12 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 		if lastKey != nil {
 			row = nextStmt.QueryRowContext(ctx, *lastKey)
 		} else {
-			row = wb.db.QueryRowContext(ctx, "SELECT key, compression, value FROM kvs ORDER BY key LIMIT 1")
+			row = wb.db.QueryRowContext(ctx, "SELECT key, value FROM kvs ORDER BY key LIMIT 1")
 		}
 
 		var key string
-		var compressionType compression.Type
 		var content []byte
-		if err := row.Scan(&key, &compressionType, &content); err != nil {
+		if err := row.Scan(&key, &content); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				break
 			}
@@ -63,33 +62,16 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 		}
 		lastKey = &key
 
-		if compressionType != compression.None {
-			decompress, err := compression.Decompress(content, compressionType)
-			if err != nil {
-				return fmt.Errorf("decompressing: %w", err)
-			}
-			content = decompress.B
-		}
-
-		newCompressionType := compression.CalculateType(content)
-
-		if compressionType == newCompressionType {
+		if compression.IsCompressed(content) || !compression.ShouldCompress(content) {
 			continue
 		}
 
-		if newCompressionType == compression.None {
-			if _, err := updateStmt.ExecContext(ctx, content, newCompressionType, key); err != nil {
-				return fmt.Errorf("updating kv: %w", err)
-			}
-			continue
-		}
-
-		compressed, err := compression.Compress(content, newCompressionType)
+		compressed, err := compression.Compress(content)
 		if err != nil {
 			return fmt.Errorf("compressing value: %w", err)
 		}
 
-		_, err = updateStmt.ExecContext(ctx, compressed.B, newCompressionType, key)
+		_, err = updateStmt.ExecContext(ctx, compressed.B, key)
 		compressed.Reuse()
 		if err != nil {
 			return fmt.Errorf("updating compression for key(%s): %w", key, err)
@@ -103,8 +85,9 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 	ctx, span := wb.tracer.Start(ctx, "DisableCompressionBlock")
 	defer span.End()
 
-	// prepared once, as they run for every compressed row
-	nextStmt, err := wb.db.PrepareContext(ctx, "SELECT key, compression, value FROM kvs WHERE key > ? AND compression <> 0 ORDER BY key LIMIT 1")
+	// prepared once, as they run for every compressed row.
+	// 7B is '{', the filter is the same as compression.IsCompressed
+	nextStmt, err := wb.db.PrepareContext(ctx, "SELECT key, value FROM kvs WHERE key > ? AND substr(value, 1, 1) <> x'7B' ORDER BY key LIMIT 1")
 	if err != nil {
 		return fmt.Errorf("preparing next statement: %w", err)
 	}
@@ -115,7 +98,7 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 		}
 	}()
 
-	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ?, compression = 0 WHERE key = ?`)
+	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ? WHERE key = ?`)
 	if err != nil {
 		return fmt.Errorf("preparing update statement: %w", err)
 	}
@@ -132,13 +115,12 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 		if lastKey != nil {
 			row = nextStmt.QueryRowContext(ctx, *lastKey)
 		} else {
-			row = wb.db.QueryRowContext(ctx, "SELECT key, compression, value FROM kvs WHERE compression <> 0 ORDER BY key LIMIT 1")
+			row = wb.db.QueryRowContext(ctx, "SELECT key, value FROM kvs WHERE substr(value, 1, 1) <> x'7B' ORDER BY key LIMIT 1")
 		}
 
 		var key string
-		var compressionType compression.Type
 		var content []byte
-		if err := row.Scan(&key, &compressionType, &content); err != nil {
+		if err := row.Scan(&key, &content); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
@@ -146,7 +128,7 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 		}
 		lastKey = &key
 
-		decompress, err := compression.Decompress(content, compressionType)
+		decompress, err := compression.Decompress(content)
 		if err != nil {
 			return fmt.Errorf("decompressing: %w", err)
 		}

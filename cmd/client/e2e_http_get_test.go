@@ -55,15 +55,15 @@ func TestGet_OmitsMissing(t *testing.T) {
 	setKV(t, firstInstance, "deleted", map[string]any{"k1": "v1"})
 	deleteKV(t, firstInstance, "deleted")
 
-	url := fmt.Sprintf("/kvs/get?%s=exists&%s=deleted&%s=missing", ks, ks, ks)
-	getRes := newGetRequest(t, secondInstance, url)
+	requestURL := fmt.Sprintf("/kvs/get?%s=exists&%s=deleted&%s=missing", ks, ks, ks)
+	getRes := newGetRequest(t, secondInstance, requestURL)
 	requireStatus(t, getRes, http.StatusOK)
 
 	kvs := bodyAsT[[]endpoints.KVVersioned](t, getRes)
 	require.Len(t, kvs, 1)
 	require.Equal(t, "exists", kvs[0].Key)
 
-	getRes = newRequest(t, firstInstance, http.MethodGet, url, nil, map[string]string{"If-None-Match": getRes.Header.Get("ETag")})
+	getRes = newRequest(t, firstInstance, http.MethodGet, requestURL, nil, map[string]string{"If-None-Match": getRes.Header.Get("ETag")})
 	requireStatus(t, getRes, http.StatusNotModified)
 
 	getRes = newGetRequest(t, secondInstance, fmt.Sprintf("/kvs/get?%s=missing", ks))

@@ -107,12 +107,12 @@ func fillLog(ctx context.Context, tx *sql.Tx, useCompression bool, version uint6
 }
 
 func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uint64, kvSets []types.KVSet) error {
-	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression, expires_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, value, is_deleted, version, expires_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("creating insert statement: %w", err)
 	}
 
-	deleteStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, is_deleted, version, compression) VALUES (?, ?, true, ?, 0)`)
+	deleteStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES (?, ?, true, ?)`)
 	if err != nil {
 		return fmt.Errorf("creating delete statement: %w", err)
 	}
@@ -145,15 +145,10 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 			expiresAt = new(expiremarker.ToStorage(*change.ExpiresAt))
 		}
 
-		compressionType := compression.None
-		if useCompression {
-			compressionType = compression.CalculateType(change.Value)
-		}
-
 		value := change.Value
 		releaseValue := func() {}
-		if compressionType != compression.None {
-			compressed, compressErr := compression.Compress(change.Value, compressionType)
+		if useCompression && compression.ShouldCompress(change.Value) {
+			compressed, compressErr := compression.Compress(change.Value)
 			if compressErr != nil {
 				return fmt.Errorf("compressing value: %w", compressErr)
 			}
@@ -161,7 +156,7 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 			releaseValue = compressed.Reuse
 		}
 
-		_, err = insertStmt.ExecContext(ctx, change.Keyspace, change.Key, value, change.IsDeleted, version, compressionType, expiresAt, metadataB)
+		_, err = insertStmt.ExecContext(ctx, change.Keyspace, change.Key, value, change.IsDeleted, version, expiresAt, metadataB)
 		releaseValue()
 		if err != nil {
 			return fmt.Errorf("executing insert statement: %w", err)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
-	"github.com/0xB1a60/morodb/internal/compression"
 )
 
 type logCursor struct {
@@ -21,16 +20,15 @@ type logCursor struct {
 	deleted   bool
 
 	// value and metadata are as stored and valid only until the cursor is advanced or closed
-	value       sql.RawBytes
-	metadata    sql.RawBytes
-	compression compression.Type
+	value    sql.RawBytes
+	metadata sql.RawBytes
 
 	exhausted bool
 }
 
 func openLogCursor(ctx context.Context, lowVersion uint64, changelogStorage *storage.Storage, opts Options) (*logCursor, error) {
 	q := `
-SELECT key, MAX(version), expires_at, is_deleted, compression, value, metadata
+SELECT key, MAX(version), expires_at, is_deleted, value, metadata
 FROM kvs
 WHERE version > ? AND keyspace = ?`
 	args := []any{lowVersion, opts.Keyspace}
@@ -84,7 +82,7 @@ func (c *logCursor) advance() error {
 
 	var expiresAt sql.NullString
 
-	if err := c.rows.Scan(&c.key, &c.version, &expiresAt, &c.deleted, &c.compression, &c.value, &c.metadata); err != nil {
+	if err := c.rows.Scan(&c.key, &c.version, &expiresAt, &c.deleted, &c.value, &c.metadata); err != nil {
 		return fmt.Errorf("scanning log row: %w", err)
 	}
 

@@ -165,11 +165,10 @@ func (s *Storage) ForEachChangedKey(ctx context.Context, lowVersion, highVersion
 
 // scanChange scans a row of changeColumns, value is the buffer the raw value is scanned into, reused between rows
 func scanChange(rows *sql.Rows, value *sql.RawBytes) (Change, error) {
-	var compressionType compression.Type
 	var expiresAt sql.NullString
 
 	var c Change
-	if err := rows.Scan(&c.Keyspace, &c.Key, &compressionType, value, &c.Version, &c.IsDeleted, &expiresAt, &c.Metadata); err != nil {
+	if err := rows.Scan(&c.Keyspace, &c.Key, value, &c.Version, &c.IsDeleted, &expiresAt, &c.Metadata); err != nil {
 		return Change{}, fmt.Errorf("scanning: %w", err)
 	}
 
@@ -177,12 +176,12 @@ func scanChange(rows *sql.Rows, value *sql.RawBytes) (Change, error) {
 		c.ExpiresAt = &expiresAt.String
 	}
 
-	if compressionType == compression.None {
+	if !compression.IsCompressed(*value) {
 		c.Value = append([]byte(nil), *value...)
 		return c, nil
 	}
 
-	val, err := compression.Decompress(*value, compressionType)
+	val, err := compression.Decompress(*value)
 	if err != nil {
 		return Change{}, fmt.Errorf("decompressing value of %s/%s: %w", c.Keyspace, c.Key, err)
 	}
@@ -261,7 +260,7 @@ func (s *Storage) GetBlockFiles(ctx context.Context) ([]BlockFile, error) {
 }
 
 const (
-	changeColumns    = "k.keyspace, k.key, k.compression, k.value, k.version, k.is_deleted, k.expires_at, k.metadata"
+	changeColumns    = "k.keyspace, k.key, k.value, k.version, k.is_deleted, k.expires_at, k.metadata"
 	keyChangeColumns = "k.keyspace, k.key, k.version, k.is_deleted, k.expires_at"
 )
 

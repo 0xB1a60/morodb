@@ -184,8 +184,8 @@ func TestMain(m *testing.M) {
 }
 
 // startApp builds the app image from the Dockerfile and runs it on the shared network.
-// env overrides the default configuration. Returns the container and its HTTP endpoint
-func startApp(ctx context.Context, name string, env map[string]string) (testcontainers.Container, string, error) {
+// envOverrides overrides the default configuration. Returns the container and its HTTP endpoint
+func startApp(ctx context.Context, name string, envOverrides map[string]string) (testcontainers.Container, string, error) {
 	appEnv := map[string]string{
 		"MORODB_OBJECT_STORAGE_TYPE":              "generic",
 		"MORODB_OBJECT_STORAGE_ENDPOINT":          "http://e2e-silo:9000",
@@ -197,7 +197,7 @@ func startApp(ctx context.Context, name string, env map[string]string) (testcont
 		"MORODB_LOG_LEVEL":                        "debug",
 		"MORODB_SET_RETRY_ATTEMPTS":               "100000",
 	}
-	maps.Copy(appEnv, env)
+	maps.Copy(appEnv, envOverrides)
 
 	var waitingFor wait.Strategy = wait.ForHTTP("/readyz").WithPort("8080/tcp").WithStartupTimeout(15 * time.Second)
 	if appEnv["MORODB_HTTP_ENABLED"] == "false" {

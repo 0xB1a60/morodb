@@ -220,7 +220,7 @@ func TestKVs_UniqueOnKeyspaceKeyVersion(t *testing.T) {
 	db := openMemory(t)
 	exec(t, db, KVs)
 
-	insert := "INSERT INTO kvs (keyspace, key, value, is_deleted, version, compression) VALUES (?, ?, x'7b7d', 0, ?, 0)"
+	insert := "INSERT INTO kvs (keyspace, key, value, is_deleted, version) VALUES (?, ?, x'7b7d', 0, ?)"
 	exec(t, db, insert, "ks", "k", 1)
 	exec(t, db, insert, "ks", "k", 2)
 	exec(t, db, insert, "ks", "other", 1)
@@ -238,7 +238,7 @@ func TestKVs_IndexServesNewestVersionFirst(t *testing.T) {
 	db := openMemory(t)
 	exec(t, db, KVs)
 	for v := 1; v <= 3; v++ {
-		exec(t, db, "INSERT INTO kvs (keyspace, key, is_deleted, version, compression) VALUES ('ks', 'k', 0, ?, 0)", v)
+		exec(t, db, "INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES ('ks', 'k', 0, ?)", v)
 	}
 
 	var version int
@@ -268,14 +268,13 @@ func TestKVs_RequiredAndOptionalColumns(t *testing.T) {
 	exec(t, db, KVs)
 
 	// value, expires_at and metadata are optional
-	exec(t, db, "INSERT INTO kvs (keyspace, key, is_deleted, version, compression) VALUES ('k', 'a', 1, 1, 0)")
+	exec(t, db, "INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES ('k', 'a', 1, 1)")
 
 	for name, insert := range map[string]string{
-		"keyspace":    "INSERT INTO kvs (key, is_deleted, version, compression) VALUES ('a', 0, 1, 0)",
-		"key":         "INSERT INTO kvs (keyspace, is_deleted, version, compression) VALUES ('k', 0, 1, 0)",
-		"is_deleted":  "INSERT INTO kvs (keyspace, key, version, compression) VALUES ('k', 'a', 1, 0)",
-		"version":     "INSERT INTO kvs (keyspace, key, is_deleted, compression) VALUES ('k', 'a', 0, 0)",
-		"compression": "INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES ('k', 'a', 0, 1)",
+		"keyspace":   "INSERT INTO kvs (key, is_deleted, version) VALUES ('a', 0, 1)",
+		"key":        "INSERT INTO kvs (keyspace, is_deleted, version) VALUES ('k', 0, 1)",
+		"is_deleted": "INSERT INTO kvs (keyspace, key, version) VALUES ('k', 'a', 1)",
+		"version":    "INSERT INTO kvs (keyspace, key, is_deleted) VALUES ('k', 'a', 0)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := db.ExecContext(t.Context(), insert)

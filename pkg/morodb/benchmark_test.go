@@ -896,6 +896,9 @@ func benchmarkSuite(b *testing.B,
 
 					requireCompact(b, firstDb, benchmarkBlockCompactionConfig)
 
+					// a write can skip the sync, then it would still use the previous setting
+					requireSync(b, firstDb)
+
 					writeSampleData(b, tCase, firstDb)
 
 					runTest(b, tCase, firstDb)
@@ -1294,6 +1297,62 @@ func BenchmarkSetSettings(b *testing.B) {
 		got, err := firstDb.SetSettings(b.Context(), WithSettingCompression(i%2 != 0))
 		require.NoError(b, err)
 		require.NotNil(b, got)
+	}
+}
+
+// only the compaction which applies the change is measured, it rewrites every value it has to compress or decompress
+func BenchmarkCompact_ChangeCompression(b *testing.B) {
+	const dataSize = 8 << 20
+
+	cases, err := benchmarkJSONCases()
+	require.NoError(b, err)
+
+	// too small to be compressed, so the compaction reads the values without changing them
+	small := []byte(`{"padding":"` + strings.Repeat("a", 512) + `"}`)
+	cases = append([]JsonCase{{Name: "512B", Value: small}}, cases...)
+
+	changeCompression := func(b *testing.B, db *DatabaseTestImpl, enabled bool) {
+		b.Helper()
+
+		_, err := db.SetSettings(b.Context(), WithSettingCompression(enabled))
+		require.NoError(b, err)
+	}
+
+	for _, tCase := range cases {
+		for _, enabled := range []bool{true, false} {
+			b.Run(fmt.Sprintf("%s/compression:%t", tCase.Name, enabled), func(b *testing.B) {
+				db := NewDatabases(b, 1, WithDisableVerbose())[0]
+
+				keyCount := dataSize/len(tCase.Value) + 1
+				sets := make([]types.KVSet, 0, keyCount)
+				for i := range keyCount {
+					sets = append(sets, types.KVSet{Keyspace: "default", Key: benchmarkStateKey(i), Value: tCase.Value})
+				}
+				requireSet(b, db, sets)
+				requireCompact(b, db, benchmarkBlockCompactionConfig)
+
+				// compression is enabled by default
+				if enabled {
+					changeCompression(b, db, false)
+					requireCompact(b, db, benchmarkBlockCompactionConfig)
+				}
+
+				b.ReportAllocs()
+
+				for b.Loop() {
+					b.StopTimer()
+					changeCompression(b, db, enabled)
+					b.StartTimer()
+
+					requireCompact(b, db, benchmarkBlockCompactionConfig)
+
+					b.StopTimer()
+					changeCompression(b, db, !enabled)
+					requireCompact(b, db, benchmarkBlockCompactionConfig)
+					b.StartTimer()
+				}
+			})
+		}
 	}
 }
 

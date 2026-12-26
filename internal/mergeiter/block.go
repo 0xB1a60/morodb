@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 
 	"github.com/0xB1a60/morodb/internal/block"
-	"github.com/0xB1a60/morodb/internal/compression"
 )
 
 type blockCursor struct {
@@ -25,15 +24,14 @@ type blockCursor struct {
 	expiresAt *string
 
 	// value is as stored and valid only until the cursor is advanced or closed
-	value       sql.RawBytes
-	compression compression.Type
+	value sql.RawBytes
 }
 
 func openBlockCursor(ctx context.Context, readBlock *block.ReadBlock, opts Options) (*blockCursor, error) {
-	q := `SELECT key, compression, value, version, expires_at FROM kvs ORDER BY key`
+	q := `SELECT key, value, version, expires_at FROM kvs ORDER BY key`
 	var args []any
 	if opts.StartKey != nil {
-		q = `SELECT key, compression, value, version, expires_at FROM kvs WHERE key > ? ORDER BY key`
+		q = `SELECT key, value, version, expires_at FROM kvs WHERE key > ? ORDER BY key`
 		args = []any{*opts.StartKey}
 	}
 
@@ -76,7 +74,7 @@ func (c *blockCursor) advance() error {
 
 	var expiresAt sql.NullString
 
-	if err := c.rows.Scan(&c.key, &c.compression, &c.value, &c.version, &expiresAt); err != nil {
+	if err := c.rows.Scan(&c.key, &c.value, &c.version, &expiresAt); err != nil {
 		return fmt.Errorf("scanning block row: %w", err)
 	}
 
