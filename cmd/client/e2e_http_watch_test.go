@@ -579,7 +579,11 @@ func TestWatch_WebsocketCloseIsAnswered(t *testing.T) {
 func TestWatch_SlowSSEClient(t *testing.T) {
 	t.Parallel()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, firstHttpServerEndpoint+"/kvs/watch/"+keyspaceName(t), nil)
+	// a client that is not dropped would read forever
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, firstHttpServerEndpoint+"/kvs/watch/"+keyspaceName(t), nil)
 	require.NoError(t, err)
 
 	// the headers are sent with the first change, so the probe is written until they are received
@@ -603,20 +607,20 @@ func TestWatch_SlowSSEClient(t *testing.T) {
 	}
 	defer func() { _ = res.Body.Close() }()
 
-	// nothing is read while more changes are written than the connection can hold,
+	// nothing is read while more changes are written than the connection can hold (tens of MB, as its buffers grow),
 	// all of them sooner than the send timeout (5s), so the watch is dropped by the watcher and not by the timeout
 	start := time.Now()
-	value := map[string]any{"v": strings.Repeat("a", 2<<20)}
+	body := toJson(t, map[string]any{"v": strings.Repeat("a", 4<<20)})
 	for i := range 20 {
-		setKV(t, firstInstance, fmt.Sprintf("key%d", i), value)
+		requireStatus(t, newPostRequest(t, firstInstance, kvPath(t, "set", fmt.Sprintf("key%d", i)), body), http.StatusOK)
 	}
 	require.Less(t, time.Since(start), 5*time.Second, "the changes were written slower than the send timeout")
 
-	body, err := io.ReadAll(res.Body)
-	require.NoError(t, err)
-	_, errEvent, found := strings.Cut(string(body), "event: internal_error")
+	events, err := io.ReadAll(res.Body)
+	require.NoError(t, err, "the slow client was not dropped")
+	_, errEvent, found := strings.Cut(string(events), "event: internal_error")
 	require.False(t, found, "the slow client got an internal error:%s", errEvent)
-	require.True(t, strings.HasSuffix(string(body), "event: unavailable\ndata: the client is too slow\n\n"),
+	require.True(t, strings.HasSuffix(string(events), "event: unavailable\ndata: the client is too slow\n\n"),
 		"the slow client was not told that it is too slow")
 }
 
@@ -644,21 +648,25 @@ func TestWatch_SlowWebsocketClient(t *testing.T) {
 		}
 	}
 
-	// nothing is read while more changes are written than the connection can hold,
+	// nothing is read while more changes are written than the connection can hold (tens of MB, as its buffers grow),
 	// all of them sooner than the send timeout (5s), so the watch is dropped by the watcher and not by the timeout
 	start := time.Now()
-	value := map[string]any{"v": strings.Repeat("a", 2<<20)}
+	body := toJson(t, map[string]any{"v": strings.Repeat("a", 4<<20)})
 	for i := range 20 {
-		setKV(t, firstInstance, fmt.Sprintf("key%d", i), value)
+		requireStatus(t, newPostRequest(t, firstInstance, kvPath(t, "set", fmt.Sprintf("key%d", i)), body), http.StatusOK)
 	}
 	require.Less(t, time.Since(start), 5*time.Second, "the changes were written slower than the send timeout")
+
+	// a client that is not dropped would read forever
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
 
 	// the changes that were sent before are still delivered, the error is the last message before the close
 	var last []byte
 	for {
-		_, msg, err := conn.Read(t.Context())
+		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			require.Equal(t, websocket.StatusNormalClosure, websocket.CloseStatus(err), err)
+			require.Equal(t, websocket.StatusNormalClosure, websocket.CloseStatus(err), "the slow client was not dropped: %v", err)
 			break
 		}
 		last = msg
