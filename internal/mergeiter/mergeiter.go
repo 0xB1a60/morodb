@@ -183,7 +183,7 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 		return nil, it.advanceLog(key)
 	}
 
-	item := types.KV{
+	item := &types.KV{
 		Keyspace:  it.opts.Keyspace,
 		Key:       key,
 		Version:   version,
@@ -194,7 +194,7 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	if err = it.advanceLog(key); err != nil {
 		return nil, err
 	}
-	return &item, nil
+	return item, nil
 }
 
 // nextFromBlock returns the block cursor row and moves past it, or nil when the row is expired or filtered out.
@@ -220,7 +220,7 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 		return nil, it.currentBlockCursor.advance()
 	}
 
-	item := types.KV{
+	item := &types.KV{
 		Keyspace:  it.opts.Keyspace,
 		Key:       key,
 		Version:   version,
@@ -231,7 +231,7 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	if err = it.currentBlockCursor.advance(); err != nil {
 		return nil, err
 	}
-	return &item, nil
+	return item, nil
 }
 
 // loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves,

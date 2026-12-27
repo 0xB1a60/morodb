@@ -18,8 +18,7 @@ import (
 // newTestDebouncer builds a Debouncer and returns a pointer to it. The value
 // returned by NewDebouncer is never copied again after this point.
 func newTestDebouncer(wait, maxWait time.Duration, fn func()) *Debouncer {
-	d := New(wait, maxWait, fn)
-	return &d
+	return new(New(wait, maxWait, fn))
 }
 
 // recorder counts fn invocations and records their timestamps.

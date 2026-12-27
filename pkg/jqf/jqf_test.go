@@ -1294,8 +1294,7 @@ func TestPathSegmentStringFanOut(t *testing.T) {
 func TestPathSegmentStringIndex(t *testing.T) {
 	t.Parallel()
 
-	idx := 7
-	seg := PathSegment{Index: &idx}
+	seg := PathSegment{Index: new(7)}
 	require.Equal(t, "[7]", seg.String())
 }
 
@@ -1343,8 +1342,7 @@ func TestConditionStringNilValue(t *testing.T) {
 func TestPathSegmentsToStringIndex(t *testing.T) {
 	t.Parallel()
 
-	idx := 2
-	segs := []PathSegment{{Key: "orders"}, {Index: &idx}, {Key: "price"}}
+	segs := []PathSegment{{Key: "orders"}, {Index: new(2)}, {Key: "price"}}
 	require.Equal(t, "orders[2].price", pathSegmentsToString(segs))
 }
 
@@ -1701,8 +1699,7 @@ func TestParenSingleCondAndAnd(t *testing.T) {
 func TestPathKeyFanOut(t *testing.T) {
 	t.Parallel()
 
-	idx := 3
-	segs := []PathSegment{{Key: "a"}, {FanOut: true}, {Key: "b"}, {Index: &idx}}
+	segs := []PathSegment{{Key: "a"}, {FanOut: true}, {Key: "b"}, {Index: new(3)}}
 	require.Equal(t, "\x00k1:a\x00[]\x00k1:b\x00[3]", pathKey(segs))
 }
 

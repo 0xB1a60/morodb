@@ -70,16 +70,14 @@ func TestValidateKVSet(t *testing.T) {
 	})
 
 	t.Run("delete with non-zero expected version is valid", func(t *testing.T) {
-		v := uint64(5)
 		require.NoError(t, ValidateKVSet([]KVSet{
-			{Keyspace: "ks", Key: "k1", IsDeleted: true, ExpectedVersion: &v},
+			{Keyspace: "ks", Key: "k1", IsDeleted: true, ExpectedVersion: new(uint64(5))},
 		}))
 	})
 
 	t.Run("delete with zero expected version is rejected", func(t *testing.T) {
-		v := uint64(0)
 		err := ValidateKVSet([]KVSet{
-			{Keyspace: "ks", Key: "k1", IsDeleted: true, ExpectedVersion: &v},
+			{Keyspace: "ks", Key: "k1", IsDeleted: true, ExpectedVersion: new(uint64(0))},
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "expected version must be greater than zero")
@@ -202,21 +200,16 @@ func TestValidateKVSet_SameKeyInDifferentKeyspacesIsAllowed(t *testing.T) {
 func TestValidateKVSet_Delete(t *testing.T) {
 	t.Parallel()
 
-	one := uint64(1)
-	zero := uint64(0)
-	future := time.Now().UTC().Add(time.Hour)
-	ttl := uint64(10)
-
 	t.Run("plain delete", func(t *testing.T) {
 		require.NoError(t, ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true}}))
 	})
 
 	t.Run("delete with expected version", func(t *testing.T) {
-		require.NoError(t, ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedVersion: &one}}))
+		require.NoError(t, ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedVersion: new(uint64(1))}}))
 	})
 
 	t.Run("delete with zero expected version", func(t *testing.T) {
-		err := ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedVersion: &zero}})
+		err := ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k", IsDeleted: true, ExpectedVersion: new(uint64(0))}})
 
 		require.Error(t, err)
 		require.ErrorContains(t, err, "expected version must be greater than zero")
@@ -232,7 +225,7 @@ func TestValidateKVSet_Delete(t *testing.T) {
 	t.Run("delete with expires at time", func(t *testing.T) {
 		err := ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", IsDeleted: true,
-			ExpiresAt: &expiremarker.ExpireMarker{Time: &future},
+			ExpiresAt: &expiremarker.ExpireMarker{Time: new(time.Now().UTC().Add(time.Hour))},
 		}})
 
 		require.Error(t, err)
@@ -242,7 +235,7 @@ func TestValidateKVSet_Delete(t *testing.T) {
 	t.Run("delete with expires at ttl", func(t *testing.T) {
 		err := ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", IsDeleted: true,
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(10))},
 		}})
 
 		require.Error(t, err)
@@ -293,29 +286,24 @@ func TestValidateKVSet_ExpectedPrecondition(t *testing.T) {
 func TestValidateKVSet_ExpiresAt(t *testing.T) {
 	t.Parallel()
 
-	ttl := uint64(60)
-	zeroTTL := uint64(0)
-	future := time.Now().UTC().Add(time.Hour)
-	nonUTC := time.Now().In(time.FixedZone("plus3", 3*60*60))
-
 	t.Run("ttl", func(t *testing.T) {
 		require.NoError(t, ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", Value: JSON(`{}`),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(60))},
 		}}))
 	})
 
 	t.Run("absolute utc time", func(t *testing.T) {
 		require.NoError(t, ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", Value: JSON(`{}`),
-			ExpiresAt: &expiremarker.ExpireMarker{Time: &future},
+			ExpiresAt: &expiremarker.ExpireMarker{Time: new(time.Now().UTC().Add(time.Hour))},
 		}}))
 	})
 
 	t.Run("zero ttl", func(t *testing.T) {
 		err := ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", Value: JSON(`{}`),
-			ExpiresAt: &expiremarker.ExpireMarker{TTL: &zeroTTL},
+			ExpiresAt: &expiremarker.ExpireMarker{TTL: new(uint64(0))},
 		}})
 
 		require.Error(t, err)
@@ -335,7 +323,7 @@ func TestValidateKVSet_ExpiresAt(t *testing.T) {
 	t.Run("non utc time", func(t *testing.T) {
 		err := ValidateKVSet([]KVSet{{
 			Keyspace: "ks", Key: "k", Value: JSON(`{}`),
-			ExpiresAt: &expiremarker.ExpireMarker{Time: &nonUTC},
+			ExpiresAt: &expiremarker.ExpireMarker{Time: new(time.Now().In(time.FixedZone("plus3", 3*60*60)))},
 		}})
 
 		require.Error(t, err)

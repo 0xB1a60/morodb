@@ -31,8 +31,7 @@ func TestCompileLinearPathEmptySegmentsResolvesToRoot(t *testing.T) {
 func TestBuildGjsonPathWithNegativeIndexSegment(t *testing.T) {
 	t.Parallel()
 
-	idx := -1
-	segs := []PathSegment{{Key: "orders"}, {Index: &idx}}
+	segs := []PathSegment{{Key: "orders"}, {Index: new(-1)}}
 	got := buildGjsonPath(segs)
 	require.Equal(t, "orders.-1", got)
 }
@@ -355,8 +354,7 @@ func TestHasLinearPrefixRejectsFanOut(t *testing.T) {
 func TestHasLinearPrefixAcceptsIndexAndKey(t *testing.T) {
 	t.Parallel()
 
-	idx := 0
-	path := []PathSegment{{Key: "orders"}, {Index: &idx}, {Key: "price"}}
+	path := []PathSegment{{Key: "orders"}, {Index: new(0)}, {Key: "price"}}
 	require.True(t, hasLinearPrefix(path, 2), "Key followed by Index should count as a 2-segment linear prefix")
 }
 

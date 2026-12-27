@@ -42,6 +42,5 @@ func Generate(filepath string) (*string, error) {
 		return nil, fmt.Errorf("reading %s: %w", filepath, err)
 	}
 
-	hash := hex.EncodeToString(h.Sum(nil))
-	return &hash, nil
+	return new(hex.EncodeToString(h.Sum(nil))), nil
 }

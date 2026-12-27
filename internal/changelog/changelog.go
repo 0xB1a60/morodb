@@ -372,12 +372,12 @@ func (c *Client) Sync() (StorageMetadata, error) {
 	}
 
 	if isEmpty && currentCl.Version == 0 {
-		mc := MetadataChange{
+		mc := &MetadataChange{
 			SettingsCompression: new(true),
 			SettingsBlockIndex:  new(true),
 		}
 
-		_, err := c.Set(processChangesCtx, true, &currentCl.Version, nil, &mc, nil, true)
+		_, err := c.Set(processChangesCtx, true, &currentCl.Version, nil, mc, nil, true)
 		if err != nil && !errors.Is(err, ErrConflict) {
 			return StorageMetadata{}, fmt.Errorf("writing base: %w", err)
 		}
@@ -578,7 +578,7 @@ func (c *Client) downloadChange(ctx context.Context, version uint64) (*MetadataC
 
 	if exist {
 		if mc, ok := c.pendingMetadata.Load(position); ok {
-			return new(mc), nil
+			return &mc, nil
 		}
 
 		logObjectInfo, statErr := c.objectStorageClient.StatObject(ctx, filePath)

@@ -63,7 +63,7 @@ func newS3(ctx context.Context, meterProvider metric.MeterProvider, opts Options
 	}
 
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.BaseEndpoint = new(opts.Endpoint)
+		o.BaseEndpoint = &opts.Endpoint
 		o.UsePathStyle = opts.UsePathStyle
 
 		o.MeterProvider = smithyotelmetrics.Adapt(meterProvider)
@@ -101,7 +101,7 @@ func (s3c *s3Client) ServerTime() time.Time {
 
 func (s3c *s3Client) CreateBucket(ctx context.Context) error {
 	out, err := s3c.client.CreateBucket(ctx, &s3.CreateBucketInput{
-		Bucket: new(s3c.opts.BucketName),
+		Bucket: &s3c.opts.BucketName,
 	})
 
 	if err != nil {
@@ -121,7 +121,7 @@ func (s3c *s3Client) CreateBucket(ctx context.Context) error {
 
 func (s3c *s3Client) ListObjects(ctx context.Context, opts ListObjectsOptions) iter.Seq2[*ObjectInfo, error] {
 	paginator := s3.NewListObjectsV2Paginator(s3c.client, &s3.ListObjectsV2Input{
-		Bucket:     new(s3c.opts.BucketName),
+		Bucket:     &s3c.opts.BucketName,
 		Prefix:     opts.Prefix,
 		StartAfter: opts.StartAfter,
 	})
@@ -138,13 +138,13 @@ func (s3c *s3Client) ListObjects(ctx context.Context, opts ListObjectsOptions) i
 
 			s3c.storeServerTimeFromMetadata(page.ResultMetadata)
 			for _, obj := range page.Contents {
-				respObj := ObjectInfo{
+				respObj := &ObjectInfo{
 					ETag:         *obj.ETag,
 					Key:          *obj.Key,
 					LastModified: *obj.LastModified,
 				}
 
-				if !yield(&respObj, nil) {
+				if !yield(respObj, nil) {
 					return
 				}
 			}
@@ -154,8 +154,8 @@ func (s3c *s3Client) ListObjects(ctx context.Context, opts ListObjectsOptions) i
 
 func (s3c *s3Client) StatObject(ctx context.Context, objectName string) (*DetailedObjectInfo, error) {
 	out, err := s3c.client.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: new(s3c.opts.BucketName),
-		Key:    new(objectName),
+		Bucket: &s3c.opts.BucketName,
+		Key:    &objectName,
 	})
 	if err != nil {
 		s3c.storeServerTimeFromErr(err)
@@ -174,8 +174,8 @@ func (s3c *s3Client) StatObject(ctx context.Context, objectName string) (*Detail
 
 func (s3c *s3Client) GetObject(ctx context.Context, objectName string) (*ObjectWithBody, error) {
 	out, err := s3c.client.GetObject(ctx, &s3.GetObjectInput{
-		Bucket: new(s3c.opts.BucketName),
-		Key:    new(objectName),
+		Bucket: &s3c.opts.BucketName,
+		Key:    &objectName,
 	})
 	if err != nil {
 		s3c.storeServerTimeFromErr(err)
@@ -205,8 +205,8 @@ func (s3c *s3Client) PutObject(ctx context.Context, objectName string, reader io
 
 	if opts.UseMultipart {
 		out, err := s3c.tmClient.UploadObject(ctx, &transfermanager.UploadObjectInput{
-			Bucket:        new(s3c.opts.BucketName),
-			Key:           new(objectName),
+			Bucket:        &s3c.opts.BucketName,
+			Key:           &objectName,
 			Body:          reader,
 			Metadata:      opts.UserMetadata,
 			IfMatch:       opts.IfMatch,
@@ -229,8 +229,8 @@ func (s3c *s3Client) PutObject(ctx context.Context, objectName string, reader io
 		}
 
 		out, err := s3c.client.PutObject(ctx, &s3.PutObjectInput{
-			Bucket:        new(s3c.opts.BucketName),
-			Key:           new(objectName),
+			Bucket:        &s3c.opts.BucketName,
+			Key:           &objectName,
 			Body:          reader,
 			Metadata:      opts.UserMetadata,
 			IfMatch:       opts.IfMatch,
@@ -258,10 +258,10 @@ func (s3c *s3Client) RemoveObjects(ctx context.Context, objectNames []string) er
 		batch := objectNames[i:end]
 
 		out, err := s3c.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
-			Bucket: new(s3c.opts.BucketName),
+			Bucket: &s3c.opts.BucketName,
 			Delete: &types.Delete{
 				Objects: lo.Map(batch, func(item string, index int) types.ObjectIdentifier {
-					return types.ObjectIdentifier{Key: new(item)}
+					return types.ObjectIdentifier{Key: &item}
 				}),
 			},
 		})

@@ -57,8 +57,7 @@ func TestGoAndGoMany_Mixed(t *testing.T) {
 
 	sg := New[int](context.Background())
 
-	one := 1
-	sg.Go(func(ctx context.Context) (*int, error) { return &one, nil }).
+	sg.Go(func(ctx context.Context) (*int, error) { return new(1), nil }).
 		GoMany(func(ctx context.Context) ([]int, error) { return []int{2, 3}, nil })
 
 	res, err := sg.Wait()
@@ -71,8 +70,7 @@ func TestGo_ReturnsSameInstanceForChaining(t *testing.T) {
 
 	sg := New[int](context.Background())
 
-	v := 1
-	require.Same(t, sg, sg.Go(func(ctx context.Context) (*int, error) { return &v, nil }))
+	require.Same(t, sg, sg.Go(func(ctx context.Context) (*int, error) { return new(1), nil }))
 	require.Same(t, sg, sg.GoMany(func(ctx context.Context) ([]int, error) { return nil, nil }))
 
 	_, err := sg.Wait()
@@ -85,8 +83,7 @@ func TestGo_ErrorReturnsNilAndError(t *testing.T) {
 	sg := New[int](context.Background())
 	wantErr := fmt.Errorf("boom")
 
-	ok := 1
-	sg.Go(func(ctx context.Context) (*int, error) { return &ok, nil })
+	sg.Go(func(ctx context.Context) (*int, error) { return new(1), nil })
 	sg.Go(func(ctx context.Context) (*int, error) { return nil, wantErr })
 
 	res, err := sg.Wait()
@@ -188,8 +185,7 @@ func TestTasksReceiveNonNilContext(t *testing.T) {
 	sg.Go(func(ctx context.Context) (*int, error) {
 		require.NotNil(t, ctx)
 		require.NoError(t, ctx.Err())
-		v := 1
-		return &v, nil
+		return new(1), nil
 	})
 
 	_, err := sg.Wait()
@@ -411,8 +407,7 @@ func TestWait_ContextIsCancelledAfterWait(t *testing.T) {
 	sg := New[int](context.Background())
 	sg.Go(func(ctx context.Context) (*int, error) {
 		captured = ctx //nolint:fatcontext // checked after Wait
-		v := 1
-		return &v, nil
+		return new(1), nil
 	})
 
 	_, err := sg.Wait()

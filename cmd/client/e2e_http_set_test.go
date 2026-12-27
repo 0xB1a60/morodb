@@ -56,7 +56,7 @@ func TestSet_FromBody(t *testing.T) {
 			Keyspace:        keyspaceName(t),
 			Key:             key,
 			Value:           toJson(t, map[string]any{"k5": "k7"}),
-			ExpectedVersion: new(version),
+			ExpectedVersion: &version,
 		},
 	})
 	requireStatus(t, httpRes, http.StatusOK)

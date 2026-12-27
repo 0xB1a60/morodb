@@ -97,9 +97,6 @@ func TestWatchFilter_Validate(t *testing.T) {
 	t.Parallel()
 
 	valueFilter := mustParseFilter(t, `age > 30`)
-	validKeyspace := "ks"
-	emptyKeyspace := ""
-	longKeyspace := strings.Repeat("a", 1_025)
 
 	tests := []struct {
 		name    string
@@ -112,22 +109,22 @@ func TestWatchFilter_Validate(t *testing.T) {
 		},
 		{
 			name:   "keyspace only",
-			filter: WatchFilter{Keyspace: &validKeyspace},
+			filter: WatchFilter{Keyspace: new("ks")},
 		},
 		{
 			name:    "empty keyspace",
-			filter:  WatchFilter{Keyspace: &emptyKeyspace},
+			filter:  WatchFilter{Keyspace: new("")},
 			wantErr: "invalid keyspace",
 		},
 		{
 			name:    "keyspace too long",
-			filter:  WatchFilter{Keyspace: &longKeyspace},
+			filter:  WatchFilter{Keyspace: new(strings.Repeat("a", 1_025))},
 			wantErr: "invalid keyspace length",
 		},
 		{
 			name: "keyspace together with keys",
 			filter: WatchFilter{
-				Keyspace: &validKeyspace,
+				Keyspace: new("ks"),
 				Keys:     []KVGet{{Keyspace: "ks", Key: "k"}},
 			},
 			wantErr: "keys must not be specified",
@@ -189,9 +186,8 @@ func TestWatchFilter_Validate(t *testing.T) {
 func TestWatchFilter_Validate_KeyspaceWithValueFilterIsAccepted(t *testing.T) {
 	t.Parallel()
 
-	ks := "ks"
 	f := WatchFilter{
-		Keyspace:    &ks,
+		Keyspace:    new("ks"),
 		ValueFilter: mustParseFilter(t, `age > 30`),
 	}
 
