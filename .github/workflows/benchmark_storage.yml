@@ -5,13 +5,17 @@ on:
   workflow_call:
     inputs:
       storage:
-        description: memory or object_storage, also the folder of the results on the benchmarks branch
+        description: memory, object_storage or no_storage, also the folder of the results on the benchmarks branch
         type: string
         required: true
       packages:
         description: The packages to look for benchmarks in
         type: string
         required: true
+      exclude:
+        description: Extended regular expression of the packages to skip, none by default
+        type: string
+        default: ^$
 
 permissions:
   contents: read
@@ -40,15 +44,15 @@ jobs:
 
       - name: List benchmarks
         id: list
-        # every package with a benchmark gets a job, pkg/morodb gets one per benchmark function as it takes the longest,
-        # cmd/client has none and its TestMain builds the app image for the e2e tests
+        # every package with a benchmark gets a job, pkg/morodb gets one per benchmark function as it takes the longest
         env:
           SPLIT_PACKAGES: pkg/morodb
           PACKAGES: ${{ inputs.packages }}
+          EXCLUDE: ${{ inputs.exclude }}
         run: |
           module=$(go list -m)
           matrix=$(
-            for pkg in $(go list $PACKAGES | grep -v '/cmd/client'); do
+            for pkg in $(go list $PACKAGES | grep -vE "$EXCLUDE"); do
               short=${pkg#"$module"/}
               benchmarks=$(go test -run='^$' -list='^Benchmark' "$pkg" | grep '^Benchmark' || true)
               [ -z "$benchmarks" ] && continue
@@ -123,10 +127,11 @@ jobs:
     needs: [list, benchmark]
     # a failed benchmark still saves the output the others produced
     if: ${{ !cancelled() && needs.list.result == 'success' }}
-    # both storages push to the same branch
+    # all storages push to the same branch, without queue: max a waiting save is canceled by the next one
     concurrency:
       group: benchmark-save
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write  # push results to the benchmarks branch
       actions: write  # delete the per-job artifacts once merged

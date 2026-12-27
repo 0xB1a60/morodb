@@ -21,7 +21,7 @@ jobs:
       actions: write  # delete the per-job artifacts once merged
     with:
       storage: memory
-      packages: ./...
+      packages: ./pkg/morodb
 
   object-storage:
     name: Object storage
@@ -31,5 +31,17 @@ jobs:
       actions: write  # delete the per-job artifacts once merged
     with:
       storage: object_storage
-      # the only package that uses the object storage
       packages: ./pkg/morodb
+
+  no-storage:
+    name: No storage
+    uses: ./.github/workflows/benchmark_storage.yml
+    permissions:
+      contents: write  # push results to the benchmarks branch
+      actions: write  # delete the per-job artifacts once merged
+    with:
+      storage: no_storage
+      packages: ./...
+      # pkg/morodb is the only package that uses the object storage, it has its own jobs above,
+      # cmd/client has no benchmarks and its TestMain builds the app image for the e2e tests
+      exclude: /cmd/client|/pkg/morodb$
