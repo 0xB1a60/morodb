@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -87,7 +88,7 @@ func TestGC(t *testing.T) {
 	require.Len(t, files, 11)
 }
 
-func requireGarbageCollect(t testing.TB, db *DatabaseTestImpl) *types.GarbageCollectionResult {
+func requireGarbageCollect(t testing.TB, db *DatabaseTestImpl) *maintenance.GarbageCollectionResult {
 	t.Helper()
 
 	res, err := db.maintenanceClient.GarbageCollect(t.Context(), true)

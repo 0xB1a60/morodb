@@ -27,7 +27,6 @@ COPY ./cmd/client/listing ./cmd/client/listing
 COPY ./cmd/client/config.go ./cmd/client/config.go
 COPY ./cmd/client/logs.go ./cmd/client/logs.go
 COPY ./cmd/client/main.go ./cmd/client/main.go
-COPY ./cmd/client/maintenance.go ./cmd/client/maintenance.go
 COPY ./cmd/client/metrics.go ./cmd/client/metrics.go
 COPY ./cmd/client/tracing.go ./cmd/client/tracing.go
 

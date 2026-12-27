@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -26,7 +27,7 @@ import (
 // so random reads of small values are not all served from it
 const benchmarkReadDataSize = 8 << 20
 
-var benchmarkBlockCompactionConfig = types.CompactionConfig{
+var benchmarkBlockCompactionConfig = maintenance.CompactionConfig{
 	MinSize:   100, // small size for faster tests
 	BlockSize: 1024 * 1024 * 1024,
 }
@@ -210,7 +211,7 @@ var (
 		name: "many-blocks",
 		setup: func(t testing.TB, db *DatabaseTestImpl) {
 			requireSet(t, db, benchmarkStateSets(t, nil, nil))
-			res := requireCompact(t, db, types.CompactionConfig{MinSize: 100, BlockSize: 64 * 1024})
+			res := requireCompact(t, db, maintenance.CompactionConfig{MinSize: 100, BlockSize: 64 * 1024})
 			require.Greater(t, res.BlockCount, uint64(10))
 		},
 	}

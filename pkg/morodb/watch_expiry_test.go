@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/0xB1a60/morodb/internal/changewatcher"
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -97,7 +98,7 @@ func TestWatch_ExistingKeyExpires(t *testing.T) {
 			setExpiringKeys(t, db, 0, "permanent")
 			version := setExpiringKeys(t, db, 6, "key")
 			if compact {
-				requireCompact(t, db, types.CompactionConfig{MinSize: 1, BlockSize: defaultCompactionConfig.BlockSize})
+				requireCompact(t, db, maintenance.CompactionConfig{MinSize: 1, BlockSize: defaultCompactionConfig.BlockSize})
 			}
 
 			watch := watchDefaultKeys(t, db, keys)

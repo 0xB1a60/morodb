@@ -66,6 +66,7 @@ Optional settings, each replaces the whole group of defaults:
 | `WithWatcher` | poll other instances every 5 s, drop a consumer after a 5 s send timeout, send a snapshot to an idle watch of keys every 5 min (at least 1 min) |
 | `WithSnapshotFreeze` | expire a freeze 15 min after the last `FreezeSnapshot` |
 | `WithPeriodicSyncer` | pull new changes from object storage every 10 min, even without reads |
+| `WithMaintenance` | disabled, see [Maintenance](#maintenance) |
 | `WithLocalStorage` | 100 open blocks, replay log maintenance every 10 min |
 | `WithMitigation` | MinIO LIST gap mitigation, detected automatically |
 
@@ -395,18 +396,36 @@ changed, err := db.SetSettings(ctx, morodb.WithSettingCompression(false), morodb
 
 ### Maintenance
 
-A library user has to run these. The standalone application schedules them when `MORODB_MAINTENANCE_ENABLED` is `true`, it is off by default.
+Compaction, garbage collection and the removal of the locks of instances that stopped without releasing them run in the background of an instance opened with `WithMaintenance`. It is off by default in the library, and on by default in the standalone application.
 
 ```go
-// MinSize at least 64 MiB, BlockSize at least 128 MiB
-compaction, err := db.RunCompaction(ctx, types.CompactionConfig{MinSize: 512 << 20, BlockSize: 1 << 30})
-
-// waits 10 minutes between marking and deleting
-gc, err := db.RunGarbageCollection(ctx)
-
-// removes the locks of instances that stopped without releasing them, waits 15 minutes
-sanitized, err := db.RunLockerSanitization(ctx)
+db, err := morodb.Open(ctx, storage, morodb.WithMaintenance(morodb.MaintenanceConfig{
+	Enabled: true,
+	// compaction is skipped below this size of the changelogs, at least 64 MiB
+	MinSize: 512 << 20,
+	// target size of a block, at least 128 MiB
+	BlockSize: 1 << 30,
+	// at least 5 minutes
+	CompactionInterval: 15 * time.Minute,
+	// the longest time between two garbage collections, one also runs after every compaction, at least 1 hour
+	GarbageCollectionInterval: 12 * time.Hour,
+}))
 ```
+
+- At least one of the instances sharing a bucket must have it enabled, otherwise the changelogs and the unused objects pile up. Several can have it enabled, only one runs a compaction or a garbage collection at a time.
+- An instance that crashes during maintenance leaves its lock behind, which holds back all maintenance until an enabled instance removes it, usually within 15 to 30 minutes.
+- Errors are logged, and tried again on the next interval.
+- `Close` cancels the running maintenance.
+
+The standalone application is configured with:
+
+| Variable | Default |
+|---|---|
+| `MORODB_MAINTENANCE_ENABLED` | `true` |
+| `MORODB_MAINTENANCE_MIN_SIZE` | `536870912` |
+| `MORODB_MAINTENANCE_BLOCK_SIZE` | `1073741824` |
+| `MORODB_MAINTENANCE_COMPACTION_INTERVAL` | `15m` |
+| `MORODB_MAINTENANCE_GARBAGE_COLLECTION_INTERVAL` | `12h` |
 
 ## HTTP
 

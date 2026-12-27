@@ -23,6 +23,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/vfs"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
@@ -460,7 +461,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	for i := range 525 {
 		bigValue[fmt.Sprintf("%040d", i)] = fmt.Sprintf("%040d", i)
 	}
-	compactionConfig := types.CompactionConfig{
+	compactionConfig := maintenance.CompactionConfig{
 		MinSize:   defaultCompactionConfig.MinSize,
 		BlockSize: 118_000,
 	}
@@ -1070,7 +1071,7 @@ func TestCompact_EmptiedBlockNextToRemainingBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	// small blocks, so that the keyspace is split into many of them
-	res, err := firstDb.maintenanceClient.Compact(t.Context(), types.CompactionConfig{MinSize: 100, BlockSize: 1_000})
+	res, err := firstDb.maintenanceClient.Compact(t.Context(), maintenance.CompactionConfig{MinSize: 100, BlockSize: 1_000})
 	require.NoError(t, err)
 	require.Greater(t, res.BlockCount, uint64(2))
 
@@ -1097,7 +1098,7 @@ func TestCompact_EmptiedBlockNextToRemainingBlocks(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	res, err = firstDb.maintenanceClient.Compact(t.Context(), types.CompactionConfig{MinSize: 100, BlockSize: 1_000})
+	res, err = firstDb.maintenanceClient.Compact(t.Context(), maintenance.CompactionConfig{MinSize: 100, BlockSize: 1_000})
 	require.NoError(t, err)
 	require.False(t, res.Skipped)
 
@@ -1245,7 +1246,7 @@ func TestCompact_SettingsChangeWithNothingToCompact(t *testing.T) {
 	require.Len(t, kvs, len(keys), "changes written while the freeze held the compaction were lost")
 }
 
-func requireCompact(t testing.TB, db *DatabaseTestImpl, cfg types.CompactionConfig) *types.CompactionResult {
+func requireCompact(t testing.TB, db *DatabaseTestImpl, cfg maintenance.CompactionConfig) *maintenance.CompactionResult {
 	t.Helper()
 
 	res, err := db.maintenanceClient.Compact(t.Context(), cfg)

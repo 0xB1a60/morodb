@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xB1a60/morodb/internal/changelog"
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
@@ -802,7 +803,7 @@ func TestList_MultipleBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	// small blocks, so that the keyspace is split into many of them
-	res, err := firstDb.maintenanceClient.Compact(t.Context(), types.CompactionConfig{MinSize: 100, BlockSize: 1_000})
+	res, err := firstDb.maintenanceClient.Compact(t.Context(), maintenance.CompactionConfig{MinSize: 100, BlockSize: 1_000})
 	require.NoError(t, err)
 	// one of them is for the other keyspace
 	require.Greater(t, res.BlockCount, uint64(2))
@@ -847,7 +848,7 @@ func TestList_MultipleBlocks_StartKey(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	res, err := firstDb.maintenanceClient.Compact(t.Context(), types.CompactionConfig{MinSize: 100, BlockSize: 1_000})
+	res, err := firstDb.maintenanceClient.Compact(t.Context(), maintenance.CompactionConfig{MinSize: 100, BlockSize: 1_000})
 	require.NoError(t, err)
 	require.Greater(t, res.BlockCount, uint64(2))
 
@@ -891,7 +892,7 @@ func TestList_MultipleBlocks_WithLogChanges(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	res, err := firstDb.maintenanceClient.Compact(t.Context(), types.CompactionConfig{MinSize: 100, BlockSize: 1_000})
+	res, err := firstDb.maintenanceClient.Compact(t.Context(), maintenance.CompactionConfig{MinSize: 100, BlockSize: 1_000})
 	require.NoError(t, err)
 	require.Greater(t, res.BlockCount, uint64(2))
 
@@ -1261,7 +1262,7 @@ func TestList_CompactionAndReloadDuringList(t *testing.T) {
 	for i := range 525 {
 		bigValue[fmt.Sprintf("%040d", i)] = fmt.Sprintf("%040d", i)
 	}
-	compactionConfig := types.CompactionConfig{
+	compactionConfig := maintenance.CompactionConfig{
 		MinSize:   defaultCompactionConfig.MinSize,
 		BlockSize: 118_000,
 	}
@@ -1440,7 +1441,7 @@ func TestList_ValueFilter_LogRowHidesMatchingBlockRow(t *testing.T) {
 	set("a", 1)
 	set("b", 1)
 	set("c", 2)
-	requireCompact(t, db, types.CompactionConfig{MinSize: 1, BlockSize: 1 << 30})
+	requireCompact(t, db, maintenance.CompactionConfig{MinSize: 1, BlockSize: 1 << 30})
 	set("a", 2)
 	set("c", 1)
 

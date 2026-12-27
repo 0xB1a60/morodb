@@ -13,6 +13,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -498,7 +499,7 @@ func nextOrCurrent(next *bool, current bool) bool {
 	return current
 }
 
-func (m *modelCheck) compactionConfig() types.CompactionConfig {
+func (m *modelCheck) compactionConfig() maintenance.CompactionConfig {
 	cfg := defaultCompactionConfig
 	// many small blocks
 	if m.rnd.IntN(2) == 0 {

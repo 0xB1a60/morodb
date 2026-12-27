@@ -1,18 +1,20 @@
 package morodb
 
 import (
+	"context"
 	"errors"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-)
-
-const (
-	validCompactionMinSize   = 64 * 1024 * 1024
-	validCompactionBlockSize = 128 * 1024 * 1024
 )
 
 func requireClosedUserError(t *testing.T, err error) {
@@ -26,214 +28,239 @@ func requireClosedUserError(t *testing.T, err error) {
 	require.True(t, dbErr.IsUser())
 }
 
-func TestRunCompaction_RejectsSmallMinSize(t *testing.T) {
+func TestCompact_SkipsWhenContentIsSmall(t *testing.T) {
 	t.Parallel()
 
 	dbs := NewDatabases(t, 1)
 	firstDb := dbs[0]
 
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize - 1,
-		BlockSize: validCompactionBlockSize,
+	cfg := defaultCompactionConfig
+	cfg.MinSize = 64 * 1024 * 1024
+
+	res, err := firstDb.maintenanceClient.Compact(t.Context(), cfg)
+	require.NoError(t, err)
+	require.True(t, res.Skipped, "empty database")
+
+	_, err = firstDb.SetKVs(t.Context(), []types.KVSet{
+		{Keyspace: "default", Key: "k1", Value: toJson(t, map[string]any{"a": "b"})},
 	})
+	require.NoError(t, err)
 
-	require.Error(t, err)
-	require.ErrorContains(t, err, "min size should be at least 64MB")
-	require.Nil(t, res)
+	res, err = firstDb.maintenanceClient.Compact(t.Context(), cfg)
+	require.NoError(t, err)
+	require.True(t, res.Skipped)
+	require.EqualValues(t, 0, res.LogCount)
+	require.EqualValues(t, 0, res.BlockCount)
 }
 
-func TestRunCompaction_RejectsSmallBlockSize(t *testing.T) {
+func TestGarbageCollect_SkipsWithOnlyLiveData(t *testing.T) {
 	t.Parallel()
 
 	dbs := NewDatabases(t, 1)
 	firstDb := dbs[0]
 
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize,
-		BlockSize: validCompactionBlockSize - 1,
-	})
-
-	require.Error(t, err)
-	require.ErrorContains(t, err, "block size should be at least 128MB")
-	require.Nil(t, res)
-}
-
-func TestRunCompaction_RejectsZeroConfig(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{})
-
-	require.Error(t, err)
-	require.Nil(t, res)
-}
-
-func TestRunCompaction_SkipsWhenContentIsSmall(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
+	require.True(t, requireGarbageCollect(t, firstDb).Skipped, "empty database")
 
 	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{
 		{Keyspace: "default", Key: "k1", Value: toJson(t, map[string]any{"a": "b"})},
 	})
 	require.NoError(t, err)
 
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize,
-		BlockSize: validCompactionBlockSize,
-	})
-
-	require.NoError(t, err)
-	require.NotNil(t, res)
-	require.True(t, res.Skipped)
-	require.EqualValues(t, 0, res.LogCount)
-	require.EqualValues(t, 0, res.BlockCount)
+	require.True(t, requireGarbageCollect(t, firstDb).Skipped)
 }
 
-func TestRunCompaction_SkipsOnEmptyDatabase(t *testing.T) {
-	t.Parallel()
+// openWithMaintenance opens a database in a synctest bubble, where the intervals of the maintenance pass instantly
+func openWithMaintenance(t *testing.T, storage objectstorage.Client, cfg MaintenanceConfig) *DatabaseImpl {
+	t.Helper()
 
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize,
-		BlockSize: validCompactionBlockSize,
-	})
-
-	require.NoError(t, err)
-	require.True(t, res.Skipped)
-}
-
-func TestRunCompaction_AfterClose(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1, WithSkipClose())
-	firstDb := dbs[0]
-	require.NoError(t, firstDb.Close(t.Context()))
-
-	res, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize,
-		BlockSize: validCompactionBlockSize,
-	})
-
-	requireClosedUserError(t, err)
-	require.Nil(t, res)
-}
-
-func TestRunCompaction_AfterCloseReportsClosedBeforeValidatingConfig(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1, WithSkipClose())
-	firstDb := dbs[0]
-	require.NoError(t, firstDb.Close(t.Context()))
-
-	_, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{})
-
-	requireClosedUserError(t, err)
-}
-
-func TestRunGarbageCollection_SkipsWhenNothingToCollect(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
-	res, err := firstDb.RunGarbageCollection(t.Context())
-
-	require.NoError(t, err)
-	require.NotNil(t, res)
-	require.True(t, res.Skipped)
-	require.EqualValues(t, 0, res.LogCount)
-	require.EqualValues(t, 0, res.BlockCount)
-}
-
-func TestRunGarbageCollection_SkipsWithOnlyLiveData(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
-	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{
-		{Keyspace: "default", Key: "k1", Value: toJson(t, map[string]any{"a": "b"})},
-	})
+	db, err := Open(t.Context(), ObjectStorageConfig{},
+		WithDataDirectory(t.TempDir()),
+		WithPeriodicSyncer(PeriodicSyncerConfig{Enabled: false}),
+		WithMaintenance(cfg),
+		withCustomObjectStorageClient(storage))
 	require.NoError(t, err)
 
-	res, err := firstDb.RunGarbageCollection(t.Context())
-
-	require.NoError(t, err)
-	require.True(t, res.Skipped)
-}
-
-func TestRunGarbageCollection_AfterClose(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1, WithSkipClose())
-	firstDb := dbs[0]
-	require.NoError(t, firstDb.Close(t.Context()))
-
-	res, err := firstDb.RunGarbageCollection(t.Context())
-
-	requireClosedUserError(t, err)
-	require.Nil(t, res)
-}
-
-func TestRunLockerSanitization_AfterClose(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1, WithSkipClose())
-	firstDb := dbs[0]
-	require.NoError(t, firstDb.Close(t.Context()))
-
-	res, err := firstDb.RunLockerSanitization(t.Context())
-
-	requireClosedUserError(t, err)
-	require.Nil(t, res)
-}
-
-func TestRunCompaction_InvalidConfigIsUserError(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
-	_, err := firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize - 1,
-		BlockSize: validCompactionBlockSize,
+	impl := db.(*DatabaseImpl)
+	// the bubble needs every goroutine to exit, also when the test fails
+	t.Cleanup(func() {
+		if !impl.closed.Load() {
+			require.NoError(t, impl.Close(context.Background()))
+		}
 	})
-	dbErr, ok := errors.AsType[*Error](err)
-	require.True(t, ok, "expected a user error, got: %v", err)
-	require.True(t, dbErr.IsUser())
-
-	_, err = firstDb.RunCompaction(t.Context(), types.CompactionConfig{
-		MinSize:   validCompactionMinSize,
-		BlockSize: validCompactionBlockSize - 1,
-	})
-	dbErr, ok = errors.AsType[*Error](err)
-	require.True(t, ok, "expected a user error, got: %v", err)
-	require.True(t, dbErr.IsUser())
+	return impl
 }
 
-// StartMaintenance reports an already running maintenance with a plain error instead of
-// locker.ErrMaintenanceAlreadyRunning, so a second maintenance gets an internal (non-user) error,
-// while FreezeSnapshot reports the same situation as a user error.
-func TestRunGarbageCollection_WhileMaintenanceRunningIsUserError(t *testing.T) {
+// setAndChangeSettings writes to db and changes its settings, so the next compaction is not skipped even though the
+// content is below the min size
+func setAndChangeSettings(t *testing.T, db *DatabaseImpl) {
+	t.Helper()
+
+	for range 5 {
+		_, err := db.SetKVs(t.Context(), []types.KVSet{
+			{Keyspace: "default", Key: uuid.NewString(), Value: toJson(t, map[string]any{"a": "b"})},
+		})
+		require.NoError(t, err)
+	}
+
+	_, err := db.SetSettings(t.Context(), WithSettingCompression(false))
+	require.NoError(t, err)
+}
+
+func countLogs(t *testing.T, storage objectstorage.Client) int {
+	t.Helper()
+
+	// the directory of the logs, taken from the path of one of them
+	prefix, _, ok := strings.Cut(changelog.LogPath(1), "/")
+	require.True(t, ok)
+
+	count := 0
+	for _, err := range storage.ListObjects(t.Context(), objectstorage.ListObjectsOptions{Prefix: new(prefix + "/")}) {
+		require.NoError(t, err)
+		count++
+	}
+	return count
+}
+
+func blockVersion(t *testing.T, db *DatabaseImpl) uint64 {
+	t.Helper()
+
+	sm, err := db.changelogClient.Sync()
+	require.NoError(t, err)
+	return sm.BlockVersion
+}
+
+func TestMaintenance_CompactsAndCollectsGarbage(t *testing.T) {
 	t.Parallel()
 
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
+	synctest.Test(t, func(t *testing.T) {
+		storage := NewMemoryObjectStorage(false)
+		db := openWithMaintenance(t, storage, validMaintenanceConfig())
 
-	_, _, finish, err := firstDb.lockerClient.StartMaintenance(t.Context(), locker.GarbageCollectionMaintenance)
-	require.NoError(t, err)
-	defer finish()
+		setAndChangeSettings(t, db)
+		blockVersionBefore := blockVersion(t, db)
+		logsBefore := countLogs(t, storage)
 
-	_, err = firstDb.RunGarbageCollection(t.Context())
-	require.ErrorIs(t, err, locker.ErrMaintenanceAlreadyRunning)
+		time.Sleep(4 * time.Minute)
+		require.Equal(t, blockVersionBefore, blockVersion(t, db), "compacted before the interval")
 
-	dbErr, ok := errors.AsType[*Error](err)
-	require.True(t, ok, "expected a user error, got: %v", err)
-	require.True(t, dbErr.IsUser())
+		time.Sleep(2 * time.Minute)
+		require.Greater(t, blockVersion(t, db), blockVersionBefore, "not compacted after the interval")
+		require.Greater(t, countLogs(t, storage), logsBefore, "logs removed before the wait of the garbage collection")
+
+		// far before the garbage collection interval, so it was started by the compaction
+		time.Sleep(10 * time.Minute)
+		require.Less(t, countLogs(t, storage), logsBefore, "logs not removed")
+	})
+}
+
+func TestMaintenance_CollectsGarbageOnItsInterval(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		storage := NewMemoryObjectStorage(false)
+		db := openWithMaintenance(t, storage, validMaintenanceConfig())
+
+		setAndChangeSettings(t, db)
+		// compacted outside the scheduler, whose own compactions are then skipped
+		_, err := db.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
+		require.NoError(t, err)
+		logs := countLogs(t, storage)
+
+		time.Sleep(59 * time.Minute)
+		require.Equal(t, logs, countLogs(t, storage))
+
+		time.Sleep(12 * time.Minute)
+		require.Less(t, countLogs(t, storage), logs)
+	})
+}
+
+func TestMaintenance_RemovesStaleLock(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		storage := NewMemoryObjectStorage(false)
+
+		stale := `{"compaction":{"owned_by":"gone","generation":"gone","type":"compaction"}}`
+		require.NoError(t, storage.PutObject(t.Context(), "locker.json", strings.NewReader(stale), uint64(len(stale)),
+			objectstorage.PutObjectOptions{}))
+
+		db := openWithMaintenance(t, storage, validMaintenanceConfig())
+
+		time.Sleep(14 * time.Minute)
+		_, err := db.maintenanceClient.GarbageCollect(t.Context(), true)
+		require.ErrorIs(t, err, locker.ErrMaintenanceAlreadyRunning)
+
+		time.Sleep(2 * time.Minute)
+		_, err = db.maintenanceClient.GarbageCollect(t.Context(), true)
+		require.NoError(t, err)
+	})
+}
+
+func TestMaintenance_Disabled(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		db := openWithMaintenance(t, NewMemoryObjectStorage(false), MaintenanceConfig{})
+
+		setAndChangeSettings(t, db)
+		blockVersionBefore := blockVersion(t, db)
+
+		time.Sleep(24 * time.Hour)
+		require.Equal(t, blockVersionBefore, blockVersion(t, db))
+	})
+}
+
+func TestClose_StopsRunningGarbageCollection(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		storage := NewMemoryObjectStorage(false)
+		db := openWithMaintenance(t, storage, validMaintenanceConfig())
+
+		setAndChangeSettings(t, db)
+		logsBefore := countLogs(t, storage)
+
+		// the compaction ran, and the garbage collection waits while it holds the maintenance lock
+		time.Sleep(6 * time.Minute)
+		_, err := db.maintenanceClient.GarbageCollect(t.Context(), true)
+		require.ErrorIs(t, err, locker.ErrMaintenanceAlreadyRunning)
+
+		start := time.Now()
+		require.NoError(t, db.Close(context.Background()))
+		require.Less(t, time.Since(start), time.Second, "Close waited for the garbage collection to finish")
+		require.Greater(t, countLogs(t, storage), logsBefore, "Close did not stop the garbage collection")
+
+		// the lock was released
+		other := openWithMaintenance(t, storage, MaintenanceConfig{})
+		_, err = other.maintenanceClient.GarbageCollect(t.Context(), true)
+		require.NoError(t, err)
+	})
+}
+
+func TestClose_WhileCompactionIsRunning(t *testing.T) {
+	t.Parallel()
+
+	// the compaction starts at the same moment as the close, so every attempt cancels it at another point
+	for range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			storage := NewMemoryObjectStorage(false)
+			db := openWithMaintenance(t, storage, validMaintenanceConfig())
+			setAndChangeSettings(t, db)
+
+			time.Sleep(validMaintenanceConfig().CompactionInterval)
+			require.NoError(t, db.Close(context.Background()))
+
+			// the lock was released, and nothing was lost
+			other := openWithMaintenance(t, storage, MaintenanceConfig{})
+			_, err := other.maintenanceClient.GarbageCollect(t.Context(), true)
+			require.NoError(t, err)
+
+			count := 0
+			for _, err := range other.ListKVs(t.Context(), "default") {
+				require.NoError(t, err)
+				count++
+			}
+			require.Equal(t, 5, count)
+		})
+	}
 }

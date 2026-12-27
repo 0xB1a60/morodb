@@ -15,8 +15,14 @@ import (
 	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/primitive"
-	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
+
+type GarbageCollectionResult struct {
+	Skipped bool
+
+	LogCount   uint64
+	BlockCount uint64
+}
 
 // GarbageCollect deletes the objects nothing references anymore: the logs covered by a compaction and the blocks
 // left out of the current block set. It runs in two phases, as an instance may still be downloading a log that was
@@ -25,7 +31,7 @@ import (
 //   - sweep: after a wait, delete the gathered objects that are still unreferenced
 //
 // skipWait is only for tests, it skips the wait between the phases.
-func (c *Client) GarbageCollect(ctx context.Context, skipWait bool) (*types.GarbageCollectionResult, error) {
+func (c *Client) GarbageCollect(ctx context.Context, skipWait bool) (*GarbageCollectionResult, error) {
 	ctx, span := c.tracer.Start(ctx, "GarbageCollect")
 	defer span.End()
 
@@ -46,7 +52,7 @@ func (c *Client) GarbageCollect(ctx context.Context, skipWait bool) (*types.Garb
 	}
 
 	if len(clean.blockObjects) == 0 && len(clean.logObjects) == 0 {
-		return &types.GarbageCollectionResult{
+		return &GarbageCollectionResult{
 			Skipped: true,
 		}, nil
 	}
@@ -163,7 +169,7 @@ func removeReferencedBlocks(blockObjects map[string]struct{}, blocks []storage.B
 	}
 }
 
-func (c *Client) cleanUnlinkedRemoteObjects(ctx context.Context, objects unlinkedRemoteObjects) (*types.GarbageCollectionResult, error) {
+func (c *Client) cleanUnlinkedRemoteObjects(ctx context.Context, objects unlinkedRemoteObjects) (*GarbageCollectionResult, error) {
 	// synced again before deleting: a block referenced by metadata written during the wait must be kept
 	sm, err := c.changelogClient.Sync()
 	if err != nil {
@@ -175,13 +181,13 @@ func (c *Client) cleanUnlinkedRemoteObjects(ctx context.Context, objects unlinke
 	objectsToClean := slices.Concat(objects.logObjects, lo.Keys(objects.blockObjects))
 
 	if len(objectsToClean) == 0 {
-		return &types.GarbageCollectionResult{}, nil
+		return &GarbageCollectionResult{}, nil
 	}
 
 	if err = c.objectStorageClient.RemoveObjects(ctx, objectsToClean); err != nil {
 		return nil, fmt.Errorf("removing objects: %w", err)
 	}
-	return &types.GarbageCollectionResult{
+	return &GarbageCollectionResult{
 		LogCount:   uint64(len(objects.logObjects)),
 		BlockCount: uint64(len(objects.blockObjects)),
 	}, nil

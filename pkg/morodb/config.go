@@ -53,6 +53,23 @@ type PeriodicSyncerConfig struct {
 	Interval time.Duration
 }
 
+// MaintenanceConfig configures the background maintenance: compaction, garbage collection, and the removal of the
+// locks left behind by instances that are gone. At least one of the instances sharing a bucket must have it enabled.
+type MaintenanceConfig struct {
+	Enabled bool
+
+	// MinSize is the size of the changelogs in bytes below which a compaction is skipped, at least 64MB
+	MinSize int64
+	// BlockSize is the target size of a block in bytes, at least 128MB
+	BlockSize int64
+
+	// CompactionInterval is at least 5 minutes
+	CompactionInterval time.Duration
+	// GarbageCollectionInterval is the longest time between two garbage collections, as one also runs after every
+	// compaction that was not skipped. It is at least 1 hour
+	GarbageCollectionInterval time.Duration
+}
+
 type LocalStorageConfig struct {
 	BlockOpenAllowed uint32
 
@@ -73,6 +90,8 @@ type OpenConfig struct {
 	SnapshotFreeze *SnapshotFreezeConfig
 
 	PeriodicSyncer *PeriodicSyncerConfig
+
+	Maintenance *MaintenanceConfig
 
 	LocalStorage *LocalStorageConfig
 
@@ -137,6 +156,12 @@ func (o *OpenConfig) ApplyDefaults() error {
 		}
 	}
 
+	if o.Maintenance == nil {
+		o.Maintenance = &MaintenanceConfig{
+			Enabled: false,
+		}
+	}
+
 	if o.LocalStorage == nil {
 		o.LocalStorage = &LocalStorageConfig{
 			BlockOpenAllowed:     100,
@@ -195,6 +220,12 @@ func (o *OpenConfig) Validate() error {
 		}
 	}
 
+	if o.Maintenance.Enabled {
+		if err := o.Maintenance.validate(); err != nil {
+			return err
+		}
+	}
+
 	// zero means retrying forever
 	if o.SetRetry.Attempts == 0 {
 		return fmt.Errorf("set retry attempts cannot be zero")
@@ -212,6 +243,29 @@ func (o *OpenConfig) Validate() error {
 
 	if o.LocalStorage.BlockOpenAllowed == 0 {
 		return fmt.Errorf("block open allowed must not be zero")
+	}
+	return nil
+}
+
+func (m *MaintenanceConfig) validate() error {
+	const minMinSize = 64 * 1024 * 1024 // 64MB
+	if m.MinSize < minMinSize {
+		return fmt.Errorf("maintenance min size should be at least 64MB")
+	}
+
+	const minBlockSize = 128 * 1024 * 1024 // 128MB
+	if m.BlockSize < minBlockSize {
+		return fmt.Errorf("maintenance block size should be at least 128MB")
+	}
+
+	const minCompactionInterval = 5 * time.Minute
+	if m.CompactionInterval < minCompactionInterval {
+		return fmt.Errorf("maintenance compaction interval should not be less than %s", minCompactionInterval)
+	}
+
+	const minGarbageCollectionInterval = time.Hour
+	if m.GarbageCollectionInterval < minGarbageCollectionInterval {
+		return fmt.Errorf("maintenance garbage collection interval should not be less than %s", minGarbageCollectionInterval)
 	}
 	return nil
 }
@@ -273,6 +327,12 @@ func WithSnapshotFreeze(cfg SnapshotFreezeConfig) OpenOption {
 func WithPeriodicSyncer(cfg PeriodicSyncerConfig) OpenOption {
 	return func(o *OpenConfig) {
 		o.PeriodicSyncer = &cfg
+	}
+}
+
+func WithMaintenance(cfg MaintenanceConfig) OpenOption {
+	return func(o *OpenConfig) {
+		o.Maintenance = &cfg
 	}
 }
 
