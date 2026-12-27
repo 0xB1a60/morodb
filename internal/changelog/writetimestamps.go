@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/tidwall/sjson"
 
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
+	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/stopchctx"
@@ -90,15 +90,5 @@ func (c *Client) ApplyWriteTimestamps(ctx context.Context, change storage.Change
 		return nil, fmt.Errorf("fetching server timestamps for version (%d): %w", change.Version, err)
 	}
 
-	formatted := t.Format(time.RFC3339)
-
-	newValue := change.Value
-	for _, wp := range metadata.WriteTimestampPaths {
-		set, err := sjson.SetBytes(newValue, wp, formatted)
-		if err != nil {
-			return nil, fmt.Errorf("setting server timestamp for path(%s): %w", wp, err)
-		}
-		newValue = set
-	}
-	return newValue, nil
+	return json.ResolveWriteTimestamps(change.Value, metadata.WriteTimestampPaths, *t), nil
 }

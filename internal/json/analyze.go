@@ -91,7 +91,7 @@ func isWriteTimestamp(obj gjson.Result) bool {
 	return fields == 2 && hasMarker && hasType
 }
 
-// pathEscaper escapes all characters with a special meaning in the sjson/gjson paths
+// pathEscaper escapes all characters with a special meaning in the gjson paths
 var pathEscaper = strings.NewReplacer(
 	`\`, `\\`,
 	`.`, `\.`,
