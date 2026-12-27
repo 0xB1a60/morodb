@@ -63,7 +63,7 @@ Optional settings, each replaces the whole group of defaults:
 | `WithDataDirectory` | `data`, relative to the working directory |
 | `WithSetRetry` | 50 attempts, 100 ms delay, 5 s max delay |
 | `WithSetBatchConfig` | flush after 5 s or 128 MiB |
-| `WithWatcher` | poll other instances every 5 s, drop a consumer after a 5 s send timeout |
+| `WithWatcher` | poll other instances every 5 s, drop a consumer after a 5 s send timeout, send a snapshot to an idle watch of keys every 5 min (at least 1 min) |
 | `WithSnapshotFreeze` | expire a freeze 15 min after the last `FreezeSnapshot` |
 | `WithPeriodicSyncer` | pull new changes from object storage every 10 min, even without reads |
 | `WithLocalStorage` | 100 open blocks, replay log maintenance every 10 min |
@@ -278,7 +278,7 @@ restored, err := types.DecodeSnapshotRead(text)
 
 ### Freeze a snapshot
 
-Holds compaction back, so that the snapshot stays valid. Remove the freeze when done, otherwise it expires 15 minutes after the last `FreezeSnapshot`.
+Holds compaction back, so that the snapshot stays valid. Remove the freeze when done, otherwise it is held until it expires, which `WithSnapshotFreeze` sets.
 
 ```go
 err = db.FreezeSnapshot(ctx, *snapshot)
@@ -339,6 +339,47 @@ When watching specific keys, `morodb.WithWatchIncludeInitial()` sends their curr
 ```go
 changes, err := db.WatchKVs(ctx, types.WatchSpecificKeys([]types.KVGet{{Keyspace: "users", Key: "alice"}}),
 	morodb.WithWatchIncludeInitial())
+```
+
+### Resume a watch
+
+When watching specific keys, every result has a `Snapshot`, from which the watch can be resumed on any instance. Store it after the values are processed. A result can have only a snapshot and no values, an idle watch regularly gets one, how often is set with `WithWatcher`.
+
+`morodb.WithWatchSnapshot` first sends everything that has changed since the snapshot as one result, if there is anything. Keys that expired in the meantime are sent as deletes. It is rejected for the other filters, and together with `WithWatchIncludeInitial`.
+
+```go
+filter := types.WatchSpecificKeys([]types.KVGet{{Keyspace: "users", Key: "alice"}})
+
+changes, err := db.WatchKVs(ctx, filter, morodb.WithWatchSnapshot(*snapshot))
+if errors.Is(err, morodb.ErrSnapshotTooOld) {
+	// a compaction ran in the meantime. Start from the current values,
+	// the watched keys that are not in the first result do not exist anymore
+	changes, err = db.WatchKVs(ctx, filter, morodb.WithWatchIncludeInitial())
+}
+if err != nil {
+	log.Fatal(err)
+}
+for change := range changes {
+	if change.Err != nil {
+		log.Fatal(change.Err)
+	}
+	for _, kv := range change.Values {
+		// ...
+	}
+	snapshot = change.Snapshot
+}
+```
+
+A compaction makes the snapshot too old, call `FreezeSnapshot` on the last one while it is still valid to survive being away. Remove the freeze once the watch is resumed, `WatchKVs` does not do it.
+
+The snapshot does not have to be from a watch. To list and then watch without a gap:
+
+```go
+snapshot, err := db.NewSnapshot(ctx)
+for kv, err := range db.ListKVs(ctx, "users", morodb.WithListKVSnapshot(*snapshot)) {
+	// ...
+}
+changes, err := db.WatchKVs(ctx, filter, morodb.WithWatchSnapshot(*snapshot))
 ```
 
 ### Settings
@@ -612,11 +653,33 @@ When watching keys, `X-INCLUDE-INITIAL: true` first sends their current values a
 curl -N -H 'X-INCLUDE-INITIAL: true' 'localhost:8080/kvs/watch?users=alice&sessions=abc123'
 ```
 
+When watching keys, a `snapshot` event follows the changes, from which the watch can be resumed on any instance, a watch without changes regularly gets a new one:
+
+```
+event: change
+data: {"keyspace":"users","key":"alice","value":{"name":"Alice","age":32},"version":7}
+
+event: snapshot
+data: <snapshot>
+```
+
+Send the last one back in `X-SNAPSHOT` to resume. What has changed since the snapshot is sent first, and keys that expired in the meantime are sent as deletes:
+
+```bash
+curl -N -H 'X-SNAPSHOT: <snapshot>' 'localhost:8080/kvs/watch?users=alice&sessions=abc123'
+```
+
+It fails with `410 Gone` when a compaction ran in the meantime. Watch with `X-INCLUDE-INITIAL: true` instead, and treat the watched keys that are not in the current values as deleted.
+
+`EventSource` cannot set headers, so it cannot resume: the changes made while it reconnects are missed. Browsers have to read the stream with `fetch` instead.
+
 The same paths upgrade to a WebSocket when asked to. Each message is then a JSON array of changes:
 
 ```bash
 websocat ws://localhost:8080/kvs/watch/users
 ```
+
+When watching keys, the snapshot is a message of its own after the changes, `{"snapshot":"<snapshot>"}`. Resume with the `X-SNAPSHOT` header. Browsers cannot set headers on a WebSocket, so they have to read Server-Sent Events with `fetch` to resume. An error is also an object, `{"error":"..."}`, sent before the connection is closed.
 
 ### Settings
 
@@ -646,7 +709,7 @@ The change stays pending until the next compaction:
 
 The standalone application serves gRPC on port `50051` (`MORODB_GRPC_PORT`), defined in [`morodb.proto`](cmd/client/grpc/morodbv1/morodb.proto). Server reflection is enabled, so tools such as [grpcurl](https://github.com/fullstorydev/grpcurl) need no proto file.
 
-Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
+Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, `OUT_OF_RANGE` when a compaction went past a snapshot, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
 
 ### Go client
 
@@ -791,10 +854,16 @@ grpcurl -plaintext -d '{"keyspace": "users"}' localhost:50051 morodb.v1.MoroDB/W
 grpcurl -plaintext -d '{"keys": {"keys": [{"keyspace": "users", "key": "alice"}]}}' localhost:50051 morodb.v1.MoroDB/WatchKVs
 ```
 
-With `include_initial`, the first response holds the current values of the keys, missing and expired keys left out. It requires `keys`:
+With `include_initial`, the current values of the keys are sent first, up to and including the first response with a `snapshot`. Missing and expired keys are left out. It requires `keys`:
 
 ```bash
 grpcurl -plaintext -d '{"keys": {"keys": [{"keyspace": "users", "key": "alice"}]}, "include_initial": true}' localhost:50051 morodb.v1.MoroDB/WatchKVs
+```
+
+When watching `keys`, a response has a `snapshot` from which the watch can be resumed on any instance. A response can have only a snapshot, and changes above 4 MiB are split over several responses with the snapshot in the last one. A snapshot that a compaction went past fails with `OUT_OF_RANGE`, watch with `include_initial` instead and treat the watched keys that are not in the current values as deleted:
+
+```bash
+grpcurl -plaintext -d '{"keys": {"keys": [{"keyspace": "users", "key": "alice"}]}, "snapshot": "<snapshot>"}' localhost:50051 morodb.v1.MoroDB/WatchKVs
 ```
 
 ```bash

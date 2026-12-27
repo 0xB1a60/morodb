@@ -82,7 +82,7 @@ This includes:
 - A batch groups only the writes of a single instance, not those of other instances.
 - When multiple writes in a batch have the same keyspace and key, only the last one is stored. The previous ones are dropped and logged, but their callers still get a successful result.
 - All writes in a batch share one version and one outcome. If the batch fails, it fails for every caller.
-- A batched write waits for its batch to be flushed, which by default is after 5 seconds or when the batch reaches 128 MiB.
+- A batched write waits for its batch to be flushed, which is after the batch interval or when the batch reaches its maximum size.
 - `ExpectedVersion` and `ExpectedPrecondition` cannot be used with batching.
 
 ### Conditional writes
@@ -121,17 +121,21 @@ Watches have strict resource-consumption requirements. In particular, stale or l
 - A key that expires is sent as a delete to the watches of specific keys, with the version it was last set at. Other watches are not told.
 - The changes of all the specific keys being watched are read together, so a poll does not get slower with every watch.
 - A watch of specific keys can first receive their current values, read at the version its changes start after, so no change is missed or repeated between them.
-- A watch is closed after an error when its consumer does not receive a change within the send timeout, 5 seconds by default.
+- A watch of specific keys can start from a [snapshot](#snapshots), on any instance. It first gets everything that has changed since then as a single result, with the keys that expired in the meantime as deletes. Other watches cannot, their consumers miss the changes made while they are away.
+- Every result of a watch of specific keys has a snapshot to continue from. One that was sent nothing regularly gets an empty result with a new snapshot, which never makes its consumer too slow.
+- Compaction is not held back by a consumer that is away. Any compaction makes its snapshot too old, unless the snapshot is frozen. The consumer then has to start again from the current values, and treat the watched keys that are not among them as deleted.
+- A key that expired around the time of the snapshot can be sent as a delete twice, as server time has a precision of one second, but is never missed.
+- A watch is closed after an error when its consumer does not receive a change within the send timeout.
 - A watch is closed after an error when its changes cannot be read, instead of going on without them.
 - At most two changes wait for a consumer, one that is further behind is dropped.
 - A watch has no goroutine of its own. One goroutine polls and sends to every watch, and another closes the ones that time out, so an idle watch only takes memory.
-- Changes made by other instances are discovered by polling, every 5 seconds by default.
+- Changes made by other instances are discovered by polling, every pull interval.
 
 ### Snapshots
 
 By default, listing data in multiple parts does not provide snapshot isolation. Changes occurring between requests may affect subsequent results.
 
-A snapshot is a version of the database and the server time it was taken at. Listing from it ensures that all requests observe the same state, on any instance. It is an opaque value, which can be stored or sent as text.
+A snapshot is a version of the database and the server time it was taken at. Listing from it ensures that all requests observe the same state, on any instance. A watch of specific keys can [start from it](#watch). It is an opaque value, which can be stored or sent as text.
 
 A snapshot becomes too old once a compaction runs after it was taken, as the compaction removes the keys that expired before it. Freeze the snapshot to prevent this.
 
@@ -139,7 +143,7 @@ A snapshot becomes too old once a compaction runs after it was taken, as the com
 
 Prevents compaction from progressing beyond the snapshot. This allows clients to perform long-running scans without losing access to the underlying historical state.
 
-- A freeze is not permanent. By default it expires 15 minutes after the snapshot was last frozen. Freezing it again extends it, reading from it does not.
+- A freeze is not permanent. It expires when the snapshot has not been frozen again for the expire duration. Freezing it again extends it, reading from it does not.
 - A snapshot cannot be frozen while a compaction is running.
 - A freeze is held by every instance the snapshot was frozen on. Removing it releases it only on the instance that removes it, the others hold it until it expires.
 - All copies of a snapshot share its freeze.

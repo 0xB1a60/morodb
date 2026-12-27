@@ -54,8 +54,9 @@ type SetBatchConfig struct {
 }
 
 type WatcherConfig struct {
-	PullInterval time.Duration `env:"PULL_INTERVAL" envDefault:"5s"`
-	SendTimeout  time.Duration `env:"SEND_TIMEOUT" envDefault:"5s"`
+	PullInterval         time.Duration `env:"PULL_INTERVAL" envDefault:"5s"`
+	SendTimeout          time.Duration `env:"SEND_TIMEOUT" envDefault:"5s"`
+	IdleSnapshotInterval time.Duration `env:"IDLE_SNAPSHOT_INTERVAL" envDefault:"5m"`
 }
 
 type SnapshotFreezeConfig struct {

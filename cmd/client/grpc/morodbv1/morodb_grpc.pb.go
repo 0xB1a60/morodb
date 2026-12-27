@@ -41,7 +41,7 @@ const (
 //
 //	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
-//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
+//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
 //	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
@@ -60,8 +60,8 @@ type MoroDBClient interface {
 	// SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
 	SetKVs(ctx context.Context, in *SetKVsRequest, opts ...grpc.CallOption) (*SetKVsResponse, error)
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
-	// The stream never ends successfully: when it fails changes may have been missed,
-	// so read the current state again after re-watching.
+	// The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
+	// it received. The other watches may have missed changes, so read the current state again after re-watching.
 	// When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
 	WatchKVs(ctx context.Context, in *WatchKVsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchKVsResponse], error)
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.
@@ -214,7 +214,7 @@ func (c *moroDBClient) SetSettings(ctx context.Context, in *SetSettingsRequest, 
 //
 //	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
-//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again
+//	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
 //	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
@@ -233,8 +233,8 @@ type MoroDBServer interface {
 	// SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
 	SetKVs(context.Context, *SetKVsRequest) (*SetKVsResponse, error)
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
-	// The stream never ends successfully: when it fails changes may have been missed,
-	// so read the current state again after re-watching.
+	// The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
+	// it received. The other watches may have missed changes, so read the current state again after re-watching.
 	// When specific keys are watched, a key that expires is sent as a delete, with the version it was last set at.
 	WatchKVs(*WatchKVsRequest, grpc.ServerStreamingServer[WatchKVsResponse]) error
 	// ExplainFilterKVs evaluates a filter against specific keys and returns which conditions passed or failed.

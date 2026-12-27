@@ -38,6 +38,9 @@ type Client struct {
 	pullInterval time.Duration
 	sendTimeout  time.Duration
 
+	// idleSnapshotInterval is how long a consumer of specific keys can be sent nothing, before it is sent only a snapshot
+	idleSnapshotInterval time.Duration
+
 	lastConsumerId atomic.Uint64
 
 	mu sync.RWMutex
@@ -60,6 +63,12 @@ type Client struct {
 
 	// latestFromVersion is the highest version a consumer has started from
 	latestFromVersion uint64
+
+	// sentExpiries is up to when the expired keys were sent
+	sentExpiries sentExpiries
+
+	// idle has the consumers of specific keys, ordered by when they are sent only a snapshot
+	idle idleHeap
 
 	// contextFuncs has one for every consumer, until its context function has returned or will never run
 	contextFuncs sync.WaitGroup
@@ -109,38 +118,49 @@ type Start struct {
 
 	// Initial is sent before any change, optional
 	Initial *types.WatchResult
+
+	// Missed are the changes up to Version that the consumer does not know yet, sent as a single result
+	Missed []types.WatchedKV
 }
 
 var ErrCannotKeepUp = fmt.Errorf("watcher cannot keep up with updates")
 
 // change is what the consumers of a subscription are sent
 type change struct {
-	types.WatchResult
+	values []types.WatchedKV
+
+	// the changes were made after lowVersion, up to highVersion
+	lowVersion  uint64
+	highVersion uint64
 
 	// expiredAt has the times, in unix seconds, at which the last len(expiredAt) values expired.
 	// They are not changes, their versions are of when the keys were written
 	expiredAt []int64
+
+	// sentExpiries includes the expired keys of this change
+	sentExpiries sentExpiries
 }
 
 func New(objectStorageClient objectstorage.Client, changelogClient *changelog.Client, lockerClient *locker.Client, vtrackerClient *vtracker.Client,
-	periodicSyncer *periodicsync.Client, pullInterval time.Duration, sendTimeout time.Duration) *Client {
+	periodicSyncer *periodicsync.Client, pullInterval time.Duration, sendTimeout time.Duration, idleSnapshotInterval time.Duration) *Client {
 	c := &Client{
-		objectStorageClient: objectStorageClient,
-		vtrackerClient:      vtrackerClient,
-		changelogClient:     changelogClient,
-		lockerClient:        lockerClient,
-		periodicSyncer:      periodicSyncer,
-		pullInterval:        pullInterval,
-		sendTimeout:         sendTimeout,
-		startedAt:           time.Now(),
-		subscriptions:       make(map[uint64]subscription),
-		rangeSubscriptions:  make(map[uint64]struct{}),
-		keyIndex:            newKeyIndex(),
-		invokeCh:            make(chan struct{}, 1),
-		stopCh:              make(chan struct{}),
-		done:                make(chan struct{}),
-		awaitCh:             make(chan struct{}, 1),
-		sendTimeoutsDone:    make(chan struct{}),
+		objectStorageClient:  objectStorageClient,
+		vtrackerClient:       vtrackerClient,
+		changelogClient:      changelogClient,
+		lockerClient:         lockerClient,
+		periodicSyncer:       periodicSyncer,
+		pullInterval:         pullInterval,
+		sendTimeout:          sendTimeout,
+		idleSnapshotInterval: idleSnapshotInterval,
+		startedAt:            time.Now(),
+		subscriptions:        make(map[uint64]subscription),
+		rangeSubscriptions:   make(map[uint64]struct{}),
+		keyIndex:             newKeyIndex(),
+		invokeCh:             make(chan struct{}, 1),
+		stopCh:               make(chan struct{}),
+		done:                 make(chan struct{}),
+		awaitCh:              make(chan struct{}, 1),
+		sendTimeoutsDone:     make(chan struct{}),
 	}
 	c.schedule()
 	c.scheduleSendTimeouts()
@@ -240,9 +260,9 @@ func (c *Client) poll() {
 			}
 
 			c.sendToConsumers(contentId, change{
-				Values:      kvs,
-				LowVersion:  lowVersion,
-				HighVersion: highVersion,
+				values:      kvs,
+				lowVersion:  lowVersion,
+				highVersion: highVersion,
 			})
 		})
 	}
@@ -287,13 +307,17 @@ func (c *Client) Add(ctx context.Context, wf types.WatchFilter, start Start) (<-
 	}
 	contentId := wf.ContentId()
 
-	missed := types.WatchResult{LowVersion: start.Version}
 	for {
 		first := make([]types.WatchResult, 0, 2)
 		if start.Initial != nil {
 			first = append(first, *start.Initial)
 		}
-		if len(missed.Values) != 0 {
+		if len(start.Missed) != 0 {
+			missed := types.WatchResult{Values: start.Missed}
+			if sub.isOfKeys() {
+				// the keys that expired after the start are not sent yet
+				missed.Snapshot = new(types.NewSnapshotRead(start.Version, start.Time))
+			}
 			first = append(first, missed)
 		}
 
@@ -303,13 +327,28 @@ func (c *Client) Add(ctx context.Context, wf types.WatchFilter, start Start) (<-
 			return ch, nil
 		}
 
-		values, err := c.catchUp(ctx, sub, &start, polledVersion)
-		if err != nil {
+		if err := c.catchUp(ctx, sub, &start, polledVersion, c.objectStorageClient.ServerTime()); err != nil {
 			return nil, fmt.Errorf("catching up: %w", err)
 		}
-		missed.Values = append(missed.Values, values...)
-		missed.HighVersion = polledVersion
 	}
+}
+
+// Resume moves the start of a watch of specific keys to the version and the time. What the consumer does not know
+// in between is added to the missed changes: the changes, and the keys that expired and were not set again.
+func (c *Client) Resume(ctx context.Context, wf types.WatchFilter, start *Start, version uint64, now time.Time) error {
+	if err := c.catchUp(ctx, subscription{wf: wf}, start, version, now); err != nil {
+		return err
+	}
+
+	for key, expiry := range start.Expiries {
+		if !expiry.isExpired(now) {
+			continue
+		}
+		delete(start.Expiries, key)
+		start.Missed = append(start.Missed, expiredKV(key, expiry))
+	}
+	start.Time = now
+	return nil
 }
 
 // tryAdd adds a consumer that is first sent the given results. It is not added, and the channel is nil,
@@ -350,7 +389,9 @@ func (c *Client) tryAdd(ctx context.Context, contentId uint64, sub subscription,
 		contentId:    contentId,
 		ch:           make(chan types.WatchResult, maxPendingChanges+len(first)),
 		fromVersion:  start.Version,
-		subscribedAt: start.Time.Unix(),
+		subscribedAt: start.Time,
+		lastSentAt:   time.Since(c.startedAt),
+		idleIndex:    notIdleIndex,
 	}
 	// waits without a goroutine. When the context is already done it runs once the lock is released
 	c.contextFuncs.Add(1)
@@ -363,6 +404,9 @@ func (c *Client) tryAdd(ctx context.Context, contentId uint64, sub subscription,
 		c.send(cons, result)
 	}
 	c.latestFromVersion = max(c.latestFromVersion, start.Version)
+	if sub.isOfKeys() {
+		c.addIdleLocked(cons)
+	}
 
 	for key, expiry := range start.Expiries {
 		c.keyIndex.setExpiry(key, expiry.Version, &expiry.At)
@@ -370,31 +414,33 @@ func (c *Client) tryAdd(ctx context.Context, contentId uint64, sub subscription,
 	return cons.ch, 0
 }
 
-// catchUp reads the changes after start up to the version, and moves start to it
-func (c *Client) catchUp(ctx context.Context, sub subscription, start *Start, version uint64) ([]types.WatchedKV, error) {
+// catchUp adds the changes after start up to the version to the missed ones, and moves start to it.
+// The ones that have expired by now are added as deletes
+func (c *Client) catchUp(ctx context.Context, sub subscription, start *Start, version uint64, now time.Time) error {
 	if !sub.isOfKeys() {
 		values, err := c.readChanges(ctx, start.Version, version, sub)
 		if err != nil {
-			return nil, err
+			return err
 		}
+		start.Missed = append(start.Missed, values...)
 		start.Version = version
-		return values, nil
+		return nil
 	}
 
 	release := c.vtrackerClient.Add(start.Version)
 	defer release()
 
-	changes, err := c.readKeyChanges(ctx, start.Version, version, sub.wf.Keys, c.objectStorageClient.ServerTime())
+	changes, err := c.readKeyChanges(ctx, start.Version, version, sub.wf.Keys, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	values := make([]types.WatchedKV, 0, len(changes))
+	start.Missed = slices.Grow(start.Missed, len(changes))
 	for _, kc := range changes {
 		if kc.err != nil {
-			return nil, kc.err
+			return kc.err
 		}
-		values = append(values, kc.kv)
+		start.Missed = append(start.Missed, kc.kv)
 
 		if kc.expiresAt == nil {
 			delete(start.Expiries, kc.key())
@@ -406,7 +452,7 @@ func (c *Client) catchUp(ctx context.Context, sub subscription, start *Start, ve
 		start.Expiries[kc.key()] = Expiry{Version: kc.kv.Version, At: *kc.expiresAt}
 	}
 	start.Version = version
-	return values, nil
+	return nil
 }
 
 func (c *Client) NotifyChange() {
@@ -499,10 +545,16 @@ func (c *Client) sendToConsumers(contentId uint64, ch change) {
 
 	// sent under the lock, so a consumer is not closed in the middle of a send
 	c.mu.RLock()
-	for _, cons := range c.subscriptions[contentId].consumers {
-		result, ok := resultFor(ch, cons)
+	sub := c.subscriptions[contentId]
+	for _, cons := range sub.consumers {
+		values, ok := resultFor(ch, cons)
 		if !ok {
 			continue
+		}
+
+		result := types.WatchResult{Values: values}
+		if sub.isOfKeys() {
+			result.Snapshot = new(snapshotFor(cons, ch.highVersion, ch.sentExpiries))
 		}
 
 		if !c.send(cons, result) {
@@ -522,41 +574,34 @@ func (c *Client) sendToConsumers(contentId uint64, ch change) {
 
 // resultFor returns the part of the change that the consumer does not know yet, false when nothing of it is:
 // the changes after its fromVersion, and the keys that expired after it has subscribed
-func resultFor(ch change, cons *consumer) (types.WatchResult, bool) {
+func resultFor(ch change, cons *consumer) ([]types.WatchedKV, bool) {
 	isKnownExpiry := func(expiredAt int64) bool {
-		return expiredAt < cons.subscribedAt
+		return expiredAt < cons.subscribedAt.Unix()
 	}
-	if ch.LowVersion >= cons.fromVersion && !slices.ContainsFunc(ch.expiredAt, isKnownExpiry) {
-		return ch.WatchResult, true
+	if ch.lowVersion >= cons.fromVersion && !slices.ContainsFunc(ch.expiredAt, isKnownExpiry) {
+		return ch.values, true
 	}
 
-	firstExpired := len(ch.Values) - len(ch.expiredAt)
-	values := make([]types.WatchedKV, 0, len(ch.Values))
-	for _, v := range ch.Values[:firstExpired] {
+	firstExpired := len(ch.values) - len(ch.expiredAt)
+	values := make([]types.WatchedKV, 0, len(ch.values))
+	for _, v := range ch.values[:firstExpired] {
 		if v.Version > cons.fromVersion {
 			values = append(values, v)
 		}
 	}
-	for i, v := range ch.Values[firstExpired:] {
+	for i, v := range ch.values[firstExpired:] {
 		if !isKnownExpiry(ch.expiredAt[i]) {
 			values = append(values, v)
 		}
 	}
-	if len(values) == 0 {
-		return types.WatchResult{}, false
-	}
-
-	return types.WatchResult{
-		Values:      values,
-		LowVersion:  min(max(ch.LowVersion, cons.fromVersion), ch.HighVersion),
-		HighVersion: ch.HighVersion,
-	}, true
+	return values, len(values) != 0
 }
 
 // removeConsumerLocked removes the consumer and its subscription once it has no consumers left. The caller holds mu.
 func (c *Client) removeConsumerLocked(cons *consumer) {
 	sub := c.subscriptions[cons.contentId]
 
+	c.removeIdleLocked(cons)
 	delete(sub.consumers, cons.id)
 	if len(sub.consumers) != 0 {
 		return

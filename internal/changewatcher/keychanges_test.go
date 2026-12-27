@@ -13,14 +13,16 @@ import (
 // newTestClient has a subscription, with a single consumer, for every given keys. Their content-ids start from 1
 func newTestClient(keysOf ...[]types.KVGet) *Client {
 	c := &Client{
-		subscriptions:      make(map[uint64]subscription),
-		rangeSubscriptions: make(map[uint64]struct{}),
-		keyIndex:           newKeyIndex(),
-		invokeCh:           make(chan struct{}, 1),
-		stopCh:             make(chan struct{}),
-		awaitCh:            make(chan struct{}, 1),
-		sendTimeout:        5 * time.Second,
-		startedAt:          time.Now(),
+		subscriptions:        make(map[uint64]subscription),
+		rangeSubscriptions:   make(map[uint64]struct{}),
+		keyIndex:             newKeyIndex(),
+		invokeCh:             make(chan struct{}, 1),
+		stopCh:               make(chan struct{}),
+		awaitCh:              make(chan struct{}, 1),
+		sendTimeout:          5 * time.Second,
+		pullInterval:         5 * time.Second,
+		idleSnapshotInterval: testIdleSnapshotInterval,
+		startedAt:            time.Now(),
 	}
 	for i, keys := range keysOf {
 		contentId := uint64(i + 1)
@@ -31,8 +33,11 @@ func newTestClient(keysOf ...[]types.KVGet) *Client {
 				contentId:  contentId,
 				ch:         make(chan types.WatchResult, maxPendingChanges),
 				releaseCtx: func() bool { return true },
+				idleIndex:  notIdleIndex,
 			}},
 		}
+		c.lastConsumerId.Store(contentId)
+		c.addIdleLocked(c.subscriptions[contentId].consumers[contentId])
 		c.contextFuncs.Add(1)
 		c.keyIndex.add(contentId, keys)
 	}
@@ -51,9 +56,10 @@ func TestCollectKeyChanges_ChangesAndExpiredKeysAreGroupedBySubscription(t *test
 
 	pending, failed := c.collectKeyChanges([]keyChange{{kv: changed}}, 10, 11, time.Unix(100, 0))
 	require.Empty(t, failed)
+	sent := sentExpiries{until: time.Unix(100, 0), lastConsumerId: 3}
 	require.Equal(t, map[uint64]*change{
-		1: {Values: []types.WatchedKV{changed}, LowVersion: 10, HighVersion: 11},
-		2: {Values: []types.WatchedKV{changed, expired}, LowVersion: 10, HighVersion: 11, expiredAt: []int64{99}},
+		1: {values: []types.WatchedKV{changed}, lowVersion: 10, highVersion: 11, sentExpiries: sent},
+		2: {values: []types.WatchedKV{changed, expired}, lowVersion: 10, highVersion: 11, expiredAt: []int64{99}, sentExpiries: sent},
 	}, pending)
 
 	// an expired key is sent once
@@ -71,9 +77,9 @@ func TestCollectKeyChanges_ChangeInTheSamePollCancelsTheExpiry(t *testing.T) {
 	pending, _ := c.collectKeyChanges([]keyChange{
 		{kv: types.WatchedKV{Keyspace: a.Keyspace, Key: a.Key, Version: 4}, expiresAt: new(int64(500))},
 	}, 3, 4, time.Unix(100, 0))
-	require.Len(t, pending[1].Values, 1)
-	require.EqualValues(t, 4, pending[1].Values[0].Version)
-	require.False(t, pending[1].Values[0].IsDeleted)
+	require.Len(t, pending[1].values, 1)
+	require.EqualValues(t, 4, pending[1].values[0].Version)
+	require.False(t, pending[1].values[0].IsDeleted)
 }
 
 func TestCollectKeyChanges_FailedChangeAffectsOnlyItsSubscriptions(t *testing.T) {
@@ -106,7 +112,7 @@ func TestCollectKeyChanges_WaitsForTheVersionOfTheLatestConsumer(t *testing.T) {
 	require.Len(t, c.invokeCh, 1, "no poll was requested")
 
 	pending, _ = c.collectKeyChanges(nil, 4, 5, time.Unix(100, 0))
-	require.Len(t, pending[1].Values, 1)
+	require.Len(t, pending[1].values, 1)
 }
 
 func TestDropSubscriptions(t *testing.T) {
@@ -115,7 +121,7 @@ func TestDropSubscriptions(t *testing.T) {
 	c := newTestClient([]types.KVGet{testKey("a")}, []types.KVGet{testKey("b")})
 	dropped, kept := c.subscriptions[1].consumers[1].ch, c.subscriptions[2].consumers[2].ch
 	// replaced by the error
-	dropped <- types.WatchResult{HighVersion: 1}
+	dropped <- types.WatchResult{}
 
 	readErr := fmt.Errorf("unreadable")
 	c.dropSubscriptions([]uint64{1, 404}, readErr)
@@ -134,32 +140,31 @@ func TestResultFor(t *testing.T) {
 	third, fourth := types.WatchedKV{Version: 3}, types.WatchedKV{Version: 4}
 	expired := types.WatchedKV{Version: 1, IsDeleted: true}
 	ch := change{
-		Values:      []types.WatchedKV{third, fourth, expired},
-		LowVersion:  2,
-		HighVersion: 4,
+		values:      []types.WatchedKV{third, fourth, expired},
+		lowVersion:  2,
+		highVersion: 4,
 		expiredAt:   []int64{100},
 	}
 
 	for name, tc := range map[string]struct {
-		cnsmr    consumer
-		values   []types.WatchedKV
-		low      uint64
-		received bool
+		fromVersion  uint64
+		subscribedAt int64
+		values       []types.WatchedKV
+		received     bool
 	}{
-		"everything":                   {consumer{fromVersion: 2, subscribedAt: 50}, ch.Values, 2, true},
-		"subscribed when it expired":   {consumer{fromVersion: 2, subscribedAt: 100}, ch.Values, 2, true},
-		"expired before subscribing":   {consumer{fromVersion: 2, subscribedAt: 101}, []types.WatchedKV{third, fourth}, 2, true},
-		"later version":                {consumer{fromVersion: 3, subscribedAt: 50}, []types.WatchedKV{fourth, expired}, 3, true},
-		"only the expired key is new":  {consumer{fromVersion: 9, subscribedAt: 50}, []types.WatchedKV{expired}, 4, true},
-		"everything was already known": {consumer{fromVersion: 4, subscribedAt: 101}, nil, 0, false},
+		"everything":                   {2, 50, ch.values, true},
+		"subscribed when it expired":   {2, 100, ch.values, true},
+		"expired before subscribing":   {2, 101, []types.WatchedKV{third, fourth}, true},
+		"later version":                {3, 50, []types.WatchedKV{fourth, expired}, true},
+		"only the expired key is new":  {9, 50, []types.WatchedKV{expired}, true},
+		"everything was already known": {4, 101, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := resultFor(ch, &tc.cnsmr)
+			got, ok := resultFor(ch, &consumer{fromVersion: tc.fromVersion, subscribedAt: time.Unix(tc.subscribedAt, 0)})
 			require.Equal(t, tc.received, ok)
-			require.Equal(t, tc.values, got.Values)
-			require.Equal(t, tc.low, got.LowVersion)
+			require.ElementsMatch(t, tc.values, got)
 		})
 	}
 }

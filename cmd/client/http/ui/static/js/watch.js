@@ -86,7 +86,7 @@ function showChange(kv, row) {
 function hint() {
   chosen = undefined;
   detail.replaceChildren(h('p', { className: 'muted' }, 'Pick a change to see its full value.'),
-    h('div', { className: 'note' }, 'If the connection drops, changes may be missed. The list marks where that happened.'),
+    h('div', { className: 'note' }, 'If the connection drops, a watch of specific keys continues where it stopped. Other watches may miss changes, the list marks where that happened.'),
     h('div', { className: 'note' }, 'A key that expires is shown as deleted only when specific keys are watched.'));
 }
 
@@ -120,6 +120,7 @@ async function start() {
 
   let delay = 1000;
   let lost = false;
+  let resync = false; // the current values are sent again, as the missed changes are gone
   while (!signal.aborted) {
     // a server that can't be reached fails sooner than this
     const pending = setTimeout(() => setState('Waiting for first change'), 2000);
@@ -130,17 +131,27 @@ async function start() {
         onOpen: () => {
           clearTimeout(pending);
           if (signal.aborted) return;
-          if (lost) addGap('Reconnected. Changes since the connection was lost may be missing, so check the current values.');
+          if (resync) addGap('Reconnected. The missed changes are no longer available, so the current values follow. A watched key that is not among them was deleted.');
+          else if (lost && options.snapshot) addGap('Reconnected. The changes made in the meantime follow.');
+          else if (lost) addGap('Reconnected. Changes since the connection was lost may be missing, so check the current values.');
           lost = false;
+          resync = false;
           delay = 1000;
           setState('Live', 'ok');
         },
         onChange: (kv) => { if (!signal.aborted) addChange(kv); },
+        onSnapshot: (snapshot) => { options.snapshot = snapshot; },
         onError: (text) => { if (!signal.aborted) addGap(`The server couldn't deliver a change: ${text}`); },
       });
     } catch (err) {
       clearTimeout(pending);
       if (signal.aborted) return;
+      if (err.status === 410 && options.snapshot) {
+        options.snapshot = undefined;
+        options.includeInitial = true;
+        resync = true;
+        continue;
+      }
       if (err.status >= 400 && err.status < 500) {
         controller = undefined;
         setState('Stopped');
@@ -149,7 +160,7 @@ async function start() {
       }
     }
     if (signal.aborted) return;
-    if (!lost) addGap('Not connected to the server. Changes made now are missed.');
+    if (!lost) addGap(options.snapshot ? 'Not connected to the server.' : 'Not connected to the server. Changes made now are missed.');
     lost = true;
     setState('Reconnecting', 'warn');
     await wait(delay, signal);

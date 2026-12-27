@@ -47,8 +47,8 @@ func TestSendTimeout_ResultIsNotTaken(t *testing.T) {
 	c := newTestClient([]types.KVGet{testKey("a")}, []types.KVGet{testKey("b")})
 	stuck, healthy := consumerOf(c, 1), consumerOf(c, 2)
 
-	require.True(t, c.send(stuck, types.WatchResult{HighVersion: 1}))
-	require.True(t, c.send(healthy, types.WatchResult{HighVersion: 1}))
+	require.True(t, c.send(stuck, types.WatchResult{}))
+	require.True(t, c.send(healthy, types.WatchResult{}))
 	<-healthy.ch
 
 	elapse(c, c.sendTimeout-time.Second)
@@ -68,7 +68,7 @@ func TestSendTimeout_ResultIsNotTaken(t *testing.T) {
 	require.False(t, ok)
 
 	// it is awaited again
-	require.True(t, c.send(healthy, types.WatchResult{HighVersion: 2}))
+	require.True(t, c.send(healthy, types.WatchResult{}))
 	elapse(c, c.sendTimeout)
 	c.closeUnresponsive()
 	requireCannotKeepUp(t, healthy.ch)
@@ -80,8 +80,8 @@ func TestSendTimeout_LaterResultIsNotTaken(t *testing.T) {
 	c := newTestClient([]types.KVGet{testKey("a")})
 	cons := consumerOf(c, 1)
 
-	require.True(t, c.send(cons, types.WatchResult{HighVersion: 1}))
-	require.True(t, c.send(cons, types.WatchResult{HighVersion: 2}))
+	require.True(t, c.send(cons, types.WatchResult{}))
+	require.True(t, c.send(cons, types.WatchResult{}))
 	require.Len(t, c.awaiting, 1, "a consumer is awaited once")
 	<-cons.ch
 
@@ -101,7 +101,7 @@ func TestSendTimeout_ClosedConsumerIsSkipped(t *testing.T) {
 	c := newTestClient([]types.KVGet{testKey("a")})
 	cons := consumerOf(c, 1)
 
-	require.True(t, c.send(cons, types.WatchResult{HighVersion: 1}))
+	require.True(t, c.send(cons, types.WatchResult{}))
 	c.closeConsumer(cons, nil)
 	// closing it again changes nothing
 	c.closeConsumer(cons, ErrCannotKeepUp)
@@ -124,10 +124,10 @@ func TestSendToConsumers_ConsumerThatCannotKeepUp(t *testing.T) {
 	}
 
 	for version := range uint64(maxPendingChanges) {
-		c.sendToConsumers(1, change{Values: []types.WatchedKV{{Version: version + 1}}, HighVersion: version + 1})
+		c.sendToConsumers(1, change{values: []types.WatchedKV{{Version: version + 1}}, highVersion: version + 1})
 		require.False(t, cons.isClosed)
 	}
-	c.sendToConsumers(1, change{Values: []types.WatchedKV{{Version: 9}}, HighVersion: 9})
+	c.sendToConsumers(1, change{values: []types.WatchedKV{{Version: 9}}, highVersion: 9})
 
 	requireCannotKeepUp(t, cons.ch)
 	require.True(t, released, "the context still holds the consumer")
@@ -148,7 +148,7 @@ func TestSendTimeout_DoesNotDependOnPolling(t *testing.T) {
 	}()
 
 	cons := consumerOf(c, 1)
-	c.sendToConsumers(1, change{Values: []types.WatchedKV{{Version: 1}}, HighVersion: 1})
+	c.sendToConsumers(1, change{values: []types.WatchedKV{{Version: 1}}, highVersion: 1})
 
 	require.Eventually(t, func() bool {
 		c.mu.RLock()

@@ -93,6 +93,32 @@ func TestGrpc_Watch_IncludeInitial(t *testing.T) {
 	requireGrpcChange(t, w.take(t, 1)["missing"], missing, `{"n":3}`)
 }
 
+func TestGrpc_Watch_Resume(t *testing.T) {
+	t.Parallel()
+
+	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
+	target := &morodbv1.WatchKVsRequest_Keys{Keys: &morodbv1.WatchKeys{Keys: grpcKeys(t, "a", "b")}}
+	w := newGrpcWatch(t, first, &morodbv1.WatchKVsRequest{Target: target, IncludeInitial: new(true)})
+
+	initial, err := w.stream.Recv()
+	require.NoError(t, err)
+	require.Empty(t, initial.GetValues())
+	require.NotEmpty(t, initial.GetSnapshot())
+	w.cancel()
+
+	a := grpcSetKey(t, first, "a", `{"n":1}`)
+	grpcSetKey(t, first, "other", `{"n":1}`)
+	b := grpcSetKey(t, second, "b", `{"n":2}`)
+
+	resumed := newGrpcWatch(t, second, &morodbv1.WatchKVsRequest{Target: target, Snapshot: initial.Snapshot})
+	changes := resumed.take(t, 2)
+	requireGrpcChange(t, changes["a"], a, `{"n":1}`)
+	requireGrpcChange(t, changes["b"], b, `{"n":2}`)
+
+	a = grpcDeleteKey(t, first, "a")
+	requireGrpcDeleted(t, resumed.take(t, 1)["a"], a)
+}
+
 func TestGrpc_Watch_Filter(t *testing.T) {
 	t.Parallel()
 

@@ -125,6 +125,11 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			IncludeInitial: new(true),
 		}), "initial values cannot be combined with the value filter"},
 
+		{"watch snapshot", watch(&morodbv1.WatchKVsRequest{
+			Target:   &morodbv1.WatchKVsRequest_Keys{Keys: &morodbv1.WatchKeys{Keys: duplicate[:1]}},
+			Snapshot: new("unknown"),
+		}), "invalid snapshot"},
+
 		{"remove freeze invalid", func(ctx context.Context) error {
 			_, err := client.RemoveSnapshotFreeze(ctx, &morodbv1.RemoveSnapshotFreezeRequest{Snapshot: "unknown"})
 			return err

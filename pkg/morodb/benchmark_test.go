@@ -1252,7 +1252,7 @@ func BenchmarkWatch_SetDelivery(b *testing.B) {
 					res, ok := <-watch
 					require.True(b, ok)
 					require.NoError(b, res.Err)
-					if res.HighVersion >= set.Version {
+					if slices.ContainsFunc(res.Values, func(kv types.WatchedKV) bool { return kv.Version >= set.Version }) {
 						break
 					}
 				}
