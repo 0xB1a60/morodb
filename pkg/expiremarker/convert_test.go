@@ -12,8 +12,7 @@ import (
 func TestToStorage_TTL(t *testing.T) {
 	t.Parallel()
 
-	ttl := uint64(42)
-	got := ToStorage(ExpireMarker{TTL: &ttl})
+	got := ToStorage(ExpireMarker{TTL: new(uint64(42))})
 	require.NotNil(t, got)
 	require.Equal(t, "+42", got)
 }
@@ -131,8 +130,7 @@ func TestFromStorage_AbsoluteTime_InvalidNumber_Panics(t *testing.T) {
 func TestFromStorage_RoundTrip_WithToStorage(t *testing.T) {
 	t.Parallel()
 
-	ttl := uint64(30)
-	marker := ExpireMarker{TTL: &ttl}
+	marker := ExpireMarker{TTL: new(uint64(30))}
 	raw := ToStorage(marker)
 	require.NotNil(t, raw)
 
@@ -204,10 +202,8 @@ func TestFromStorageDirect_TTL_DoesNotMutateServerTimestamp(t *testing.T) {
 func TestFromStorageDirect_TTL_DropsFraction(t *testing.T) {
 	t.Parallel()
 
-	serverTime := time.Date(2025, 1, 1, 0, 0, 0, 999_000_000, time.UTC)
-
 	got, err := FromStorage("+90", func() (*time.Time, error) {
-		return &serverTime, nil
+		return new(time.Date(2025, 1, 1, 0, 0, 0, 999_000_000, time.UTC)), nil
 	})
 
 	require.NoError(t, err)
@@ -247,8 +243,7 @@ func TestFromStorageDirect_TTL_Invalid_Panics(t *testing.T) {
 		t.Run(raw, func(t *testing.T) {
 			require.Panics(t, func() {
 				_, _ = FromStorage(raw, func() (*time.Time, error) {
-					now := time.Now()
-					return &now, nil
+					return new(time.Now()), nil
 				})
 			})
 		})
@@ -296,9 +291,7 @@ func TestResolveTime_BeforeEpoch(t *testing.T) {
 func TestResolveTime_RoundTripWithToStorage(t *testing.T) {
 	t.Parallel()
 
-	tm := time.Date(2041, 11, 5, 6, 7, 8, 999_999_999, time.UTC)
-
-	got := ResolveTime(ToStorage(ExpireMarker{Time: &tm}))
+	got := ResolveTime(ToStorage(ExpireMarker{Time: new(time.Date(2041, 11, 5, 6, 7, 8, 999_999_999, time.UTC))}))
 
 	// the fraction is dropped
 	require.True(t, got.Equal(time.Date(2041, 11, 5, 6, 7, 8, 0, time.UTC)))
@@ -323,10 +316,7 @@ func TestToStorage_NeitherSet_Panics(t *testing.T) {
 func TestToStorage_TTLWinsOverTime(t *testing.T) {
 	t.Parallel()
 
-	ttl := uint64(7)
-	tm := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-
-	require.Equal(t, "+7", ToStorage(ExpireMarker{TTL: &ttl, Time: &tm}))
+	require.Equal(t, "+7", ToStorage(ExpireMarker{TTL: new(uint64(7)), Time: new(time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC))}))
 }
 
 func TestIsExpired_ExactlyAtExpiry_IsNotExpired(t *testing.T) {

@@ -150,12 +150,12 @@ func (gc *genericClient) ListObjects(ctx context.Context, opts ListObjectsOption
 				return
 			}
 
-			oi := ObjectInfo{
+			oi := &ObjectInfo{
 				ETag:         objectInfo.ETag,
 				Key:          objectInfo.Key,
 				LastModified: objectInfo.LastModified,
 			}
-			if !yield(&oi, nil) {
+			if !yield(oi, nil) {
 				return
 			}
 		}

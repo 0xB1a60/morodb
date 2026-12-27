@@ -24,7 +24,7 @@ func compact(version, low uint64) changelog.ChangelogObject {
 	o := reg(version)
 	o.Metadata = changelog.MetadataChange{
 		CompactionType: new(changelog.BlockCompactionType),
-		LowVersion:     new(low),
+		LowVersion:     &low,
 	}
 	return o
 }

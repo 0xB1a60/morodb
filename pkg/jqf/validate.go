@@ -115,8 +115,7 @@ func buildFormula(g Group, target int, replacement formula, next *int) formula {
 }
 
 func formulaWith(root Group, target int, replacement formula) formula {
-	next := 0
-	return buildFormula(root, target, replacement, &next)
+	return buildFormula(root, target, replacement, new(0))
 }
 
 // checkWholeFilter decides, across every path and OR group, whether some document matches the filter,
