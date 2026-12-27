@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/primitive"
 )
 
 type SchedulerConfig struct {
@@ -143,7 +144,7 @@ func (s *Scheduler) runLockerSanitization(ctx context.Context) {
 
 			// do not hammer the object storage while it is failing
 			const failedSanitizationDelay = 10 * time.Second
-			if !waitOr(ctx, failedSanitizationDelay) {
+			if !primitive.WaitOr(ctx, failedSanitizationDelay) {
 				return
 			}
 			continue
@@ -156,18 +157,8 @@ func (s *Scheduler) runLockerSanitization(ctx context.Context) {
 			"snapshotFreezes", res.SnapshotFreezes)
 
 		const skippedSanitizationDelay = 5 * time.Minute
-		if res.Skipped && !waitOr(ctx, skippedSanitizationDelay) {
+		if res.Skipped && !primitive.WaitOr(ctx, skippedSanitizationDelay) {
 			return
 		}
-	}
-}
-
-// waitOr reports whether it waited for all of d, and not until ctx was done
-func waitOr(ctx context.Context, d time.Duration) bool {
-	select {
-	case <-time.After(d):
-		return true
-	case <-ctx.Done():
-		return false
 	}
 }

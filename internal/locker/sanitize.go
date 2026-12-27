@@ -47,9 +47,7 @@ func (c *Client) Sanitize(ctx context.Context) (*SanitizationResult, error) {
 	// far longer than the one minute heartbeat interval, so a live instance renews its entries even after a few
 	// failed heartbeats
 	const sweepDelay = 15 * time.Minute
-	select {
-	case <-time.After(sweepDelay):
-	case <-ctx.Done():
+	if !primitive.WaitOr(ctx, sweepDelay) {
 		return nil, ctx.Err()
 	}
 

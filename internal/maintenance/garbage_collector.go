@@ -60,9 +60,7 @@ func (c *Client) GarbageCollect(ctx context.Context, skipWait bool) (*GarbageCol
 	if !skipWait {
 		// long enough for the downloads started before the mark to finish
 		const sweepDelay = 10 * time.Minute
-		select {
-		case <-time.After(sweepDelay):
-		case <-ctx.Done():
+		if !primitive.WaitOr(ctx, sweepDelay) {
 			return nil, ctx.Err()
 		}
 	}
