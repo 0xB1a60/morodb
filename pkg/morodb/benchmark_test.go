@@ -1223,7 +1223,8 @@ func BenchmarkTransact(b *testing.B) {
 	})
 }
 
-func BenchmarkCompareAndSet(b *testing.B) {
+// a key is written only if it still has the version that was read
+func BenchmarkGetTransact(b *testing.B) {
 	cases, err := generateJSONSizes()
 	require.NoError(b, err)
 
@@ -1240,15 +1241,18 @@ func BenchmarkCompareAndSet(b *testing.B) {
 					Keyspace: "default",
 					Key:      "key" + strconv.Itoa(i%100),
 				}
-				set, err := firstDb.CompareAndSetKVs(b.Context(), []types.KVGet{key}, func(_ []types.KV) ([]types.KVCompareAndSet, error) {
-					return []types.KVCompareAndSet{
-						{
-							Keyspace: key.Keyspace,
-							Key:      key.Key,
-							Value:    tCase.Value,
-						},
-					}, nil
-				})
+				kvs, err := firstDb.GetKVs(b.Context(), []types.KVGet{key})
+				require.NoError(b, err)
+
+				// 0 when the key does not exist
+				var version uint64
+				if len(kvs) != 0 {
+					version = kvs[0].Version
+				}
+
+				set, err := firstDb.TransactKVs(b.Context(),
+					[]types.KVCheck{{Keyspace: key.Keyspace, Key: key.Key, ExpectedVersion: &version}},
+					[]types.KVWrite{{Keyspace: key.Keyspace, Key: key.Key, Value: tCase.Value}})
 				require.NoError(b, err)
 				require.NotNil(b, set)
 			}

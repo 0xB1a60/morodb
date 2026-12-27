@@ -1,6 +1,7 @@
 package morodb
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -81,7 +82,7 @@ func TestModelCheck(t *testing.T) {
 		{weight: 30, run: m.set},
 		{weight: 10, run: m.setExpectedVersion},
 		{weight: 10, run: m.setExpectedPrecondition},
-		{weight: 10, run: m.compareAndSet},
+		{weight: 10, run: m.getAndTransact},
 		{weight: 10, run: m.transact},
 		{weight: 3, run: m.concurrent},
 		{weight: 20, run: m.get},
@@ -255,22 +256,38 @@ func (m *modelCheck) setExpectedPrecondition() {
 	m.apply(key, value)
 }
 
-func (m *modelCheck) compareAndSet() {
+// getAndTransact writes one of the keys it has read, only if none of them has changed since
+func (m *modelCheck) getAndTransact() {
 	i, keys := m.instance(), m.keys()
-	m.logf("compare and set on %d: %v", i, keys)
+	m.logf("get and transact on %d: %v", i, keys)
 
 	value := m.value()
 	target := keys[0]
 
-	res, err := m.dbs[i].CompareAndSetKVs(m.t.Context(), keys, func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
-		m.requireKVs(m.state, keys, kvs)
-		return []types.KVCompareAndSet{{
-			Keyspace: target.Keyspace, Key: target.Key, Value: value.value, ExpiresAt: value.expiresAt(),
-		}}, nil
-	})
+	kvs, err := m.dbs[i].GetKVs(m.t.Context(), keys)
+	require.NoError(m.t, err)
+	m.requireKVs(m.state, keys, kvs)
+
+	res, err := m.dbs[i].TransactKVs(m.t.Context(), checksOfRead(keys, kvs), []types.KVWrite{{
+		Keyspace: target.Keyspace, Key: target.Key, Value: value.value, ExpiresAt: value.expiresAt(),
+	}})
 	require.NoError(m.t, err)
 	m.written(res.Version)
 	m.apply(target, value)
+}
+
+// checksOfRead requires every key to still be as it was read, a key that was not found must still not exist
+func checksOfRead(keys []types.KVGet, kvs []types.KV) []types.KVCheck {
+	versions := make(map[types.KVGet]uint64, len(kvs))
+	for _, kv := range kvs {
+		versions[types.KVGet{Keyspace: kv.Keyspace, Key: kv.Key}] = kv.Version
+	}
+
+	checks := make([]types.KVCheck, 0, len(keys))
+	for _, key := range keys {
+		checks = append(checks, types.KVCheck{Keyspace: key.Keyspace, Key: key.Key, ExpectedVersion: new(versions[key])})
+	}
+	return checks
 }
 
 // transact checks and writes random keys, which can be the same ones
@@ -347,9 +364,9 @@ func (m *modelCheck) transact() {
 }
 
 // concurrent increments one counter from every instance at once, while each also writes its own key and one of them
-// can compact. No increment may be lost or applied twice
+// can compact. An increment fails when another one was stored after its read, all others must be applied exactly once
 func (m *modelCheck) concurrent() {
-	const increments = 3
+	const attempts = 3
 
 	counter := types.KVGet{Keyspace: "counter", Key: "counter"}
 	isCompacting := m.rnd.IntN(2) == 0
@@ -382,20 +399,11 @@ func (m *modelCheck) concurrent() {
 		value := m.value()
 
 		wg.Go(func() {
-			for range increments {
-				var incremented modelValue
-				res, err := db.CompareAndSetKVs(m.t.Context(), []types.KVGet{counter}, func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
-					var current struct {
-						N int `json:"n"`
-					}
-					if len(kvs) != 0 {
-						if err := sonic.Unmarshal(kvs[0].Value, &current); err != nil {
-							return nil, err
-						}
-					}
-					incremented = modelValue{n: current.N + 1, value: modelJson(current.N+1, 0)}
-					return []types.KVCompareAndSet{{Keyspace: counter.Keyspace, Key: counter.Key, Value: incremented.value}}, nil
-				})
+			for range attempts {
+				incremented, res, err := m.increment(db, counter)
+				if dbErr, ok := errors.AsType[*Error](err); ok && dbErr.IsPreconditionFailed() {
+					continue
+				}
 				done(write{key: counter, value: incremented}, res, err)
 			}
 		})
@@ -420,20 +428,48 @@ func (m *modelCheck) concurrent() {
 	wg.Wait()
 	require.Empty(m.t, errs)
 
-	before := m.state[counter].n
+	before, incremented := m.state[counter].n, 0
 
 	// the versions are the order in which they were stored
 	slices.SortFunc(writes, func(a, b write) int { return int(a.version) - int(b.version) })
 	for _, w := range writes {
 		m.written(w.version)
 		m.apply(w.key, w.value)
+		if w.key == counter {
+			incremented++
+		}
 	}
-	require.Equal(m.t, before+len(m.dbs)*increments, m.state[counter].n, "an increment was lost or applied twice")
+	require.NotZero(m.t, incremented)
+	require.Equal(m.t, before+incremented, m.state[counter].n, "an increment was lost or applied twice")
 
 	if isCompacting {
 		m.compacted()
 	}
 	m.checkAll(m.instance())
+}
+
+// increment fails when the counter has changed after it was read
+func (m *modelCheck) increment(db *DatabaseTestImpl, counter types.KVGet) (modelValue, *SetResult, error) {
+	keys := []types.KVGet{counter}
+	kvs, err := db.GetKVs(m.t.Context(), keys)
+	if err != nil {
+		return modelValue{}, nil, err
+	}
+
+	var current struct {
+		N int `json:"n"`
+	}
+	if len(kvs) != 0 {
+		if err = sonic.Unmarshal(kvs[0].Value, &current); err != nil {
+			return modelValue{}, nil, err
+		}
+	}
+
+	incremented := modelValue{n: current.N + 1, value: modelJson(current.N+1, 0)}
+	res, err := db.TransactKVs(m.t.Context(), checksOfRead(keys, kvs), []types.KVWrite{
+		{Keyspace: counter.Keyspace, Key: counter.Key, Value: incremented.value},
+	})
+	return incremented, res, err
 }
 
 func (m *modelCheck) get() {

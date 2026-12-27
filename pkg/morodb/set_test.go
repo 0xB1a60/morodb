@@ -121,34 +121,49 @@ func TestCompareAndSet(t *testing.T) {
 		Key:      uuid.NewString(),
 	}
 
+	// fails when the key has changed after it was read
+	increment := func(db Database) error {
+		kvs, err := db.GetKVs(t.Context(), []types.KVGet{key})
+		require.NoError(t, err)
+		require.True(t, len(kvs) == 1 || len(kvs) == 0)
+
+		// version 0 when the key does not exist
+		var currentValue, currentVersion uint64
+		if len(kvs) != 0 {
+			content := fromJson[map[string]uint64](t, kvs[0].Value)
+
+			currentValue = content["my_value"]
+			currentVersion = kvs[0].Version
+		}
+
+		currentValue++
+
+		_, err = db.SetKVs(t.Context(), []types.KVSet{
+			{
+				Keyspace: key.Keyspace,
+				Key:      key.Key,
+				Value: toJson(t, map[string]uint64{
+					"my_value": currentValue,
+				}),
+				ExpectedVersion: &currentVersion,
+			},
+		})
+		return err
+	}
+
 	var writeWG sync.WaitGroup
 	for _, db := range dbs {
 		for range 50 {
 			writeWG.Go(func() {
-				set, err := db.CompareAndSetKVs(t.Context(), []types.KVGet{key}, func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
-					require.True(t, len(kvs) == 1 || len(kvs) == 0)
-
-					var currentValue uint64
-					if len(kvs) != 0 {
-						content := fromJson[map[string]uint64](t, kvs[0].Value)
-
-						currentValue = content["my_value"]
+				for {
+					err := increment(db)
+					if dbErr, ok := errors.AsType[*Error](err); ok && dbErr.IsPreconditionFailed() {
+						// another increment was first, read its value and try again
+						continue
 					}
-
-					currentValue++
-
-					return []types.KVCompareAndSet{
-						{
-							Keyspace: key.Keyspace,
-							Key:      key.Key,
-							Value: toJson(t, map[string]uint64{
-								"my_value": currentValue,
-							}),
-						},
-					}, nil
-				})
-				require.NoError(t, err)
-				require.NotNil(t, set)
+					require.NoError(t, err)
+					return
+				}
 			})
 		}
 	}
@@ -170,33 +185,23 @@ func TestCompareAndSet(t *testing.T) {
 	readWG.Wait()
 }
 
-func TestCompareAndSet_InvalidValueIsUserError(t *testing.T) {
+func TestSet_InvalidValueIsUserError(t *testing.T) {
 	t.Parallel()
 
-	dbs := NewDatabases(t, 1)
-	firstDb := dbs[0]
-
+	db := NewDatabases(t, 1)[0]
 	invalidValue := types.JSON("not json")
 
-	// the same value is reported as a user error by a normal set
-	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{
+	_, err := db.SetKVs(t.Context(), []types.KVSet{
 		{Keyspace: "default", Key: "key", Value: invalidValue},
 	})
-	dbErr, ok := errors.AsType[*Error](err)
-	require.True(t, ok)
-	require.True(t, dbErr.IsUser())
-
-	_, err = firstDb.CompareAndSetKVs(t.Context(), []types.KVGet{{Keyspace: "default", Key: "key"}},
-		func(_ []types.KV) ([]types.KVCompareAndSet, error) {
-			return []types.KVCompareAndSet{
-				{Keyspace: "default", Key: "key", Value: invalidValue},
-			}, nil
-		})
 	require.ErrorContains(t, err, "invalid value")
+	require.True(t, isUserErr(err), err)
 
-	dbErr, ok = errors.AsType[*Error](err)
-	require.True(t, ok, "expected a user error, got: %v", err)
-	require.True(t, dbErr.IsUser())
+	_, err = db.TransactKVs(t.Context(),
+		[]types.KVCheck{{Keyspace: "default", Key: "key", ExpectedVersion: new(uint64(0))}},
+		[]types.KVWrite{{Keyspace: "default", Key: "key", Value: invalidValue}})
+	require.ErrorContains(t, err, "invalid value")
+	require.True(t, isUserErr(err), err)
 }
 
 func TestConditionalSet(t *testing.T) {

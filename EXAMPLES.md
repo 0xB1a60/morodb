@@ -230,21 +230,28 @@ _, err := db.SetKVs(ctx, []types.KVSet{
 // stored as {"name":"Alice","updated_at":"2026-12-21T10:00:00Z"}
 ```
 
-### Compare and set
+### Read, change and write
 
-Reads the keys, hands them to the callback and writes what it returns. When anything is written in the meantime, the callback runs again.
+For a change that depends on the current value, read the key and write it back only if it still has the version that was read:
 
 ```go
-_, err := db.CompareAndSetKVs(ctx, []types.KVGet{{Keyspace: "users", Key: "alice"}},
-	func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
-		if len(kvs) == 0 {
-			return nil, fmt.Errorf("alice does not exist")
-		}
-		return []types.KVCompareAndSet{
-			{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31,"tags":["admin"]}`)},
-		}, nil
-	})
+kvs, err := db.GetKVs(ctx, []types.KVGet{{Keyspace: "users", Key: "alice"}})
+if err != nil {
+	log.Fatal(err)
+}
+if len(kvs) == 0 {
+	log.Fatal("alice does not exist")
+}
+
+// change kvs[0].Value
+
+_, err = db.TransactKVs(ctx,
+	[]types.KVCheck{{Keyspace: "users", Key: "alice", ExpectedVersion: &kvs[0].Version}},
+	[]types.KVWrite{{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31,"tags":["admin"]}`)}},
+)
 ```
+
+When alice was changed in the meantime nothing is written and the error is a `PreconditionError`. The change then has to be made again from the new value. When the change depends on several keys, add a check for each of them.
 
 ### Get
 
