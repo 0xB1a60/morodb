@@ -1,0 +1,37 @@
+2026/12/27 08:01:58 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-d9933618/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-d9933618/docker.sock
+  Test SessionID: 2ed04efb5406fc2949057056579d6aa4c90d2487975119dc94699d0766bae2e2
+  Test ProcessID: 0e26fc94-a6eb-4a8a-9dc5-c4f5dc5a8fd5
+2026/12/27 08:02:00 🐳 Creating container for image pgsty/silo
+2026/12/27 08:02:01 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/27 08:02:01 ✅ Container created: edc2133cdd0c
+2026/12/27 08:02:01 🐳 Starting container: edc2133cdd0c
+2026/12/27 08:02:01 ✅ Container started: edc2133cdd0c
+2026/12/27 08:02:01 ⏳ Waiting for container id edc2133cdd0c image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/27 08:02:02 Shell not found in container
+2026/12/27 08:02:02 🔔 Container is ready: edc2133cdd0c
+2026/12/27 08:02:02 ✅ Container created: 43b0198ef8e4
+2026/12/27 08:02:02 🐳 Starting container: 43b0198ef8e4
+2026/12/27 08:02:02 ✅ Container started: 43b0198ef8e4
+2026/12/27 08:02:02 ⏳ Waiting for container id 43b0198ef8e4 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/27 08:02:02 🔔 Container is ready: 43b0198ef8e4
+time=2026-12-27T08:02:02.576Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkGetSettings-4   	time=2026-12-27T08:02:02.588Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-27T08:02:02.640Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    3084	    370883 ns/op	   16739 B/op	     211 allocs/op
+PASS
+2026/12/27 08:02:03 🐳 Stopping container: 43b0198ef8e4
+2026/12/27 08:02:03 ✅ Container stopped: 43b0198ef8e4
+2026/12/27 08:02:03 🐳 Terminating container: 43b0198ef8e4
+2026/12/27 08:02:03 🚫 Container terminated: 43b0198ef8e4
+ok  	github.com/0xB1a60/morodb/pkg/morodb	5.809s
