@@ -45,7 +45,7 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		return nil, userErr(err)
 	}
 
-	expected := newPreconditions(values)
+	expected := newPreconditions(checksOf(values))
 	kvGets := expected.keys()
 
 	if cfg.Batch && len(kvGets) != 0 {
@@ -118,13 +118,31 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		return nil, userErr(err)
 	}
 
-	version, err := retry.NewWithData[uint64](d.setRetryOpts...).Do(func() (uint64, error) {
+	version, err := d.setConditionally(ctx, values, expected)
+	if err != nil {
+		if errors.Is(err, changelog.ErrConflict) {
+			return nil, retriesExhaustedErr()
+		}
+		return nil, primitive.ReportSpan(span,
+			fmt.Errorf("setting values: %w", err))
+	}
+
+	d.changeWatcherClient.NotifyChange()
+	return &SetResult{Version: version}, nil
+}
+
+// setConditionally writes the values only if the preconditions hold for the version right before the new one, so
+// nothing can be written between the check and the write. Fails with changelog.ErrConflict when retries are exhausted.
+func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSet, expected preconditions) (uint64, error) {
+	keys := expected.keys()
+
+	return retry.NewWithData[uint64](d.setRetryOpts...).Do(func() (uint64, error) {
 		sm, err := d.changelogClient.Sync()
 		if err != nil {
 			return 0, fmt.Errorf("syncing changelog: %w", err)
 		}
 
-		kvs, err := d.getAt(ctx, kvGets, sm)
+		kvs, err := d.getAt(ctx, keys, sm)
 		if err != nil {
 			if errors.Is(err, changelog.ErrConflict) {
 				return 0, err
@@ -151,16 +169,6 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		}
 		return version, nil
 	})
-	if err != nil {
-		if errors.Is(err, changelog.ErrConflict) {
-			return nil, retriesExhaustedErr()
-		}
-		return nil, primitive.ReportSpan(span,
-			fmt.Errorf("setting values: %w", err))
-	}
-
-	d.changeWatcherClient.NotifyChange()
-	return &SetResult{Version: version}, nil
 }
 
 // CompareAndSetKVs hands the read values to applyFunc out-of-order, unlike GetKVs they are not sorted.

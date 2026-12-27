@@ -152,6 +152,63 @@ if failed, ok := errors.AsType[*morodb.PreconditionError](err); ok {
 
 `IsRetriesExhausted` reports that the write lost every retry to concurrent writes, it can be retried.
 
+### Transaction with checks
+
+Writes only if every check holds. A check can be about any key, also one that is not written, and has exactly one of `ExpectedVersion`, `ExpectedPrecondition` and `MustExist`. This creates an order that does not exist yet, only for an active customer:
+
+```go
+active, err := jqf.Parse(`status = "active"`)
+if err != nil {
+	log.Fatal(err)
+}
+
+mustNotExist := uint64(0)
+res, err := db.TransactKVs(ctx,
+	[]types.KVCheck{
+		{Keyspace: "customers", Key: "alice", ExpectedPrecondition: active},
+		{Keyspace: "orders", Key: "42", ExpectedVersion: &mustNotExist},
+	},
+	[]types.KVWrite{
+		{Keyspace: "orders", Key: "42", Value: types.JSON(`{"customer":"alice"}`)},
+	},
+)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println("written at version", res.Version)
+```
+
+`MustExist` accepts any version and value. On a key that is also written, it means "update, but never create":
+
+```go
+_, err := db.TransactKVs(ctx,
+	[]types.KVCheck{{Keyspace: "users", Key: "alice", MustExist: true}},
+	[]types.KVWrite{{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31}`)}},
+)
+```
+
+When a check does not hold nothing is written, and the error is the same as for a set: a `PreconditionError` with every check that failed.
+
+A lease is a key with a TTL that is created only when it does not exist. Its version proves that it is still held:
+
+```go
+ttl := uint64(60)
+mustNotExist := uint64(0)
+lease, err := db.TransactKVs(ctx,
+	[]types.KVCheck{{Keyspace: "leases", Key: "job1", ExpectedVersion: &mustNotExist}},
+	[]types.KVWrite{{Keyspace: "leases", Key: "job1", Value: types.JSON(`{"owner":"worker-7"}`), ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl}}},
+)
+if err != nil {
+	log.Fatal(err)
+}
+
+// fails when another worker has taken the lease in the meantime
+_, err = db.TransactKVs(ctx,
+	[]types.KVCheck{{Keyspace: "leases", Key: "job1", ExpectedVersion: &lease.Version}},
+	[]types.KVWrite{{Keyspace: "results", Key: "job1", Value: types.JSON(`{"status":"done"}`)}},
+)
+```
+
 ### Batched set
 
 Groups the write with the concurrent writes of this instance. It takes longer, up to the batch interval, but saves object storage requests.
@@ -509,6 +566,27 @@ When a version or a precondition does not match, the status is `412` and nothing
 {"error":"setting values: precondition failed for jobs/job1: the value at version 7 does not match the expected precondition","failures":[{"keyspace":"jobs","key":"job1","current_version":7,"reason":"the value at version 7 does not match the expected precondition"}]}
 ```
 
+Write only if other keys are in a given state. Each check has exactly one of `expected_version`, `expected_precondition` and `must_exist`:
+
+```bash
+curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/transact -d '{
+  "checks": [
+    {"keyspace": "customers", "key": "alice", "expected_precondition": "status = \"active\""},
+    {"keyspace": "teams", "key": "sales", "must_exist": true},
+    {"keyspace": "orders", "key": "42", "expected_version": 0}
+  ],
+  "writes": [
+    {"keyspace": "orders", "key": "42", "value": {"customer": "alice"}}
+  ]
+}'
+```
+
+```json
+{"version":8}
+```
+
+When a check does not hold, the status is `412`, with the same body as above and every check that failed.
+
 Batched, with the concurrent writes of the instance:
 
 ```bash
@@ -728,7 +806,7 @@ The change stays pending until the next compaction:
 
 The standalone application serves gRPC on port `50051` (`MORODB_GRPC_PORT`), defined in [`morodb.proto`](cmd/client/grpc/morodbv1/morodb.proto). Server reflection is enabled, so tools such as [grpcurl](https://github.com/fullstorydev/grpcurl) need no proto file.
 
-Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, `OUT_OF_RANGE` when a compaction went past a snapshot, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
+Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, or a check of a transaction does not hold, `OUT_OF_RANGE` when a compaction went past a snapshot, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
 
 ### Go client
 
@@ -806,6 +884,18 @@ grpcurl -plaintext -d '{"values": [
   {"keyspace": "sessions", "key": "abc123", "value": "eyJ1c2VyIjoiYWxpY2UifQ==", "ttl_seconds": 3600},
   {"keyspace": "sessions", "key": "def456", "is_deleted": true}
 ]}' localhost:50051 morodb.v1.MoroDB/SetKVs
+```
+
+Transaction, which only writes if every check holds:
+
+```bash
+grpcurl -plaintext -d '{"checks": [
+  {"keyspace": "customers", "key": "alice", "expected_precondition": "status = \"active\""},
+  {"keyspace": "teams", "key": "sales", "must_exist": true},
+  {"keyspace": "orders", "key": "42", "expected_version": 0}
+], "writes": [
+  {"keyspace": "orders", "key": "42", "value": "eyJjdXN0b21lciI6ImFsaWNlIn0="}
+]}' localhost:50051 morodb.v1.MoroDB/TransactKVs
 ```
 
 Batched:

@@ -143,6 +143,44 @@ func TestSet_LostResponse(t *testing.T) {
 			require.NoError(t, err)
 		})
 
+		t.Run(name+"/transact", func(t *testing.T) {
+			t.Parallel()
+
+			db, proxy := open(t)
+			order := types.KVGet{Keyspace: "orders", Key: "42"}
+
+			_, err := db.SetKVs(t.Context(), []types.KVSet{
+				{Keyspace: "customers", Key: "alice", Value: types.JSON(`{"status":"active"}`)},
+			})
+			require.NoError(t, err)
+
+			create := func() error {
+				_, transactErr := db.TransactKVs(t.Context(), []types.KVCheck{
+					{Keyspace: "customers", Key: "alice", MustExist: true},
+					{Keyspace: order.Keyspace, Key: order.Key, ExpectedVersion: new(uint64(0))},
+				}, []types.KVWrite{
+					{Keyspace: order.Keyspace, Key: order.Key, Value: types.JSON(`{"customer":"alice"}`)},
+				})
+				return transactErr
+			}
+
+			uploads := proxy.uploads.Load()
+			proxy.armed.Store(true)
+			createErr := create()
+			require.EqualValues(t, 1, proxy.dropped.Load())
+			requireUnknownOutcome(t, createErr)
+			require.Equal(t, uploads+1, proxy.uploads.Load(), "the log must not be sent again")
+
+			kvs, err := db.GetKVs(t.Context(), []types.KVGet{order})
+			require.NoError(t, err)
+			require.Len(t, kvs, 1)
+
+			// sending it again is safe, as it checks a version that it also changes
+			failures := requirePreconditionFailed(t, create())
+			require.Len(t, failures, 1)
+			require.Equal(t, kvs[0].Version, failures[0].CurrentVersion)
+		})
+
 		t.Run(name+"/compare and set", func(t *testing.T) {
 			t.Parallel()
 

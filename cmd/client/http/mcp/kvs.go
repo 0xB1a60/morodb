@@ -253,7 +253,7 @@ type VersionOutput struct {
 func (t *tools) setKVs(ctx context.Context, in SetKVsInput) (*VersionOutput, error) {
 	values := make([]types.KVSet, 0, len(in.Values))
 	for _, item := range in.Values {
-		expiresAt, err := toExpireMarker(item)
+		expiresAt, err := toExpireMarker(item.Key, item.ExpiresAt)
 		if err != nil {
 			return nil, err
 		}
@@ -289,18 +289,83 @@ func (t *tools) setKVs(ctx context.Context, in SetKVsInput) (*VersionOutput, err
 	return &VersionOutput{Version: res.Version}, nil
 }
 
-func toExpireMarker(kv KVSet) (*expiremarker.ExpireMarker, error) {
-	if kv.ExpiresAt == nil {
+func toExpireMarker(key string, expiresAt *ExpiresAt) (*expiremarker.ExpireMarker, error) {
+	if expiresAt == nil {
 		return nil, nil
 	}
 
-	if kv.ExpiresAt.Time != nil && kv.ExpiresAt.TTL != nil {
-		return nil, invalidInput("expires_at must have either time or ttl, got both for key: %s", kv.Key)
+	if expiresAt.Time != nil && expiresAt.TTL != nil {
+		return nil, invalidInput("expires_at must have either time or ttl, got both for key: %s", key)
 	}
 	return &expiremarker.ExpireMarker{
-		Time: kv.ExpiresAt.Time,
-		TTL:  kv.ExpiresAt.TTL,
+		Time: expiresAt.Time,
+		TTL:  expiresAt.TTL,
 	}, nil
+}
+
+type KVCheck struct {
+	Keyspace             string  `json:"keyspace" jsonschema:"keyspace containing the key"`
+	Key                  string  `json:"key" jsonschema:"key to check, it does not have to be one of the written keys"`
+	ExpectedVersion      *uint64 `json:"expected_version,omitempty" jsonschema:"the key must currently have this version, 0 means the key must not exist. Cannot be 0 when the same call deletes the key"`
+	ExpectedPrecondition *string `json:"expected_precondition,omitempty" jsonschema:"jqf expression, see the filter of list_kvs. The current value of the key must match it, a key that does not exist never matches"`
+	MustExist            bool    `json:"must_exist,omitempty" jsonschema:"the key must exist, with any version and value"`
+}
+
+type KVWrite struct {
+	Keyspace  string                 `json:"keyspace" jsonschema:"keyspace to write to, created if it does not exist"`
+	Key       string                 `json:"key"`
+	Value     sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC"`
+	IsDeleted bool                   `json:"is_deleted,omitempty" jsonschema:"delete the key, value and expires_at must be omitted"`
+	ExpiresAt *ExpiresAt             `json:"expires_at,omitempty" jsonschema:"when the key expires, set either time or ttl. Without it the key never expires"`
+}
+
+type TransactKVsInput struct {
+	Checks []KVCheck `json:"checks" jsonschema:"conditions that must all hold, between 1 and 10240 and without duplicate keys. Each must have exactly one of expected_version, expected_precondition and must_exist"`
+	Writes []KVWrite `json:"writes" jsonschema:"changes to apply, at least one and without duplicate keys. Can include keys that are also in checks"`
+}
+
+func (t *tools) transactKVs(ctx context.Context, in TransactKVsInput) (*VersionOutput, error) {
+	checks := make([]types.KVCheck, 0, len(in.Checks))
+	for _, item := range in.Checks {
+		var expectedPrecondition *jqf.Filter
+		if item.ExpectedPrecondition != nil {
+			filter, err := jqf.Parse(*item.ExpectedPrecondition)
+			if err != nil {
+				return nil, invalidInput("invalid expected_precondition for key: %s: %w", item.Key, err)
+			}
+			expectedPrecondition = filter
+		}
+
+		checks = append(checks, types.KVCheck{
+			Keyspace:             item.Keyspace,
+			Key:                  item.Key,
+			ExpectedVersion:      item.ExpectedVersion,
+			ExpectedPrecondition: expectedPrecondition,
+			MustExist:            item.MustExist,
+		})
+	}
+
+	writes := make([]types.KVWrite, 0, len(in.Writes))
+	for _, item := range in.Writes {
+		expiresAt, err := toExpireMarker(item.Key, item.ExpiresAt)
+		if err != nil {
+			return nil, err
+		}
+
+		writes = append(writes, types.KVWrite{
+			Keyspace:  item.Keyspace,
+			Key:       item.Key,
+			Value:     types.JSON(item.Value),
+			IsDeleted: item.IsDeleted,
+			ExpiresAt: expiresAt,
+		})
+	}
+
+	res, err := t.db.TransactKVs(ctx, checks, writes)
+	if err != nil {
+		return nil, err
+	}
+	return &VersionOutput{Version: res.Version}, nil
 }
 
 type ExplainFilterKVsInput struct {

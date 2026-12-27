@@ -43,6 +43,21 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			return err
 		}
 	}
+	transact := func(check *morodbv1.KVCheck, writes ...*morodbv1.KVWrite) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			req := &morodbv1.TransactKVsRequest{Writes: writes}
+			if check != nil {
+				check.Keyspace, check.Key = "a", "b"
+				req.Checks = []*morodbv1.KVCheck{check}
+			}
+			_, err := client.TransactKVs(ctx, req)
+			return err
+		}
+	}
+	mustExist := func() *morodbv1.KVCheck {
+		return &morodbv1.KVCheck{Expected: &morodbv1.KVCheck_MustExist{MustExist: true}}
+	}
+	write := &morodbv1.KVWrite{Keyspace: "a", Key: "b", Change: &morodbv1.KVWrite_Value{Value: value}}
 	list := func(req *morodbv1.ListKVsRequest) func(ctx context.Context) error {
 		return func(ctx context.Context) error {
 			stream, err := client.ListKVs(ctx, req)
@@ -109,6 +124,22 @@ func TestGrpc_InvalidInput(t *testing.T) {
 		{"set expires_at", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{
 			ExpiresAt: &timestamppb.Timestamp{Nanos: -1},
 		}}), "invalid expires_at"},
+
+		{"transact no checks", transact(nil, write), "at least one check"},
+		{"transact no writes", transact(mustExist()), "at least one write"},
+		{"transact no condition", transact(&morodbv1.KVCheck{}, write), "exactly one of"},
+		{"transact must_exist false", transact(&morodbv1.KVCheck{Expected: &morodbv1.KVCheck_MustExist{}}, write), "must_exist must be true"},
+		{"transact expected_precondition", transact(&morodbv1.KVCheck{Expected: &morodbv1.KVCheck_ExpectedPrecondition{}}, write), "invalid expected_precondition"},
+		{"transact no change", transact(mustExist(), &morodbv1.KVWrite{Keyspace: "a", Key: "b"}), "either value or is_deleted"},
+		{"transact is_deleted false", transact(mustExist(), &morodbv1.KVWrite{Keyspace: "a", Key: "b", Change: &morodbv1.KVWrite_IsDeleted{}}), "is_deleted must be true"},
+		{"transact duplicate", transact(mustExist(), write, write), "duplicate key"},
+		{"transact zero ttl", transact(mustExist(), &morodbv1.KVWrite{
+			Keyspace: "a", Key: "b", Change: &morodbv1.KVWrite_Value{Value: value}, Expires: &morodbv1.KVWrite_TtlSeconds{},
+		}), "ttl must be bigger than 0"},
+		{"transact expires_at", transact(mustExist(), &morodbv1.KVWrite{
+			Keyspace: "a", Key: "b", Change: &morodbv1.KVWrite_Value{Value: value},
+			Expires: &morodbv1.KVWrite_ExpiresAt{ExpiresAt: &timestamppb.Timestamp{Nanos: -1}},
+		}), "invalid expires_at"},
 
 		{"watch no keyspace", watch(&morodbv1.WatchKVsRequest{Target: &morodbv1.WatchKVsRequest_Keyspace{}}), "invalid keyspace"},
 		{"watch no keys", watchKeys(nil), "keys must not be empty"},

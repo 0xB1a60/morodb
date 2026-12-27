@@ -12,7 +12,8 @@ option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1
 //   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //                     and ListKVs with SNAPSHOT_MODE_FREEZE)
 //   OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
-//   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
+//   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, or a check of TransactKVs
+//                     does not hold, nothing was written
 //   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //   INTERNAL          anything else
 //
@@ -33,6 +34,11 @@ service MoroDB {
 
   // SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
   rpc SetKVs(SetKVsRequest) returns (SetKVsResponse);
+
+  // TransactKVs applies all writes atomically, under a single version, only if every check holds. The checks can be
+  // about any key, also ones that are not written. Fails with FAILED_PRECONDITION when one does not hold,
+  // and nothing is written.
+  rpc TransactKVs(TransactKVsRequest) returns (TransactKVsResponse);
 
   // WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
   // The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
@@ -185,6 +191,53 @@ message KVSet {
 
 message SetKVsResponse {
   uint64 version = 1;
+}
+
+message TransactKVsRequest {
+  // Between 1 and 10240, without duplicate keys
+  repeated KVCheck checks = 1;
+  // At least one, without duplicate keys and at most 512 MiB in total. Can include keys that are also in checks
+  repeated KVWrite writes = 2;
+}
+
+message TransactKVsResponse {
+  uint64 version = 1;
+}
+
+message KVCheck {
+  string keyspace = 1;
+  string key = 2;
+  // Required
+  oneof expected {
+    // The current version of the key, 0 means that the key must not exist.
+    // Must not be 0 when the key is deleted by the same transaction
+    uint64 expected_version = 3;
+    // jqf expression that the current value of the key must match. A key that does not exist never matches
+    string expected_precondition = 4;
+    // The key must exist, with any version and value. Must be true
+    bool must_exist = 5;
+  }
+}
+
+message KVWrite {
+  string keyspace = 1;
+  string key = 2;
+  // Required
+  oneof change {
+    // JSON object of at most 16 MiB.
+    // An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+    // is replaced by the time of the write, as an RFC3339 string in UTC
+    bytes value = 3;
+    // Must be true
+    bool is_deleted = 4;
+  }
+  // When the key expires, must not be set when is_deleted is true
+  oneof expires {
+    // The precision is in seconds
+    google.protobuf.Timestamp expires_at = 5;
+    // Seconds from the time of the write, must be greater than 0
+    uint64 ttl_seconds = 6;
+  }
 }
 
 message WatchKVsRequest {

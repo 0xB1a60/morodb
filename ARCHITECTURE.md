@@ -92,9 +92,28 @@ A value in a set can require something of the current state of its key:
 - `ExpectedVersion`: the key must have this version, `0` means that it must not exist.
 - `ExpectedPrecondition`: the current value must match a [JQF](#jqf-json-query-filter) filter, for example `status = "pending"`. A key that does not exist or has expired never matches, not even with `not present`.
 
-A value can have only one of them. If any key does not match, nothing in the set is written and every key that did not match is reported. They only check the keys being written.
+A value can have only one of them. If any key does not match, nothing in the set is written and every key that did not match is reported. They only check the keys being written, for other keys see [transactions](#transactions).
 
 The check and the write are atomic: when anything else is written in between, the keys are read and checked again. Expiry and `within` are evaluated at the time of the check.
+
+### Transactions
+
+`TransactKVs` takes a list of checks and a list of writes, and stores all the writes under one version only if every check holds. A check can be about any key, whether or not it is written, and has exactly one condition:
+
+- `ExpectedVersion`: the key must have this version, `0` means that it must not exist.
+- `ExpectedPrecondition`: the current value must match a [JQF](#jqf-json-query-filter) filter. A key that does not exist or has expired never matches.
+- `MustExist`: the key must exist, with any version and value.
+
+If any check does not hold, nothing is written and every check that failed is reported, with the current version of its key. This is final and is not retried.
+
+All writes to the database share one sequence of versions, and only one changelog can be stored as each version. The checks are evaluated at version N, and the writes are stored only if they become version N+1. So nothing was written in between, to any key and by any instance. When N+1 is already taken, the keys are read and checked again.
+
+- A key that is only checked is not written: it keeps its version and expiry, and its watches receive nothing.
+- Any write to the database can cause a conflict, not only one to the checked keys.
+- It is slower than a set without conditions, as it always has to sync and read first.
+- Expiring does not use up a version, so a checked key can still expire between the check and the write.
+- When the reply of the object storage is lost, the outcome is unknown, as for a set. Sending the transaction again is safe when it checks a version that it also changes.
+- Transactions cannot be batched.
 
 ### TTL (Time To Live)
 
@@ -210,16 +229,17 @@ During periods of high write activity, MinIO and Silo are preferred over alterna
 | Keyspace length | 1,024 bytes |
 | Key length | 10,240 bytes |
 | Value size | 16 MiB |
-| Total size of a single set | 512 MiB |
+| Total size of a single set, or of the writes of a transaction | 512 MiB |
 | Keys in a single get, exist, explain, compare and set or watch | 10,240 |
 | Keys with `ExpectedVersion` or `ExpectedPrecondition` in a single set | 10,240 |
+| Checks in a single transaction | 10,240 |
 | HTTP and gRPC request size | 1 GiB |
 | Keys in a single list page (HTTP) | 1,000 by default, `0` for no limit |
 | Keys in a single list page (gRPC) | no limit by default |
 | MCP request size | 64 MiB |
 | Keys in a single list page (MCP) | 100 by default, at most 1,000 |
 
-A set without `ExpectedVersion` and `ExpectedPrecondition` has no limit on the number of keys, only on its total size. With them the current values have to be read first, so the limit for reading keys applies.
+A set without `ExpectedVersion` and `ExpectedPrecondition` has no limit on the number of keys, only on its total size. With them the current values have to be read first, so the limit for reading keys applies. The same goes for the checks of a transaction, its writes are only limited by their total size.
 
 An MCP list page also ends once its values reach 1 MiB, as the results end up in the context of a model. A single value bigger than that is still returned.
 

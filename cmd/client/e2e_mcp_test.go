@@ -192,19 +192,20 @@ func TestMcp_Server(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	require.ElementsMatch(t, []string{
-		"list_keyspaces", "exist_kvs", "get_kvs", "list_kvs", "set_kvs", "explain_filter_kvs",
+		"list_keyspaces", "exist_kvs", "get_kvs", "list_kvs", "set_kvs", "transact_kvs", "explain_filter_kvs",
 		"remove_snapshot_freeze",
 		"get_settings", "set_settings",
 	}, names)
 
 	// clients use the hints to decide when to ask for a permission
-	writeTools := []string{"set_kvs", "remove_snapshot_freeze", "set_settings"}
+	destructiveTools := []string{"set_kvs", "transact_kvs"}
+	writeTools := []string{"set_kvs", "transact_kvs", "remove_snapshot_freeze", "set_settings"}
 	for _, tool := range res.Tools {
 		require.NotEmpty(t, tool.Description, tool.Name)
 		require.NotNil(t, tool.Annotations, tool.Name)
 		require.Equal(t, !slices.Contains(writeTools, tool.Name), tool.Annotations.ReadOnlyHint, tool.Name)
 		require.NotNil(t, tool.Annotations.DestructiveHint, tool.Name)
-		require.Equal(t, tool.Name == "set_kvs", *tool.Annotations.DestructiveHint, tool.Name)
+		require.Equal(t, slices.Contains(destructiveTools, tool.Name), *tool.Annotations.DestructiveHint, tool.Name)
 	}
 
 	_, err = session.CallTool(t.Context(), &mcp.CallToolParams{Name: "unknown"})
@@ -484,4 +485,51 @@ func TestMcp_SetExpectedPrecondition(t *testing.T) {
 
 	in.Values[0].ExpectedPrecondition = new("n >")
 	require.Contains(t, callToolErr(t, session, "set_kvs", in), "invalid expected_precondition")
+}
+
+func TestMcp_Transact(t *testing.T) {
+	t.Parallel()
+
+	session := newMcpSession(t, firstInstance)
+	ks := keyspaceName(t)
+	in := lmcp.TransactKVsInput{
+		Checks: []lmcp.KVCheck{
+			{Keyspace: ks, Key: "customer", ExpectedPrecondition: new(`status = "active"`)},
+			{Keyspace: ks, Key: "team", MustExist: true},
+			{Keyspace: ks, Key: "order", ExpectedVersion: new(uint64(0))},
+		},
+		Writes: []lmcp.KVWrite{
+			{Keyspace: ks, Key: "order", Value: []byte(`{"n":1}`), ExpiresAt: &lmcp.ExpiresAt{TTL: new(uint64(3600))}},
+			{Keyspace: ks, Key: "draft", IsDeleted: true},
+		},
+	}
+
+	// every failure is in the error
+	failed := callToolErr(t, session, "transact_kvs", in)
+	require.Contains(t, failed, "/customer: ")
+	require.Contains(t, failed, "/team: ")
+	require.NotContains(t, failed, "/order: ")
+
+	setKV(t, secondInstance, "customer", map[string]any{"status": "active"})
+	setKV(t, secondInstance, "team", map[string]any{"n": 1})
+	setKV(t, secondInstance, "draft", map[string]any{"n": 1})
+	version := callTool[lmcp.VersionOutput](t, session, "transact_kvs", in).Version
+	requireKV(t, secondInstance, "order", version, `{"n":1}`)
+	requireStatus(t, newGetRequest(t, secondInstance, kvPath(t, "get", "draft")), http.StatusNotFound)
+
+	require.Contains(t, callToolErr(t, session, "transact_kvs", in), "already exists")
+
+	in.Checks = []lmcp.KVCheck{{Keyspace: ks, Key: "team"}}
+	require.Contains(t, callToolErr(t, session, "transact_kvs", in), "exactly one of")
+	in.Checks[0].ExpectedPrecondition = new("n >")
+	require.Contains(t, callToolErr(t, session, "transact_kvs", in), "invalid expected_precondition")
+
+	in.Checks = []lmcp.KVCheck{}
+	require.Contains(t, callToolErr(t, session, "transact_kvs", in), "at least one check")
+
+	// a condition on a write is rejected instead of ignored
+	require.Contains(t, callToolErr(t, session, "transact_kvs", map[string]any{
+		"checks": []any{map[string]any{"keyspace": ks, "key": "team", "must_exist": true}},
+		"writes": []any{map[string]any{"keyspace": ks, "key": "team", "value": map[string]any{}, "expected_version": 1}},
+	}), "validating")
 }

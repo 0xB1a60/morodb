@@ -98,6 +98,13 @@ func (t *tools) register(s *mcp.Server) error {
 			"Create, overwrite or delete one or more keys, across one or more keyspaces. "+
 				"All changes are applied atomically, under the single returned version. Values are replaced as a whole, not merged.",
 			t.setKVs),
+		addTool(s, t, destructiveTool, "transact_kvs",
+			"Create, overwrite or delete one or more keys, only if every check holds. "+
+				"The checks can be about any key, also ones that are not written. "+
+				"All writes are applied atomically, under the single returned version. When a check does not hold nothing is written, "+
+				"and the error has every check that failed. "+
+				"Use set_kvs when there are no conditions, or only on the keys being written.",
+			t.transactKVs),
 		addTool(s, t, readTool, "explain_filter_kvs",
 			"Evaluate a filter against specific keys and return a trace of which conditions passed or failed. "+
 				"Use it to find out why list_kvs does or does not return a key.",

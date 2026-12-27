@@ -42,6 +42,7 @@ type Database interface {
 	ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.KV, error]
 	WatchKVs(ctx context.Context, gf types.WatchFilter, opts ...WatchOption) (<-chan types.WatchResult, error)
 	SetKVs(ctx context.Context, values []types.KVSet, opts ...SetOption) (*SetResult, error)
+	TransactKVs(ctx context.Context, checks []types.KVCheck, writes []types.KVWrite) (*SetResult, error)
 	CompareAndSetKVs(ctx context.Context, keys []types.KVGet, applyFunc func([]types.KV) ([]types.KVCompareAndSet, error)) (*SetResult, error)
 	ExplainFilterKVs(ctx context.Context, filter jqf.Filter, keys []types.KVGet, opts ...ExplainFilterOption) ([]types.TracedKV, error)
 

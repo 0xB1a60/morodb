@@ -56,7 +56,7 @@ type SetVersion struct {
 
 type PreconditionFailedResponse struct {
 	Error string `json:"error" validate:"required"`
-	// Every key that did not match its expected version or precondition
+	// Every key that did not match what was expected of it
 	Failures []PreconditionFailure `json:"failures" validate:"required"`
 }
 
