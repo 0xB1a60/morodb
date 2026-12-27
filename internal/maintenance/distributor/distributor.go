@@ -31,9 +31,6 @@ var tablesSQL string
 //go:embed add_current.sql
 var addCurrentSQL string
 
-//go:embed build_future.sql
-var buildFutureSQL string
-
 type Config struct {
 	ObjectStorageClient objectstorage.Client
 	VFSClient           vfs.Client
@@ -50,7 +47,10 @@ type Config struct {
 	TakenBlockNames *primitive.SyncMap[string, struct{}]
 }
 
-// Distributor spreads the keys of a keyspace over its blocks, so every block holds about the configured block size:
+// largeRowVersionSize is the size used for the versions of large rows, which are not read: 3 bytes are up to 8 million
+const largeRowVersionSize = 3
+
+// Distributor spreads the keys of a keyspace over its blocks, so every block file is about the configured block size:
 // each block is a location, the keys are assigned to new locations in key order and moved between the blocks,
 // then every block is dropped (emptied), kept (unchanged) or uploaded (new)
 type Distributor struct {
@@ -139,16 +139,21 @@ func (d *Distributor) plan(ctx context.Context, db *sql.DB, filePath string) err
 		return fmt.Errorf("creating future_distribution: %w", err)
 	}
 
-	// 10 bytes overhead average per row
+	addCurrent := fmt.Sprintf(addCurrentSQL, maxLocalPayload)
 	for location, wb := range d.blocks {
-		_, err := db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(wb.Path(), addCurrentSQL), location)
+		_, err := db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(wb.Path(), addCurrent), location)
 		if err != nil {
 			return fmt.Errorf("adding to current_distribution block (%s): %w", wb.Name(), err)
 		}
 	}
 
-	if _, err := db.ExecContext(ctx, fmt.Sprintf(buildFutureSQL, d.cfg.BlockSize)); err != nil {
-		return fmt.Errorf("adding to future_distribution: %w", err)
+	starts, err := d.split(ctx, db)
+	if err != nil {
+		return err
+	}
+
+	if err = addFuture(ctx, db, starts); err != nil {
+		return err
 	}
 
 	moves, err := d.loadMoves(ctx, db)
@@ -172,6 +177,74 @@ func (d *Distributor) plan(ctx context.Context, db *sql.DB, filePath string) err
 			if err := d.blocks[newLocation].MoveFrom(ctx, filePath, d.blocks[oldLocation], oldLocation, newLocation); err != nil {
 				return fmt.Errorf("adding to distribution (%d): %w", newLocation, err)
 			}
+		}
+	}
+	return nil
+}
+
+// split returns the first key of every new block except the first one
+func (d *Distributor) split(ctx context.Context, db *sql.DB) ([]string, error) {
+	rows, err := db.QueryContext(ctx, "SELECT key, value_size, version, expires_at_size FROM current_distribution ORDER BY key")
+	if err != nil {
+		return nil, fmt.Errorf("listing current_distribution: %w", err)
+	}
+	defer func() {
+		if err := rows.Close(); err != nil {
+			slog.ErrorContext(ctx, "err closing rows",
+				"err", err)
+		}
+	}()
+
+	s := newSplitter(d.cfg.BlockSize)
+
+	// this runs for every key, so only the driver allocates per row: the variables are reused, the key is not copied,
+	// and an int64 is scanned as it is, while any other integer type is converted through a string
+	var key sql.RawBytes
+	var valueSize, expiresAtSize int64
+	var version sql.NullInt64
+	dest := []any{&key, &valueSize, &version, &expiresAtSize}
+	for rows.Next() {
+		if err := rows.Scan(dest...); err != nil {
+			return nil, fmt.Errorf("scanning current_distribution: %w", err)
+		}
+
+		versionSize := largeRowVersionSize
+		if version.Valid {
+			versionSize = integerSize(version.Int64)
+		}
+		s.add(key, rowSize{
+			key:       len(key),
+			value:     int(valueSize),
+			version:   versionSize,
+			expiresAt: int(expiresAtSize),
+		})
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating current_distribution: %w", err)
+	}
+	return s.finish(), nil
+}
+
+// addFuture assigns every key to its new location, the new locations are in key order from 1
+func addFuture(ctx context.Context, db *sql.DB, starts []string) error {
+	low := ""
+	for i := range len(starts) + 1 {
+		query := `INSERT INTO future_distribution (key, old_location, new_location)
+SELECT key, location, ?
+FROM current_distribution
+WHERE key >= ?`
+		args := []any{i + 1, low}
+
+		// the last block has no end
+		if i < len(starts) {
+			query += " AND key < ?"
+			args = append(args, starts[i])
+			low = starts[i]
+		}
+
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			return fmt.Errorf("adding to future_distribution (%d): %w", i+1, err)
 		}
 	}
 	return nil

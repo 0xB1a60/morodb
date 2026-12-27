@@ -63,6 +63,10 @@ Compaction periodically merges previous changelogs into a consolidated represent
 
 Compaction can require significant temporary disk space because the changelogs must be replayed and the resulting data redistributed into their respective blocks.
 
+The keys of a keyspace are split in order into blocks whose files are as close as possible to the configured block size. The size of a file is calculated from the way SQLite stores the rows, so for block sizes from 100MB every block except the last one of a keyspace is within 10MB of it. The last block holds what is left, and is merged into the one before it when that stays within 10MB too.
+
+- When a block ends at another key, all blocks after it in the keyspace change too and are uploaded again.
+- A change of the block size applies to a keyspace the next time it is compacted, keyspaces without changes keep their blocks.
 - Changes to the settings are applied by the next compaction, not immediately.
 - The settings cannot be changed while compaction is running.
 
