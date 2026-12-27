@@ -29,14 +29,14 @@ import (
 	"go.uber.org/goleak"
 
 	"github.com/0xB1a60/morodb/internal/locker"
+	"github.com/0xB1a60/morodb/internal/maintenance"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
-	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
 var (
 	objectStorageURL *string
 
-	defaultCompactionConfig = types.CompactionConfig{
+	defaultCompactionConfig = maintenance.CompactionConfig{
 		MinSize:   100, // small size for faster tests
 		BlockSize: 24 * 1024 * 1024,
 	}

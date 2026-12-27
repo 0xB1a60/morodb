@@ -94,6 +94,13 @@ func main() {
 			Enabled:  cfg.PeriodicSyncer.Enabled,
 			Interval: cfg.PeriodicSyncer.Interval,
 		}),
+		morodb.WithMaintenance(morodb.MaintenanceConfig{
+			Enabled:                   cfg.Maintenance.Enabled,
+			MinSize:                   cfg.Maintenance.MinSize,
+			BlockSize:                 cfg.Maintenance.BlockSize,
+			CompactionInterval:        cfg.Maintenance.CompactionInterval,
+			GarbageCollectionInterval: cfg.Maintenance.GarbageCollectionInterval,
+		}),
 		morodb.WithLocalStorage(morodb.LocalStorageConfig{
 			BlockOpenAllowed:     cfg.LocalStorage.BlockOpenAllowed,
 			ReplayUpkeepInterval: cfg.LocalStorage.ReplayUpkeepInterval,
@@ -115,8 +122,6 @@ func main() {
 	if err != nil {
 		log.Panicf("failed to init database: %v", err)
 	}
-
-	maintenanceDone := startMaintenance(ctx, db, cfg.Maintenance)
 
 	context.AfterFunc(ctx, func() {
 		slog.InfoContext(ctx, "shutting down gracefully, press Ctrl+C to force")
@@ -156,7 +161,7 @@ func main() {
 			"err", serveErr)
 	}
 
-	// a server can also fail on its own, the maintenance must stop in that case as well
+	// a server can also fail on its own, what still uses the context must stop in that case as well
 	cancelFunc()
 
 	var wg sync.WaitGroup
@@ -182,9 +187,6 @@ func main() {
 	})
 
 	wg.Go(func() {
-		// the maintenance uses the database until it is done
-		<-maintenanceDone
-
 		if err := db.Close(context.Background()); err != nil {
 			slog.Error("error shutting down database",
 				"err", err)

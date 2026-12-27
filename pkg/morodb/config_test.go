@@ -52,6 +52,7 @@ func TestOpenConfig_ApplyDefaults_AllDefaults(t *testing.T) {
 		BlockOpenAllowed:     100,
 		ReplayUpkeepInterval: 10 * time.Minute,
 	}, cfg.LocalStorage)
+	require.Equal(t, &MaintenanceConfig{Enabled: false}, cfg.Maintenance)
 }
 
 func TestOpenConfig_ApplyDefaults_DefaultDataDirIsRelativeToCwd(t *testing.T) {
@@ -96,6 +97,7 @@ func TestOpenConfig_ApplyDefaults_KeepsExplicitValues(t *testing.T) {
 	watcher := &WatcherConfig{PullInterval: time.Second, SendTimeout: 2 * time.Second, IdleSnapshotInterval: 3 * time.Minute}
 	freeze := &SnapshotFreezeConfig{ExpireDuration: 2 * time.Minute}
 	syncer := &PeriodicSyncerConfig{Enabled: false, Interval: time.Hour}
+	maintenanceCfg := new(validMaintenanceConfig())
 	local := &LocalStorageConfig{BlockOpenAllowed: 7, ReplayUpkeepInterval: 3 * time.Minute}
 
 	cfg := &OpenConfig{
@@ -105,6 +107,7 @@ func TestOpenConfig_ApplyDefaults_KeepsExplicitValues(t *testing.T) {
 		Watcher:        watcher,
 		SnapshotFreeze: freeze,
 		PeriodicSyncer: syncer,
+		Maintenance:    maintenanceCfg,
 		LocalStorage:   local,
 	}
 	require.NoError(t, cfg.ApplyDefaults())
@@ -114,6 +117,7 @@ func TestOpenConfig_ApplyDefaults_KeepsExplicitValues(t *testing.T) {
 	require.Same(t, watcher, cfg.Watcher)
 	require.Same(t, freeze, cfg.SnapshotFreeze)
 	require.Same(t, syncer, cfg.PeriodicSyncer)
+	require.Same(t, maintenanceCfg, cfg.Maintenance)
 	require.Same(t, local, cfg.LocalStorage)
 }
 
@@ -240,6 +244,53 @@ func TestOpenConfig_Validate_DisabledPeriodicSyncerMayHaveZeroInterval(t *testin
 	require.NoError(t, cfg.Validate())
 }
 
+func validMaintenanceConfig() MaintenanceConfig {
+	return MaintenanceConfig{
+		Enabled:                   true,
+		MinSize:                   64 * 1024 * 1024,
+		BlockSize:                 128 * 1024 * 1024,
+		CompactionInterval:        5 * time.Minute,
+		GarbageCollectionInterval: time.Hour,
+	}
+}
+
+func TestOpenConfig_Validate_Maintenance(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		mutate  func(c *MaintenanceConfig)
+		wantErr string
+	}{
+		{"boundaries", func(*MaintenanceConfig) {}, ""},
+		{"disabled is not validated", func(c *MaintenanceConfig) { *c = MaintenanceConfig{} }, ""},
+		{"enabled without values", func(c *MaintenanceConfig) { *c = MaintenanceConfig{Enabled: true} }, "maintenance min size should be at least 64MB"},
+		{"min size too small", func(c *MaintenanceConfig) { c.MinSize-- }, "maintenance min size should be at least 64MB"},
+		{"block size too small", func(c *MaintenanceConfig) { c.BlockSize-- }, "maintenance block size should be at least 128MB"},
+		{"compaction interval zero", func(c *MaintenanceConfig) { c.CompactionInterval = 0 }, "maintenance compaction interval should not be less than 5m0s"},
+		{"compaction interval too short", func(c *MaintenanceConfig) { c.CompactionInterval-- }, "maintenance compaction interval should not be less than 5m0s"},
+		{"garbage collection interval zero", func(c *MaintenanceConfig) { c.GarbageCollectionInterval = 0 }, "maintenance garbage collection interval should not be less than 1h0m0s"},
+		{"garbage collection interval too short", func(c *MaintenanceConfig) { c.GarbageCollectionInterval-- }, "maintenance garbage collection interval should not be less than 1h0m0s"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			maintenanceCfg := validMaintenanceConfig()
+			tt.mutate(&maintenanceCfg)
+
+			cfg := validConfig(t)
+			cfg.Maintenance = &maintenanceCfg
+
+			err := cfg.Validate()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestOpenOptions_ApplyToConfig(t *testing.T) {
 	t.Parallel()
 
@@ -267,6 +318,10 @@ func TestOpenOptions_ApplyToConfig(t *testing.T) {
 	syncer := PeriodicSyncerConfig{Enabled: true, Interval: time.Hour}
 	WithPeriodicSyncer(syncer)(&cfg)
 	require.Equal(t, syncer, *cfg.PeriodicSyncer)
+
+	maintenanceCfg := validMaintenanceConfig()
+	WithMaintenance(maintenanceCfg)(&cfg)
+	require.Equal(t, maintenanceCfg, *cfg.Maintenance)
 
 	local := LocalStorageConfig{BlockOpenAllowed: 5, ReplayUpkeepInterval: time.Hour}
 	WithLocalStorage(local)(&cfg)
@@ -311,6 +366,7 @@ func TestOpenOptions_DoNotTouchOtherFields(t *testing.T) {
 	require.Nil(t, cfg.SetBatch)
 	require.Nil(t, cfg.SnapshotFreeze)
 	require.Nil(t, cfg.PeriodicSyncer)
+	require.Nil(t, cfg.Maintenance)
 	require.Nil(t, cfg.LocalStorage)
 	require.Nil(t, cfg.Mitigation.MinioFamilyGapList)
 }

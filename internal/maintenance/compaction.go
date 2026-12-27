@@ -37,7 +37,19 @@ import (
 // compactionDir holds the work of a compaction until it is committed
 const compactionDir = "compaction"
 
-func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*types.CompactionResult, error) {
+type CompactionConfig struct {
+	MinSize   int64
+	BlockSize int64
+}
+
+type CompactionResult struct {
+	Skipped bool
+
+	LogCount   uint64
+	BlockCount uint64
+}
+
+func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*CompactionResult, error) {
 	ctx, span := c.tracer.Start(ctx, "Compact", trace.WithNewRoot())
 	defer span.End()
 
@@ -63,7 +75,7 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 		slog.DebugContext(ctx, "content size is too small, skipping",
 			"want", cfg.MinSize,
 			"got", contentSize)
-		return &types.CompactionResult{
+		return &CompactionResult{
 			Skipped: true,
 		}, nil
 	}
@@ -105,7 +117,7 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 
 	if len(logFilesForCompaction) == 0 && !settings.changed() {
 		slog.DebugContext(ctx, "nothing to compact, skipping compaction")
-		return &types.CompactionResult{Skipped: true}, nil
+		return &CompactionResult{Skipped: true}, nil
 	}
 
 	onlyPreviousCompaction := len(logFilesForCompaction) == 1 && logFilesForCompaction[0].Metadata.CompactionType != nil &&
@@ -113,7 +125,7 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 
 	if onlyPreviousCompaction && !settings.changed() {
 		slog.DebugContext(ctx, "no changes, skipping compaction")
-		return &types.CompactionResult{Skipped: true}, nil
+		return &CompactionResult{Skipped: true}, nil
 	}
 
 	if err = c.blockClient.Sync(ctx, sm); err != nil {
@@ -208,7 +220,7 @@ func (c *Client) Compact(ctx context.Context, cfg types.CompactionConfig) (*type
 		}
 	}
 
-	return &types.CompactionResult{
+	return &CompactionResult{
 		LogCount:   uint64(len(logFilesForCompaction)),
 		BlockCount: uint64(len(newBlocks)),
 	}, nil

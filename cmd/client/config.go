@@ -75,13 +75,13 @@ type LocalStorageConfig struct {
 }
 
 type MaintenanceConfig struct {
-	Enabled bool `env:"ENABLED" envDefault:"false"`
+	Enabled bool `env:"ENABLED" envDefault:"true"`
 
 	MinSize   int64 `env:"MIN_SIZE" envDefault:"536870912"`    // 512 MB
 	BlockSize int64 `env:"BLOCK_SIZE" envDefault:"1073741824"` // 1 GB
 
-	BlockInterval               time.Duration `env:"BLOCK_INTERVAL" envDefault:"15m"`
-	GarbageCollectorMaxInterval time.Duration `env:"GARBAGE_COLLECTOR_MAX_INTERVAL" envDefault:"12h"`
+	CompactionInterval        time.Duration `env:"COMPACTION_INTERVAL" envDefault:"15m"`
+	GarbageCollectionInterval time.Duration `env:"GARBAGE_COLLECTION_INTERVAL" envDefault:"12h"`
 }
 
 type MitigationConfig struct {
@@ -113,16 +113,6 @@ func loadConfig() (*Config, error) {
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	if cfg.Maintenance.Enabled {
-		if cfg.Maintenance.BlockInterval < 15*time.Minute {
-			return nil, fmt.Errorf("maintenance block interval must be >= 15m, got %s", cfg.Maintenance.BlockInterval)
-		}
-
-		if cfg.Maintenance.GarbageCollectorMaxInterval < time.Hour {
-			return nil, fmt.Errorf("maintenance garbage collector max interval must be >= 1h, got %s", cfg.Maintenance.GarbageCollectorMaxInterval)
-		}
 	}
 
 	if !cfg.Http.Enabled && !cfg.Grpc.Enabled {

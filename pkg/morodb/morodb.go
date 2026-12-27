@@ -49,10 +49,6 @@ type Database interface {
 	FreezeSnapshot(ctx context.Context, s types.SnapshotRead) error
 	RemoveSnapshotFreeze(ctx context.Context, s types.SnapshotRead) error
 
-	RunCompaction(ctx context.Context, cfg types.CompactionConfig) (*types.CompactionResult, error)
-	RunGarbageCollection(ctx context.Context) (*types.GarbageCollectionResult, error)
-	RunLockerSanitization(ctx context.Context) (*types.LockerSanitizationResult, error)
-
 	GetSettings(ctx context.Context) (*GetSettingsResult, error)
 	SetSettings(ctx context.Context, opts ...SettingsChangeOption) (*SetSettingsResult, error)
 
@@ -71,6 +67,8 @@ type DatabaseImpl struct {
 	maintenanceClient     *maintenance.Client
 
 	periodicSyncer *periodicsync.Client
+	// nil when the maintenance is disabled
+	maintenanceScheduler *maintenance.Scheduler
 
 	// telemetry
 	tracer trace.Tracer
@@ -118,6 +116,12 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 	slog.DebugContext(ctx, "periodic syncer config",
 		"enabled", cfg.PeriodicSyncer.Enabled,
 		"interval", cfg.PeriodicSyncer.Interval)
+	slog.DebugContext(ctx, "maintenance config",
+		"enabled", cfg.Maintenance.Enabled,
+		"min size", cfg.Maintenance.MinSize,
+		"block size", cfg.Maintenance.BlockSize,
+		"compaction interval", cfg.Maintenance.CompactionInterval,
+		"garbage collection interval", cfg.Maintenance.GarbageCollectionInterval)
 	slog.DebugContext(ctx, "local storage config",
 		"block open allowed", cfg.LocalStorage.BlockOpenAllowed,
 		"replay maintenance interval", cfg.LocalStorage.ReplayUpkeepInterval)
@@ -214,6 +218,18 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 	changeWatcherClient := changewatcher.New(objectStorageClient, changelogClient, lockerClient, vtrackerClient,
 		periodicSyncer, cfg.Watcher.PullInterval, cfg.Watcher.SendTimeout, cfg.Watcher.IdleSnapshotInterval)
 
+	var maintenanceScheduler *maintenance.Scheduler
+	if cfg.Maintenance.Enabled {
+		maintenanceScheduler = maintenance.NewScheduler(maintenanceClient, lockerClient, maintenance.SchedulerConfig{
+			Compaction: maintenance.CompactionConfig{
+				MinSize:   cfg.Maintenance.MinSize,
+				BlockSize: cfg.Maintenance.BlockSize,
+			},
+			CompactionInterval:        cfg.Maintenance.CompactionInterval,
+			GarbageCollectionInterval: cfg.Maintenance.GarbageCollectionInterval,
+		})
+	}
+
 	return &DatabaseImpl{
 		objectStorageClient: objectStorageClient,
 
@@ -225,7 +241,8 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 		changeWatcherClient:   changeWatcherClient,
 		maintenanceClient:     maintenanceClient,
 
-		periodicSyncer: periodicSyncer,
+		periodicSyncer:       periodicSyncer,
+		maintenanceScheduler: maintenanceScheduler,
 
 		tracer: otel.Tracer("base"),
 
@@ -270,6 +287,9 @@ func (d *DatabaseImpl) release(ctx context.Context) error {
 	users.Go(d.snapshotFreezerClient.Close)
 	if d.periodicSyncer != nil {
 		users.Go(d.periodicSyncer.Close)
+	}
+	if d.maintenanceScheduler != nil {
+		users.Go(d.maintenanceScheduler.Close)
 	}
 	users.Wait()
 

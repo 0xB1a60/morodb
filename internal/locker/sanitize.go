@@ -10,8 +10,15 @@ import (
 
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/primitive"
-	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
+
+type SanitizationResult struct {
+	Skipped bool
+
+	Maintenance     bool
+	Watchers        uint64
+	SnapshotFreezes uint64
+}
 
 type markedForSanitization struct {
 	maintenanceGeneration *string
@@ -25,14 +32,14 @@ type markedForSanitization struct {
 // Sanitize removes the entries left behind by instances that are gone. It marks the generation of every entry, waits,
 // and sweeps the entries whose generation did not change in between, as a live instance renews its own on every
 // heartbeat.
-func (c *Client) Sanitize(ctx context.Context) (*types.LockerSanitizationResult, error) {
+func (c *Client) Sanitize(ctx context.Context) (*SanitizationResult, error) {
 	marked, err := c.markSanitize(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("marking: %w", err)
 	}
 
 	if marked.maintenanceGeneration == nil && len(marked.watchers) == 0 && len(marked.snapshotFreezes) == 0 {
-		return &types.LockerSanitizationResult{
+		return &SanitizationResult{
 			Skipped: true,
 		}, nil
 	}
@@ -40,9 +47,7 @@ func (c *Client) Sanitize(ctx context.Context) (*types.LockerSanitizationResult,
 	// far longer than the one minute heartbeat interval, so a live instance renews its entries even after a few
 	// failed heartbeats
 	const sweepDelay = 15 * time.Minute
-	select {
-	case <-time.After(sweepDelay):
-	case <-ctx.Done():
+	if !primitive.WaitOr(ctx, sweepDelay) {
 		return nil, ctx.Err()
 	}
 
@@ -79,7 +84,7 @@ func (c *Client) markSanitize(ctx context.Context) (*markedForSanitization, erro
 	}, nil
 }
 
-func (c *Client) sweepSanitize(ctx context.Context, previous markedForSanitization) (*types.LockerSanitizationResult, error) {
+func (c *Client) sweepSanitize(ctx context.Context, previous markedForSanitization) (*SanitizationResult, error) {
 	ctx, span := c.tracer.Start(ctx, "SweepSanitize")
 	defer span.End()
 
@@ -118,14 +123,14 @@ func (c *Client) sweepSanitize(ctx context.Context, previous markedForSanitizati
 	// Sanitize marks them again
 	if err := c.putLocker(ctx, &newLocker, etag); err != nil {
 		if errors.Is(err, objectstorage.ErrPreconditionFailed) {
-			return &types.LockerSanitizationResult{
+			return &SanitizationResult{
 				Skipped: true,
 			}, nil
 		}
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("updating locker: %w", err))
 	}
-	return &types.LockerSanitizationResult{
+	return &SanitizationResult{
 		Maintenance:     maintenanceRemoved,
 		Watchers:        watchersRemoved,
 		SnapshotFreezes: snapshotFreezesRemoved,

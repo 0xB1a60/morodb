@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/0xB1a60/morodb/internal/objectstorage"
+	"github.com/0xB1a60/morodb/internal/primitive"
 )
 
 var _ objectstorage.Client = (*memoryObjectStorage)(nil)
@@ -70,10 +71,7 @@ func (m *memoryObjectStorage) chaos(ctx context.Context) error {
 	}
 
 	if delay != 0 {
-		select {
-		case <-time.After(delay):
-		case <-ctx.Done():
-		}
+		primitive.WaitOr(ctx, delay)
 	}
 	return ctx.Err()
 }
