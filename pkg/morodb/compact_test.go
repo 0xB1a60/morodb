@@ -3,7 +3,10 @@ package morodb
 import (
 	"bytes"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
+	"io"
+	"math/rand/v2"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -485,7 +488,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.False(t, res.Skipped)
 
 	rm := requireSync(t, firstDb)
-	require.Len(t, rm.Blocks, 3)
+	require.Len(t, rm.Blocks, 5)
 	require.True(t, rm.Settings.Compression)
 	require.True(t, rm.Settings.BlockIndex)
 
@@ -508,7 +511,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.False(t, res.Skipped)
 
 	rm = requireSync(t, firstDb)
-	require.Len(t, rm.Blocks, 5)
+	require.Len(t, rm.Blocks, 9)
 	require.True(t, rm.Settings.Compression)
 	require.True(t, rm.Settings.BlockIndex)
 
@@ -531,7 +534,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.False(t, res.Skipped)
 
 	rm = requireSync(t, firstDb)
-	require.Len(t, rm.Blocks, 7)
+	require.Len(t, rm.Blocks, 13)
 	require.True(t, rm.Settings.Compression)
 	require.True(t, rm.Settings.BlockIndex)
 
@@ -554,7 +557,7 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 	require.False(t, res.Skipped)
 
 	rm = requireSync(t, firstDb)
-	require.Len(t, rm.Blocks, 9)
+	require.Len(t, rm.Blocks, 17)
 	require.True(t, rm.Settings.Compression)
 	require.True(t, rm.Settings.BlockIndex)
 }
@@ -1354,4 +1357,130 @@ func TestCompact_ReplayLogIsCleanedOnOpen(t *testing.T) {
 	var count int
 	require.NoError(t, replayLog.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM kvs WHERE version < ?", sm.LowVersion).Scan(&count))
 	require.Zero(t, count)
+}
+
+// blockFileSizes returns the sizes of the block files of the keyspace in key order
+func blockFileSizes(t *testing.T, db *DatabaseTestImpl, keyspace string) []int64 {
+	t.Helper()
+
+	var sizes []int64
+	for _, blockFile := range requireSync(t, db).Blocks {
+		if blockFile.Keyspace != keyspace {
+			continue
+		}
+		object, err := db.objectStorageClient.GetObject(t.Context(),
+			block.BasePath(blockFile.KeyspacePath, blockFile.Name)+block.FileExtension)
+		require.NoError(t, err)
+		size, err := io.Copy(io.Discard, object.Body)
+		require.NoError(t, err)
+		require.NoError(t, object.Body.Close())
+		sizes = append(sizes, size)
+	}
+	return sizes
+}
+
+// requireBlockSizes checks the sizes of all blocks except the last one, no value is larger than maxValueSize
+func requireBlockSizes(t *testing.T, sizes []int64, blockSize int64, maxValueSize int64) {
+	t.Helper()
+
+	require.Greater(t, len(sizes), 2)
+	for _, size := range sizes[:len(sizes)-1] {
+		// the row is in up to two more pages
+		require.InDelta(t, blockSize, size, float64(maxValueSize)/2+2*4096, "%v", sizes)
+	}
+	require.LessOrEqual(t, sizes[len(sizes)-1], blockSize+blockSize/10)
+}
+
+func TestCompact_BlockSizes(t *testing.T) {
+	t.Parallel()
+
+	const (
+		blockSize    = 512 * 1024
+		maxValueSize = 20_000
+	)
+	compactionConfig := maintenance.CompactionConfig{MinSize: 1, BlockSize: blockSize}
+
+	db := NewDatabases(t, 1)[0]
+	rnd := rand.New(rand.NewPCG(1, 2))
+
+	want := make(map[string]string)
+	write := func(low, high int) {
+		sets := make([]types.KVSet, 0, high-low)
+		for i := low; i < high; i++ {
+			raw := make([]byte, 1+rnd.IntN(maxValueSize/2-100)/(1+rnd.IntN(10)))
+			for j := range raw {
+				raw[j] = byte(rnd.Uint32())
+			}
+			set := types.KVSet{Keyspace: "default", Key: fmt.Sprintf("%05d", i), Value: toJson(t, map[string]string{"v": hex.EncodeToString(raw)})}
+			if rnd.IntN(3) == 0 {
+				set.ExpiresAt = &expiremarker.ExpireMarker{TTL: new(uint64(24 * 60 * 60))}
+			}
+			want[set.Key] = string(set.Value)
+			sets = append(sets, set)
+		}
+		requireSet(t, db, sets)
+	}
+
+	check := func() {
+		requireBlockSizes(t, blockFileSizes(t, db, "default"), blockSize, maxValueSize)
+
+		got := make(map[string]string)
+		for kv, err := range db.ListKVs(t.Context(), "default") {
+			require.NoError(t, err)
+			got[kv.Key] = string(kv.Value)
+		}
+		require.Equal(t, want, got)
+	}
+
+	write(1_000, 2_500)
+	requireCompact(t, db, compactionConfig)
+	check()
+
+	// before, in and after the existing blocks
+	for _, low := range []int{0, 1_200, 2_600} {
+		write(low, low+300)
+		requireCompact(t, db, compactionConfig)
+		check()
+	}
+}
+
+func TestCompact_BlockSizeChangeAppliesToChangedKeyspaces(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	const valueSize = 700
+	newSet := func(keyspace string, i int) types.KVSet {
+		return types.KVSet{
+			Keyspace: keyspace,
+			Key:      fmt.Sprintf("%05d", i),
+			Value:    toJson(t, map[string]string{"id": uuid.NewString() + strings.Repeat("a", valueSize)}),
+		}
+	}
+
+	var sets []types.KVSet
+	for _, keyspace := range []string{"changed", "unchanged"} {
+		for i := range 2_000 {
+			sets = append(sets, newSet(keyspace, i))
+		}
+	}
+	requireSet(t, db, sets)
+
+	requireCompact(t, db, maintenance.CompactionConfig{MinSize: 1, BlockSize: 1 << 30})
+	require.Len(t, blockFileSizes(t, db, "changed"), 1)
+	unchanged := blockFileSizes(t, db, "unchanged")
+	require.Len(t, unchanged, 1)
+
+	const blockSize = 64 * 1024
+	compactionConfig := maintenance.CompactionConfig{MinSize: 1, BlockSize: blockSize}
+
+	// a change of the block size alone does not start a compaction
+	res, err := db.maintenanceClient.Compact(t.Context(), compactionConfig)
+	require.NoError(t, err)
+	require.True(t, res.Skipped)
+
+	requireSet(t, db, []types.KVSet{newSet("changed", 0)})
+	requireCompact(t, db, compactionConfig)
+	requireBlockSizes(t, blockFileSizes(t, db, "changed"), blockSize, valueSize)
+	require.Equal(t, unchanged, blockFileSizes(t, db, "unchanged"))
 }
