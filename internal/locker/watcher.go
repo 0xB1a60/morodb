@@ -1,11 +1,15 @@
 package locker
 
-// SetWatcher sets the lowest version the watcher of the instance still needs, the scheduler writes it to the locker
-// in the background
+// SetWatcher sets the lowest version the watcher of the instance still needs. Only a new watcher is written to the
+// locker right away. Later versions are written by the next heartbeat: until then the locker has a lower version,
+// which only holds the compaction back a bit longer
 func (c *Client) SetWatcher(version uint64) {
-	c.currentWatcherVersion.Store(version)
+	previous := c.currentWatcherVersion.Swap(version)
 	c.needsCleanup.Store(true)
-	c.requestRefresh()
+
+	if previous == 0 {
+		c.requestRefresh()
+	}
 }
 
 func (c *Client) RemoveWatcher() {
