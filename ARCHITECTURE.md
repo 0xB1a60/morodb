@@ -230,7 +230,7 @@ During periods of high write activity, MinIO and Silo are preferred over alterna
 | Key length | 10,240 bytes |
 | Value size | 16 MiB |
 | Total size of a single set, or of the writes of a transaction | 512 MiB |
-| Keys in a single get, exist, explain, compare and set or watch | 10,240 |
+| Keys in a single get, exist, explain or watch | 10,240 |
 | Keys with `ExpectedVersion` or `ExpectedPrecondition` in a single set | 10,240 |
 | Checks in a single transaction | 10,240 |
 | HTTP and gRPC request size | 1 GiB |

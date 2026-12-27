@@ -181,7 +181,7 @@ func TestSet_LostResponse(t *testing.T) {
 			require.Equal(t, kvs[0].Version, failures[0].CurrentVersion)
 		})
 
-		t.Run(name+"/compare and set", func(t *testing.T) {
+		t.Run(name+"/get and transact", func(t *testing.T) {
 			t.Parallel()
 
 			db, proxy := open(t)
@@ -196,19 +196,21 @@ func TestSet_LostResponse(t *testing.T) {
 			})
 			require.NoError(t, err)
 
+			read, err := db.GetKVs(t.Context(), []types.KVGet{counter})
+			require.NoError(t, err)
+			require.Len(t, read, 1)
+
 			uploads := proxy.uploads.Load()
 			proxy.armed.Store(true)
-			_, setErr := db.CompareAndSetKVs(t.Context(), []types.KVGet{counter}, func(kvs []types.KV) ([]types.KVCompareAndSet, error) {
-				current := fromJson[value](t, kvs[0].Value)
-				t.Logf("callback: %d -> %d", current.Count, current.Count+1)
-				return []types.KVCompareAndSet{
-					{Keyspace: counter.Keyspace, Key: counter.Key, Value: toJson(t, value{Count: current.Count + 1})},
-				}, nil
+			_, incrementErr := db.TransactKVs(t.Context(), []types.KVCheck{
+				{Keyspace: counter.Keyspace, Key: counter.Key, ExpectedVersion: &read[0].Version},
+			}, []types.KVWrite{
+				{Keyspace: counter.Keyspace, Key: counter.Key, Value: toJson(t, value{Count: fromJson[value](t, read[0].Value).Count + 1})},
 			})
 			require.EqualValues(t, 1, proxy.dropped.Load())
-			requireUnknownOutcome(t, setErr)
+			requireUnknownOutcome(t, incrementErr)
 			require.Equal(t, uploads+1, proxy.uploads.Load(), "the log must not be sent again")
-			t.Logf("CompareAndSetKVs returned: %v", setErr)
+			t.Logf("TransactKVs returned: %v", incrementErr)
 
 			kvs, err := db.GetKVs(t.Context(), []types.KVGet{counter})
 			require.NoError(t, err)

@@ -26,18 +26,6 @@ type KVSet struct {
 	ExpiresAt *expiremarker.ExpireMarker
 }
 
-// KVCompareAndSet is a KVSet without ExpectedVersion and ExpectedPrecondition, as compare and set
-// already guarantees that nothing has changed since the keys were read.
-type KVCompareAndSet struct {
-	Keyspace string
-	Key      string
-
-	Value     JSON
-	IsDeleted bool
-
-	ExpiresAt *expiremarker.ExpireMarker
-}
-
 type BlockFileSet struct {
 	Keyspace     string
 	Name         string
