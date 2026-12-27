@@ -1134,6 +1134,95 @@ func BenchmarkListKeyspaces(b *testing.B) {
 	}
 }
 
+func BenchmarkTransact(b *testing.B) {
+	cases, err := generateJSONSizes()
+	require.NoError(b, err)
+
+	filter, err := jqf.Parse(`version = "1.0"`)
+	require.NoError(b, err)
+
+	for _, tCase := range cases {
+		b.Run(tCase.Name, func(b *testing.B) {
+			db := NewDatabases(b, 1, WithDisableVerbose())[0]
+			requireSet(b, db, []types.KVSet{{Keyspace: "checked", Key: "key", Value: tCase.Value}})
+
+			checks := []types.KVCheck{{Keyspace: "checked", Key: "key", MustExist: true}}
+			writes := []types.KVWrite{{Keyspace: "default", Key: "key", Value: tCase.Value}}
+
+			b.ReportAllocs()
+
+			for b.Loop() {
+				requireTransact(b, db, checks, writes...)
+			}
+		})
+	}
+
+	value := cases[0].Value
+
+	// the checked keys are never written, so all of them hold every time
+	for _, tc := range []struct {
+		name  string
+		check func(version uint64) types.KVCheck
+	}{
+		{"expected-version", func(version uint64) types.KVCheck { return types.KVCheck{ExpectedVersion: &version} }},
+		{"expected-precondition", func(uint64) types.KVCheck { return types.KVCheck{ExpectedPrecondition: filter} }},
+		{"must-exist", func(uint64) types.KVCheck { return types.KVCheck{MustExist: true} }},
+	} {
+		for _, checkCount := range []int{1, 100, 1000} {
+			for _, isCompacted := range []bool{false, true} {
+				state := "log"
+				if isCompacted {
+					state = "block"
+				}
+
+				b.Run(fmt.Sprintf("%s/%s/checks:%d/%s", cases[0].Name, tc.name, checkCount, state), func(b *testing.B) {
+					db := NewDatabases(b, 1, WithDisableVerbose())[0]
+
+					sets := make([]types.KVSet, 0, checkCount)
+					for i := range checkCount {
+						sets = append(sets, types.KVSet{Keyspace: "checked", Key: "key" + strconv.Itoa(i), Value: value})
+					}
+					res, err := db.SetKVs(b.Context(), sets)
+					require.NoError(b, err)
+					if isCompacted {
+						requireCompact(b, db, benchmarkBlockCompactionConfig)
+					}
+
+					checks := make([]types.KVCheck, 0, checkCount)
+					for _, set := range sets {
+						check := tc.check(res.Version)
+						check.Keyspace, check.Key = set.Keyspace, set.Key
+						checks = append(checks, check)
+					}
+					write := types.KVWrite{Keyspace: "default", Key: "key", Value: value}
+
+					b.ReportAllocs()
+
+					for b.Loop() {
+						requireTransact(b, db, checks, write)
+					}
+				})
+			}
+		}
+	}
+
+	// nothing is uploaded
+	b.Run(cases[0].Name+"/failed", func(b *testing.B) {
+		db := NewDatabases(b, 1, WithDisableVerbose())[0]
+		requireSet(b, db, []types.KVSet{{Keyspace: "checked", Key: "key", Value: value}})
+
+		checks := []types.KVCheck{{Keyspace: "checked", Key: "key", ExpectedVersion: new(uint64(0))}}
+		writes := []types.KVWrite{{Keyspace: "default", Key: "key", Value: value}}
+
+		b.ReportAllocs()
+
+		for b.Loop() {
+			_, err := db.TransactKVs(b.Context(), checks, writes)
+			requirePreconditionFailed(b, err)
+		}
+	})
+}
+
 func BenchmarkCompareAndSet(b *testing.B) {
 	cases, err := generateJSONSizes()
 	require.NoError(b, err)

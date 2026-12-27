@@ -82,6 +82,7 @@ func TestModelCheck(t *testing.T) {
 		{weight: 10, run: m.setExpectedVersion},
 		{weight: 10, run: m.setExpectedPrecondition},
 		{weight: 10, run: m.compareAndSet},
+		{weight: 10, run: m.transact},
 		{weight: 3, run: m.concurrent},
 		{weight: 20, run: m.get},
 		{weight: 15, run: m.list},
@@ -270,6 +271,79 @@ func (m *modelCheck) compareAndSet() {
 	require.NoError(m.t, err)
 	m.written(res.Version)
 	m.apply(target, value)
+}
+
+// transact checks and writes random keys, which can be the same ones
+func (m *modelCheck) transact() {
+	i, checked, written := m.instance(), m.keys(), m.keys()
+
+	var checks []types.KVCheck
+	var failed []types.KVGet
+	mustBeNew := make(map[types.KVGet]bool)
+	for _, key := range checked {
+		current, exist := m.state[key]
+		isWrong := m.rnd.IntN(4) == 0
+
+		check := types.KVCheck{Keyspace: key.Keyspace, Key: key.Key}
+		holds := !isWrong
+		switch m.rnd.IntN(3) {
+		case 0:
+			// 0 when the key does not exist
+			expected := current.version
+			if isWrong {
+				expected += 1 + m.rnd.Uint64N(3)
+			}
+			check.ExpectedVersion = &expected
+			mustBeNew[key] = expected == 0
+		case 1:
+			expected := current.n
+			if isWrong {
+				expected++
+			}
+			check.ExpectedPrecondition = mustFilter(m.t, fmt.Sprintf("n = %d", expected))
+			holds = holds && exist
+		default:
+			check.MustExist = true
+			holds = exist
+		}
+
+		checks = append(checks, check)
+		if !holds {
+			failed = append(failed, key)
+		}
+	}
+
+	var writes []types.KVWrite
+	changes := make(modelState)
+	for _, key := range written {
+		// deleting a key that must not exist is not valid
+		if m.rnd.IntN(3) == 0 && !mustBeNew[key] {
+			writes = append(writes, types.KVWrite{Keyspace: key.Keyspace, Key: key.Key, IsDeleted: true})
+			changes[key] = modelValue{}
+			continue
+		}
+		value := m.value()
+		writes = append(writes, types.KVWrite{Keyspace: key.Keyspace, Key: key.Key, Value: value.value, ExpiresAt: value.expiresAt()})
+		changes[key] = value
+	}
+	m.logf("transact on %d: checked %v, written %v, must fail: %v", i, checked, written, failed)
+
+	res, err := m.dbs[i].TransactKVs(m.t.Context(), checks, writes)
+	if len(failed) != 0 {
+		failures := requirePreconditionFailed(m.t, err)
+		require.Len(m.t, failures, len(failed))
+		for j, key := range failed {
+			require.Equal(m.t, key.Keyspace, failures[j].Keyspace)
+			require.Equal(m.t, key.Key, failures[j].Key)
+			require.Equal(m.t, m.state[key].version, failures[j].CurrentVersion)
+		}
+		return
+	}
+	require.NoError(m.t, err)
+	m.written(res.Version)
+	for key, value := range changes {
+		m.apply(key, value)
+	}
 }
 
 // concurrent increments one counter from every instance at once, while each also writes its own key and one of them

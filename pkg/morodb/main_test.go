@@ -311,7 +311,7 @@ total cost: $%.6f
 			append([]OpenOption{
 				WithDataDirectory(dataDir),
 				WithSetRetry(SetRetryConfig{
-					Attempts: uint(65535), // for compare and set
+					Attempts: uint(65535), // for compare and set, and transactions
 					Delay:    time.Millisecond,
 					MaxDelay: time.Millisecond,
 				}),

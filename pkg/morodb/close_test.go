@@ -459,6 +459,13 @@ func TestClose_RejectsFurtherOperations(t *testing.T) {
 		_, err := firstDb.SetKVs(t.Context(), []types.KVSet{{Keyspace: "ks", Key: "k", Value: types.JSON(`{}`)}})
 		requireClosedUserError(t, err)
 	})
+	t.Run("TransactKVs", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := firstDb.TransactKVs(t.Context(), []types.KVCheck{{Keyspace: "ks", Key: "k", MustExist: true}},
+			[]types.KVWrite{{Keyspace: "ks", Key: "k", Value: types.JSON(`{}`)}})
+		requireClosedUserError(t, err)
+	})
 	t.Run("ExplainFilterKVs", func(t *testing.T) {
 		t.Parallel()
 

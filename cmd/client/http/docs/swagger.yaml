@@ -33,6 +33,29 @@ definitions:
         minimum: 1
         type: integer
     type: object
+  endpoints.KVCheck:
+    properties:
+      expected_precondition:
+        description: |-
+          jqf filter expression that the current value of the key must match.
+          A key that does not exist never matches.
+        type: string
+      expected_version:
+        description: |-
+          The key must currently have this version. 0 means that the key must not exist.
+          Cannot be 0 when the same transaction deletes the key.
+        type: integer
+      key:
+        type: string
+      keyspace:
+        type: string
+      must_exist:
+        description: The key must exist, with any version and value
+        type: boolean
+    required:
+    - key
+    - keyspace
+    type: object
   endpoints.KVGet:
     properties:
       key:
@@ -118,6 +141,28 @@ definitions:
     - value
     - version
     type: object
+  endpoints.KVWrite:
+    properties:
+      expires_at:
+        allOf:
+        - $ref: '#/definitions/endpoints.ExpireMarker'
+        description: Must be omitted when is_deleted is true
+      is_deleted:
+        type: boolean
+      key:
+        type: string
+      keyspace:
+        type: string
+      value:
+        description: |-
+          JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
+          An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+          is replaced by the time of the write, as an RFC3339 string in UTC.
+        type: object
+    required:
+    - key
+    - keyspace
+    type: object
   endpoints.KeyWithVersion:
     properties:
       expires_at:
@@ -173,7 +218,7 @@ definitions:
       error:
         type: string
       failures:
-        description: Every key that did not match its expected version or precondition
+        description: Every key that did not match what was expected of it
         items:
           $ref: '#/definitions/endpoints.PreconditionFailure'
         type: array
@@ -237,6 +282,23 @@ definitions:
     - label
     - pass
     - props
+    type: object
+  endpoints.Transaction:
+    properties:
+      checks:
+        description: Between 1 and 10240, a key may appear only once
+        items:
+          $ref: '#/definitions/endpoints.KVCheck'
+        type: array
+      writes:
+        description: At least one, a key may appear only once. Can include keys that
+          are also in checks
+        items:
+          $ref: '#/definitions/endpoints.KVWrite'
+        type: array
+    required:
+    - checks
+    - writes
     type: object
   endpoints.WatchKV:
     properties:
@@ -1265,6 +1327,113 @@ paths:
           schema:
             $ref: '#/definitions/endpoints.ErrorResponse'
       summary: Set a single key
+      tags:
+      - kvs
+  /kvs/transact:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.
+        A check can be about any key, also one that is not written, and has exactly one condition:
+        the version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.
+        The checks and the writes are atomic: nothing can be written in between, by any instance.
+        If any check does not hold, nothing is written and every check that failed is returned.
+        At least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.
+        A key that is only checked keeps its version and expiry.
+        Returns a single version for all the writes.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Checks and writes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/endpoints.Transaction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the writes
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid request body, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: A check does not hold, nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Write keys only if every check holds
+      tags:
+      - kvs
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.
+        A check can be about any key, also one that is not written, and has exactly one condition:
+        the version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.
+        The checks and the writes are atomic: nothing can be written in between, by any instance.
+        If any check does not hold, nothing is written and every check that failed is returned.
+        At least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.
+        A key that is only checked keeps its version and expiry.
+        Returns a single version for all the writes.
+        Both PUT and POST are accepted.
+      parameters:
+      - description: Checks and writes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/endpoints.Transaction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Version assigned to the writes
+          schema:
+            $ref: '#/definitions/endpoints.SetVersion'
+        "400":
+          description: Invalid request body, or user error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "412":
+          description: A check does not hold, nothing was written
+          schema:
+            $ref: '#/definitions/endpoints.PreconditionFailedResponse'
+        "413":
+          description: Request body over 1GB; the body is an object with a message
+            field
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+        "503":
+          description: Retries exhausted; the request may be retried
+          schema:
+            $ref: '#/definitions/endpoints.ErrorResponse'
+      summary: Write keys only if every check holds
       tags:
       - kvs
   /kvs/watch:

@@ -24,6 +24,7 @@ const (
 	MoroDB_GetKVs_FullMethodName               = "/morodb.v1.MoroDB/GetKVs"
 	MoroDB_ListKVs_FullMethodName              = "/morodb.v1.MoroDB/ListKVs"
 	MoroDB_SetKVs_FullMethodName               = "/morodb.v1.MoroDB/SetKVs"
+	MoroDB_TransactKVs_FullMethodName          = "/morodb.v1.MoroDB/TransactKVs"
 	MoroDB_WatchKVs_FullMethodName             = "/morodb.v1.MoroDB/WatchKVs"
 	MoroDB_ExplainFilterKVs_FullMethodName     = "/morodb.v1.MoroDB/ExplainFilterKVs"
 	MoroDB_RemoveSnapshotFreeze_FullMethodName = "/morodb.v1.MoroDB/RemoveSnapshotFreeze"
@@ -42,7 +43,8 @@ const (
 //	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
 //	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
-//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
+//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, or a check of TransactKVs
+//	                  does not hold, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
 //
@@ -59,6 +61,10 @@ type MoroDBClient interface {
 	ListKVs(ctx context.Context, in *ListKVsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ListKVsResponse], error)
 	// SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
 	SetKVs(ctx context.Context, in *SetKVsRequest, opts ...grpc.CallOption) (*SetKVsResponse, error)
+	// TransactKVs applies all writes atomically, under a single version, only if every check holds. The checks can be
+	// about any key, also ones that are not written. Fails with FAILED_PRECONDITION when one does not hold,
+	// and nothing is written.
+	TransactKVs(ctx context.Context, in *TransactKVsRequest, opts ...grpc.CallOption) (*TransactKVsResponse, error)
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
 	// The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
 	// it received. The other watches may have missed changes, so read the current state again after re-watching.
@@ -145,6 +151,16 @@ func (c *moroDBClient) SetKVs(ctx context.Context, in *SetKVsRequest, opts ...gr
 	return out, nil
 }
 
+func (c *moroDBClient) TransactKVs(ctx context.Context, in *TransactKVsRequest, opts ...grpc.CallOption) (*TransactKVsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransactKVsResponse)
+	err := c.cc.Invoke(ctx, MoroDB_TransactKVs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *moroDBClient) WatchKVs(ctx context.Context, in *WatchKVsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchKVsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &MoroDB_ServiceDesc.Streams[1], MoroDB_WatchKVs_FullMethodName, cOpts...)
@@ -215,7 +231,8 @@ func (c *moroDBClient) SetSettings(ctx context.Context, in *SetSettingsRequest, 
 //	INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //	                  and ListKVs with SNAPSHOT_MODE_FREEZE)
 //	OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
-//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, nothing was written
+//	FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, or a check of TransactKVs
+//	                  does not hold, nothing was written
 //	UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //	INTERNAL          anything else
 //
@@ -232,6 +249,10 @@ type MoroDBServer interface {
 	ListKVs(*ListKVsRequest, grpc.ServerStreamingServer[ListKVsResponse]) error
 	// SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
 	SetKVs(context.Context, *SetKVsRequest) (*SetKVsResponse, error)
+	// TransactKVs applies all writes atomically, under a single version, only if every check holds. The checks can be
+	// about any key, also ones that are not written. Fails with FAILED_PRECONDITION when one does not hold,
+	// and nothing is written.
+	TransactKVs(context.Context, *TransactKVsRequest) (*TransactKVsResponse, error)
 	// WatchKVs streams changes as they happen. The response headers are sent once the watch is active.
 	// The stream never ends successfully. When it fails, a watch of specific keys can be resumed with the last snapshot
 	// it received. The other watches may have missed changes, so read the current state again after re-watching.
@@ -273,6 +294,9 @@ func (UnimplementedMoroDBServer) ListKVs(*ListKVsRequest, grpc.ServerStreamingSe
 }
 func (UnimplementedMoroDBServer) SetKVs(context.Context, *SetKVsRequest) (*SetKVsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetKVs not implemented")
+}
+func (UnimplementedMoroDBServer) TransactKVs(context.Context, *TransactKVsRequest) (*TransactKVsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TransactKVs not implemented")
 }
 func (UnimplementedMoroDBServer) WatchKVs(*WatchKVsRequest, grpc.ServerStreamingServer[WatchKVsResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchKVs not implemented")
@@ -393,6 +417,24 @@ func _MoroDB_SetKVs_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MoroDB_TransactKVs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransactKVsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MoroDBServer).TransactKVs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MoroDB_TransactKVs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MoroDBServer).TransactKVs(ctx, req.(*TransactKVsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MoroDB_WatchKVs_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchKVsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -498,6 +540,10 @@ var MoroDB_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetKVs",
 			Handler:    _MoroDB_SetKVs_Handler,
+		},
+		{
+			MethodName: "TransactKVs",
+			Handler:    _MoroDB_TransactKVs_Handler,
 		},
 		{
 			MethodName: "ExplainFilterKVs",

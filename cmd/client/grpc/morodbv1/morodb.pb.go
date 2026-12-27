@@ -1028,6 +1028,378 @@ func (x *SetKVsResponse) GetVersion() uint64 {
 	return 0
 }
 
+type TransactKVsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Between 1 and 10240, without duplicate keys
+	Checks []*KVCheck `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
+	// At least one, without duplicate keys and at most 512 MiB in total. Can include keys that are also in checks
+	Writes        []*KVWrite `protobuf:"bytes,2,rep,name=writes,proto3" json:"writes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransactKVsRequest) Reset() {
+	*x = TransactKVsRequest{}
+	mi := &file_morodbv1_morodb_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransactKVsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransactKVsRequest) ProtoMessage() {}
+
+func (x *TransactKVsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_morodbv1_morodb_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransactKVsRequest.ProtoReflect.Descriptor instead.
+func (*TransactKVsRequest) Descriptor() ([]byte, []int) {
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TransactKVsRequest) GetChecks() []*KVCheck {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+func (x *TransactKVsRequest) GetWrites() []*KVWrite {
+	if x != nil {
+		return x.Writes
+	}
+	return nil
+}
+
+type TransactKVsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint64                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransactKVsResponse) Reset() {
+	*x = TransactKVsResponse{}
+	mi := &file_morodbv1_morodb_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransactKVsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransactKVsResponse) ProtoMessage() {}
+
+func (x *TransactKVsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_morodbv1_morodb_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransactKVsResponse.ProtoReflect.Descriptor instead.
+func (*TransactKVsResponse) Descriptor() ([]byte, []int) {
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *TransactKVsResponse) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+type KVCheck struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Keyspace string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
+	Key      string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// Required
+	//
+	// Types that are valid to be assigned to Expected:
+	//
+	//	*KVCheck_ExpectedVersion
+	//	*KVCheck_ExpectedPrecondition
+	//	*KVCheck_MustExist
+	Expected      isKVCheck_Expected `protobuf_oneof:"expected"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KVCheck) Reset() {
+	*x = KVCheck{}
+	mi := &file_morodbv1_morodb_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KVCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KVCheck) ProtoMessage() {}
+
+func (x *KVCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_morodbv1_morodb_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KVCheck.ProtoReflect.Descriptor instead.
+func (*KVCheck) Descriptor() ([]byte, []int) {
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *KVCheck) GetKeyspace() string {
+	if x != nil {
+		return x.Keyspace
+	}
+	return ""
+}
+
+func (x *KVCheck) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *KVCheck) GetExpected() isKVCheck_Expected {
+	if x != nil {
+		return x.Expected
+	}
+	return nil
+}
+
+func (x *KVCheck) GetExpectedVersion() uint64 {
+	if x != nil {
+		if x, ok := x.Expected.(*KVCheck_ExpectedVersion); ok {
+			return x.ExpectedVersion
+		}
+	}
+	return 0
+}
+
+func (x *KVCheck) GetExpectedPrecondition() string {
+	if x != nil {
+		if x, ok := x.Expected.(*KVCheck_ExpectedPrecondition); ok {
+			return x.ExpectedPrecondition
+		}
+	}
+	return ""
+}
+
+func (x *KVCheck) GetMustExist() bool {
+	if x != nil {
+		if x, ok := x.Expected.(*KVCheck_MustExist); ok {
+			return x.MustExist
+		}
+	}
+	return false
+}
+
+type isKVCheck_Expected interface {
+	isKVCheck_Expected()
+}
+
+type KVCheck_ExpectedVersion struct {
+	// The current version of the key, 0 means that the key must not exist.
+	// Must not be 0 when the key is deleted by the same transaction
+	ExpectedVersion uint64 `protobuf:"varint,3,opt,name=expected_version,json=expectedVersion,proto3,oneof"`
+}
+
+type KVCheck_ExpectedPrecondition struct {
+	// jqf expression that the current value of the key must match. A key that does not exist never matches
+	ExpectedPrecondition string `protobuf:"bytes,4,opt,name=expected_precondition,json=expectedPrecondition,proto3,oneof"`
+}
+
+type KVCheck_MustExist struct {
+	// The key must exist, with any version and value. Must be true
+	MustExist bool `protobuf:"varint,5,opt,name=must_exist,json=mustExist,proto3,oneof"`
+}
+
+func (*KVCheck_ExpectedVersion) isKVCheck_Expected() {}
+
+func (*KVCheck_ExpectedPrecondition) isKVCheck_Expected() {}
+
+func (*KVCheck_MustExist) isKVCheck_Expected() {}
+
+type KVWrite struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Keyspace string                 `protobuf:"bytes,1,opt,name=keyspace,proto3" json:"keyspace,omitempty"`
+	Key      string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// Required
+	//
+	// Types that are valid to be assigned to Change:
+	//
+	//	*KVWrite_Value
+	//	*KVWrite_IsDeleted
+	Change isKVWrite_Change `protobuf_oneof:"change"`
+	// When the key expires, must not be set when is_deleted is true
+	//
+	// Types that are valid to be assigned to Expires:
+	//
+	//	*KVWrite_ExpiresAt
+	//	*KVWrite_TtlSeconds
+	Expires       isKVWrite_Expires `protobuf_oneof:"expires"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KVWrite) Reset() {
+	*x = KVWrite{}
+	mi := &file_morodbv1_morodb_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KVWrite) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KVWrite) ProtoMessage() {}
+
+func (x *KVWrite) ProtoReflect() protoreflect.Message {
+	mi := &file_morodbv1_morodb_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KVWrite.ProtoReflect.Descriptor instead.
+func (*KVWrite) Descriptor() ([]byte, []int) {
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *KVWrite) GetKeyspace() string {
+	if x != nil {
+		return x.Keyspace
+	}
+	return ""
+}
+
+func (x *KVWrite) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *KVWrite) GetChange() isKVWrite_Change {
+	if x != nil {
+		return x.Change
+	}
+	return nil
+}
+
+func (x *KVWrite) GetValue() []byte {
+	if x != nil {
+		if x, ok := x.Change.(*KVWrite_Value); ok {
+			return x.Value
+		}
+	}
+	return nil
+}
+
+func (x *KVWrite) GetIsDeleted() bool {
+	if x != nil {
+		if x, ok := x.Change.(*KVWrite_IsDeleted); ok {
+			return x.IsDeleted
+		}
+	}
+	return false
+}
+
+func (x *KVWrite) GetExpires() isKVWrite_Expires {
+	if x != nil {
+		return x.Expires
+	}
+	return nil
+}
+
+func (x *KVWrite) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		if x, ok := x.Expires.(*KVWrite_ExpiresAt); ok {
+			return x.ExpiresAt
+		}
+	}
+	return nil
+}
+
+func (x *KVWrite) GetTtlSeconds() uint64 {
+	if x != nil {
+		if x, ok := x.Expires.(*KVWrite_TtlSeconds); ok {
+			return x.TtlSeconds
+		}
+	}
+	return 0
+}
+
+type isKVWrite_Change interface {
+	isKVWrite_Change()
+}
+
+type KVWrite_Value struct {
+	// JSON object of at most 16 MiB.
+	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+	// is replaced by the time of the write, as an RFC3339 string in UTC
+	Value []byte `protobuf:"bytes,3,opt,name=value,proto3,oneof"`
+}
+
+type KVWrite_IsDeleted struct {
+	// Must be true
+	IsDeleted bool `protobuf:"varint,4,opt,name=is_deleted,json=isDeleted,proto3,oneof"`
+}
+
+func (*KVWrite_Value) isKVWrite_Change() {}
+
+func (*KVWrite_IsDeleted) isKVWrite_Change() {}
+
+type isKVWrite_Expires interface {
+	isKVWrite_Expires()
+}
+
+type KVWrite_ExpiresAt struct {
+	// The precision is in seconds
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3,oneof"`
+}
+
+type KVWrite_TtlSeconds struct {
+	// Seconds from the time of the write, must be greater than 0
+	TtlSeconds uint64 `protobuf:"varint,6,opt,name=ttl_seconds,json=ttlSeconds,proto3,oneof"`
+}
+
+func (*KVWrite_ExpiresAt) isKVWrite_Expires() {}
+
+func (*KVWrite_TtlSeconds) isKVWrite_Expires() {}
+
 type WatchKVsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Everything is watched when not set
@@ -1056,7 +1428,7 @@ type WatchKVsRequest struct {
 
 func (x *WatchKVsRequest) Reset() {
 	*x = WatchKVsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[15]
+	mi := &file_morodbv1_morodb_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1068,7 +1440,7 @@ func (x *WatchKVsRequest) String() string {
 func (*WatchKVsRequest) ProtoMessage() {}
 
 func (x *WatchKVsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[15]
+	mi := &file_morodbv1_morodb_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1081,7 +1453,7 @@ func (x *WatchKVsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKVsRequest.ProtoReflect.Descriptor instead.
 func (*WatchKVsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{15}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *WatchKVsRequest) GetTarget() isWatchKVsRequest_Target {
@@ -1156,7 +1528,7 @@ type WatchKeys struct {
 
 func (x *WatchKeys) Reset() {
 	*x = WatchKeys{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[16]
+	mi := &file_morodbv1_morodb_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1540,7 @@ func (x *WatchKeys) String() string {
 func (*WatchKeys) ProtoMessage() {}
 
 func (x *WatchKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[16]
+	mi := &file_morodbv1_morodb_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1553,7 @@ func (x *WatchKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKeys.ProtoReflect.Descriptor instead.
 func (*WatchKeys) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{16}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *WatchKeys) GetKeys() []*Key {
@@ -1205,7 +1577,7 @@ type WatchKVsResponse struct {
 
 func (x *WatchKVsResponse) Reset() {
 	*x = WatchKVsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[17]
+	mi := &file_morodbv1_morodb_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +1589,7 @@ func (x *WatchKVsResponse) String() string {
 func (*WatchKVsResponse) ProtoMessage() {}
 
 func (x *WatchKVsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[17]
+	mi := &file_morodbv1_morodb_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +1602,7 @@ func (x *WatchKVsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKVsResponse.ProtoReflect.Descriptor instead.
 func (*WatchKVsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{17}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *WatchKVsResponse) GetValues() []*WatchedKV {
@@ -1263,7 +1635,7 @@ type WatchedKV struct {
 
 func (x *WatchedKV) Reset() {
 	*x = WatchedKV{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[18]
+	mi := &file_morodbv1_morodb_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1275,7 +1647,7 @@ func (x *WatchedKV) String() string {
 func (*WatchedKV) ProtoMessage() {}
 
 func (x *WatchedKV) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[18]
+	mi := &file_morodbv1_morodb_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1288,7 +1660,7 @@ func (x *WatchedKV) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchedKV.ProtoReflect.Descriptor instead.
 func (*WatchedKV) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{18}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WatchedKV) GetKeyspace() string {
@@ -1347,7 +1719,7 @@ type ExplainFilterKVsRequest struct {
 
 func (x *ExplainFilterKVsRequest) Reset() {
 	*x = ExplainFilterKVsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[19]
+	mi := &file_morodbv1_morodb_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1359,7 +1731,7 @@ func (x *ExplainFilterKVsRequest) String() string {
 func (*ExplainFilterKVsRequest) ProtoMessage() {}
 
 func (x *ExplainFilterKVsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[19]
+	mi := &file_morodbv1_morodb_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1372,7 +1744,7 @@ func (x *ExplainFilterKVsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainFilterKVsRequest.ProtoReflect.Descriptor instead.
 func (*ExplainFilterKVsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{19}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ExplainFilterKVsRequest) GetFilter() string {
@@ -1405,7 +1777,7 @@ type ExplainFilterKVsResponse struct {
 
 func (x *ExplainFilterKVsResponse) Reset() {
 	*x = ExplainFilterKVsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[20]
+	mi := &file_morodbv1_morodb_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1417,7 +1789,7 @@ func (x *ExplainFilterKVsResponse) String() string {
 func (*ExplainFilterKVsResponse) ProtoMessage() {}
 
 func (x *ExplainFilterKVsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[20]
+	mi := &file_morodbv1_morodb_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1430,7 +1802,7 @@ func (x *ExplainFilterKVsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainFilterKVsResponse.ProtoReflect.Descriptor instead.
 func (*ExplainFilterKVsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{20}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ExplainFilterKVsResponse) GetValues() []*TracedKV {
@@ -1450,7 +1822,7 @@ type TracedKV struct {
 
 func (x *TracedKV) Reset() {
 	*x = TracedKV{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[21]
+	mi := &file_morodbv1_morodb_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1462,7 +1834,7 @@ func (x *TracedKV) String() string {
 func (*TracedKV) ProtoMessage() {}
 
 func (x *TracedKV) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[21]
+	mi := &file_morodbv1_morodb_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1475,7 +1847,7 @@ func (x *TracedKV) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TracedKV.ProtoReflect.Descriptor instead.
 func (*TracedKV) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{21}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TracedKV) GetValue() *KV {
@@ -1504,7 +1876,7 @@ type Trace struct {
 
 func (x *Trace) Reset() {
 	*x = Trace{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[22]
+	mi := &file_morodbv1_morodb_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1516,7 +1888,7 @@ func (x *Trace) String() string {
 func (*Trace) ProtoMessage() {}
 
 func (x *Trace) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[22]
+	mi := &file_morodbv1_morodb_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1529,7 +1901,7 @@ func (x *Trace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Trace.ProtoReflect.Descriptor instead.
 func (*Trace) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{22}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Trace) GetLabel() string {
@@ -1570,7 +1942,7 @@ type RemoveSnapshotFreezeRequest struct {
 
 func (x *RemoveSnapshotFreezeRequest) Reset() {
 	*x = RemoveSnapshotFreezeRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[23]
+	mi := &file_morodbv1_morodb_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1582,7 +1954,7 @@ func (x *RemoveSnapshotFreezeRequest) String() string {
 func (*RemoveSnapshotFreezeRequest) ProtoMessage() {}
 
 func (x *RemoveSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[23]
+	mi := &file_morodbv1_morodb_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1595,7 +1967,7 @@ func (x *RemoveSnapshotFreezeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSnapshotFreezeRequest.ProtoReflect.Descriptor instead.
 func (*RemoveSnapshotFreezeRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{23}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RemoveSnapshotFreezeRequest) GetSnapshot() string {
@@ -1613,7 +1985,7 @@ type RemoveSnapshotFreezeResponse struct {
 
 func (x *RemoveSnapshotFreezeResponse) Reset() {
 	*x = RemoveSnapshotFreezeResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[24]
+	mi := &file_morodbv1_morodb_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1625,7 +1997,7 @@ func (x *RemoveSnapshotFreezeResponse) String() string {
 func (*RemoveSnapshotFreezeResponse) ProtoMessage() {}
 
 func (x *RemoveSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[24]
+	mi := &file_morodbv1_morodb_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1638,7 +2010,7 @@ func (x *RemoveSnapshotFreezeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSnapshotFreezeResponse.ProtoReflect.Descriptor instead.
 func (*RemoveSnapshotFreezeResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{24}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{28}
 }
 
 type GetSettingsRequest struct {
@@ -1649,7 +2021,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[25]
+	mi := &file_morodbv1_morodb_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1661,7 +2033,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[25]
+	mi := &file_morodbv1_morodb_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1674,7 +2046,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{25}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{29}
 }
 
 type GetSettingsResponse struct {
@@ -1691,7 +2063,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[26]
+	mi := &file_morodbv1_morodb_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1703,7 +2075,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[26]
+	mi := &file_morodbv1_morodb_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1716,7 +2088,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{26}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetSettingsResponse) GetCompression() bool {
@@ -1758,7 +2130,7 @@ type SetSettingsRequest struct {
 
 func (x *SetSettingsRequest) Reset() {
 	*x = SetSettingsRequest{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[27]
+	mi := &file_morodbv1_morodb_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1770,7 +2142,7 @@ func (x *SetSettingsRequest) String() string {
 func (*SetSettingsRequest) ProtoMessage() {}
 
 func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[27]
+	mi := &file_morodbv1_morodb_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1783,7 +2155,7 @@ func (x *SetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{27}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SetSettingsRequest) GetCompression() bool {
@@ -1809,7 +2181,7 @@ type SetSettingsResponse struct {
 
 func (x *SetSettingsResponse) Reset() {
 	*x = SetSettingsResponse{}
-	mi := &file_morodbv1_morodb_proto_msgTypes[28]
+	mi := &file_morodbv1_morodb_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1821,7 +2193,7 @@ func (x *SetSettingsResponse) String() string {
 func (*SetSettingsResponse) ProtoMessage() {}
 
 func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_morodbv1_morodb_proto_msgTypes[28]
+	mi := &file_morodbv1_morodb_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1834,7 +2206,7 @@ func (x *SetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*SetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{28}
+	return file_morodbv1_morodb_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SetSettingsResponse) GetVersion() uint64 {
@@ -1917,7 +2289,33 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\bexpectedB\t\n" +
 	"\aexpires\"*\n" +
 	"\x0eSetKVsResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x04R\aversion\"\xfd\x01\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion\"l\n" +
+	"\x12TransactKVsRequest\x12*\n" +
+	"\x06checks\x18\x01 \x03(\v2\x12.morodb.v1.KVCheckR\x06checks\x12*\n" +
+	"\x06writes\x18\x02 \x03(\v2\x12.morodb.v1.KVWriteR\x06writes\"/\n" +
+	"\x13TransactKVsResponse\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion\"\xc8\x01\n" +
+	"\aKVCheck\x12\x1a\n" +
+	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12+\n" +
+	"\x10expected_version\x18\x03 \x01(\x04H\x00R\x0fexpectedVersion\x125\n" +
+	"\x15expected_precondition\x18\x04 \x01(\tH\x00R\x14expectedPrecondition\x12\x1f\n" +
+	"\n" +
+	"must_exist\x18\x05 \x01(\bH\x00R\tmustExistB\n" +
+	"\n" +
+	"\bexpected\"\xe5\x01\n" +
+	"\aKVWrite\x12\x1a\n" +
+	"\bkeyspace\x18\x01 \x01(\tR\bkeyspace\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x16\n" +
+	"\x05value\x18\x03 \x01(\fH\x00R\x05value\x12\x1f\n" +
+	"\n" +
+	"is_deleted\x18\x04 \x01(\bH\x00R\tisDeleted\x12;\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x01R\texpiresAt\x12!\n" +
+	"\vttl_seconds\x18\x06 \x01(\x04H\x01R\n" +
+	"ttlSecondsB\b\n" +
+	"\x06changeB\t\n" +
+	"\aexpires\"\xfd\x01\n" +
 	"\x0fWatchKVsRequest\x12\x1c\n" +
 	"\bkeyspace\x18\x01 \x01(\tH\x00R\bkeyspace\x12*\n" +
 	"\x04keys\x18\x02 \x01(\v2\x14.morodb.v1.WatchKeysH\x00R\x04keys\x12\x1b\n" +
@@ -1980,13 +2378,14 @@ const file_morodbv1_morodb_proto_rawDesc = "" +
 	"\fSnapshotMode\x12\x1d\n" +
 	"\x19SNAPSHOT_MODE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SNAPSHOT_MODE_READ\x10\x01\x12\x18\n" +
-	"\x14SNAPSHOT_MODE_FREEZE\x10\x022\x8c\x06\n" +
+	"\x14SNAPSHOT_MODE_FREEZE\x10\x022\xda\x06\n" +
 	"\x06MoroDB\x12R\n" +
 	"\rListKeyspaces\x12\x1f.morodb.v1.ListKeyspacesRequest\x1a .morodb.v1.ListKeyspacesResponse\x12C\n" +
 	"\bExistKVs\x12\x1a.morodb.v1.ExistKVsRequest\x1a\x1b.morodb.v1.ExistKVsResponse\x12=\n" +
 	"\x06GetKVs\x12\x18.morodb.v1.GetKVsRequest\x1a\x19.morodb.v1.GetKVsResponse\x12B\n" +
 	"\aListKVs\x12\x19.morodb.v1.ListKVsRequest\x1a\x1a.morodb.v1.ListKVsResponse0\x01\x12=\n" +
-	"\x06SetKVs\x12\x18.morodb.v1.SetKVsRequest\x1a\x19.morodb.v1.SetKVsResponse\x12E\n" +
+	"\x06SetKVs\x12\x18.morodb.v1.SetKVsRequest\x1a\x19.morodb.v1.SetKVsResponse\x12L\n" +
+	"\vTransactKVs\x12\x1d.morodb.v1.TransactKVsRequest\x1a\x1e.morodb.v1.TransactKVsResponse\x12E\n" +
 	"\bWatchKVs\x12\x1a.morodb.v1.WatchKVsRequest\x1a\x1b.morodb.v1.WatchKVsResponse0\x01\x12[\n" +
 	"\x10ExplainFilterKVs\x12\".morodb.v1.ExplainFilterKVsRequest\x1a#.morodb.v1.ExplainFilterKVsResponse\x12g\n" +
 	"\x14RemoveSnapshotFreeze\x12&.morodb.v1.RemoveSnapshotFreezeRequest\x1a'.morodb.v1.RemoveSnapshotFreezeResponse\x12L\n" +
@@ -2006,7 +2405,7 @@ func file_morodbv1_morodb_proto_rawDescGZIP() []byte {
 }
 
 var file_morodbv1_morodb_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_morodbv1_morodb_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_morodbv1_morodb_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_morodbv1_morodb_proto_goTypes = []any{
 	(SnapshotMode)(0),                    // 0: morodb.v1.SnapshotMode
 	(*Key)(nil),                          // 1: morodb.v1.Key
@@ -2024,68 +2423,77 @@ var file_morodbv1_morodb_proto_goTypes = []any{
 	(*SetKVsRequest)(nil),                // 13: morodb.v1.SetKVsRequest
 	(*KVSet)(nil),                        // 14: morodb.v1.KVSet
 	(*SetKVsResponse)(nil),               // 15: morodb.v1.SetKVsResponse
-	(*WatchKVsRequest)(nil),              // 16: morodb.v1.WatchKVsRequest
-	(*WatchKeys)(nil),                    // 17: morodb.v1.WatchKeys
-	(*WatchKVsResponse)(nil),             // 18: morodb.v1.WatchKVsResponse
-	(*WatchedKV)(nil),                    // 19: morodb.v1.WatchedKV
-	(*ExplainFilterKVsRequest)(nil),      // 20: morodb.v1.ExplainFilterKVsRequest
-	(*ExplainFilterKVsResponse)(nil),     // 21: morodb.v1.ExplainFilterKVsResponse
-	(*TracedKV)(nil),                     // 22: morodb.v1.TracedKV
-	(*Trace)(nil),                        // 23: morodb.v1.Trace
-	(*RemoveSnapshotFreezeRequest)(nil),  // 24: morodb.v1.RemoveSnapshotFreezeRequest
-	(*RemoveSnapshotFreezeResponse)(nil), // 25: morodb.v1.RemoveSnapshotFreezeResponse
-	(*GetSettingsRequest)(nil),           // 26: morodb.v1.GetSettingsRequest
-	(*GetSettingsResponse)(nil),          // 27: morodb.v1.GetSettingsResponse
-	(*SetSettingsRequest)(nil),           // 28: morodb.v1.SetSettingsRequest
-	(*SetSettingsResponse)(nil),          // 29: morodb.v1.SetSettingsResponse
-	(*timestamppb.Timestamp)(nil),        // 30: google.protobuf.Timestamp
+	(*TransactKVsRequest)(nil),           // 16: morodb.v1.TransactKVsRequest
+	(*TransactKVsResponse)(nil),          // 17: morodb.v1.TransactKVsResponse
+	(*KVCheck)(nil),                      // 18: morodb.v1.KVCheck
+	(*KVWrite)(nil),                      // 19: morodb.v1.KVWrite
+	(*WatchKVsRequest)(nil),              // 20: morodb.v1.WatchKVsRequest
+	(*WatchKeys)(nil),                    // 21: morodb.v1.WatchKeys
+	(*WatchKVsResponse)(nil),             // 22: morodb.v1.WatchKVsResponse
+	(*WatchedKV)(nil),                    // 23: morodb.v1.WatchedKV
+	(*ExplainFilterKVsRequest)(nil),      // 24: morodb.v1.ExplainFilterKVsRequest
+	(*ExplainFilterKVsResponse)(nil),     // 25: morodb.v1.ExplainFilterKVsResponse
+	(*TracedKV)(nil),                     // 26: morodb.v1.TracedKV
+	(*Trace)(nil),                        // 27: morodb.v1.Trace
+	(*RemoveSnapshotFreezeRequest)(nil),  // 28: morodb.v1.RemoveSnapshotFreezeRequest
+	(*RemoveSnapshotFreezeResponse)(nil), // 29: morodb.v1.RemoveSnapshotFreezeResponse
+	(*GetSettingsRequest)(nil),           // 30: morodb.v1.GetSettingsRequest
+	(*GetSettingsResponse)(nil),          // 31: morodb.v1.GetSettingsResponse
+	(*SetSettingsRequest)(nil),           // 32: morodb.v1.SetSettingsRequest
+	(*SetSettingsResponse)(nil),          // 33: morodb.v1.SetSettingsResponse
+	(*timestamppb.Timestamp)(nil),        // 34: google.protobuf.Timestamp
 }
 var file_morodbv1_morodb_proto_depIdxs = []int32{
-	30, // 0: morodb.v1.KV.expires_at:type_name -> google.protobuf.Timestamp
+	34, // 0: morodb.v1.KV.expires_at:type_name -> google.protobuf.Timestamp
 	5,  // 1: morodb.v1.ListKeyspacesResponse.keyspaces:type_name -> morodb.v1.Keyspace
 	1,  // 2: morodb.v1.ExistKVsRequest.keys:type_name -> morodb.v1.Key
 	8,  // 3: morodb.v1.ExistKVsResponse.keys:type_name -> morodb.v1.ExistingKey
-	30, // 4: morodb.v1.ExistingKey.expires_at:type_name -> google.protobuf.Timestamp
+	34, // 4: morodb.v1.ExistingKey.expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 5: morodb.v1.GetKVsRequest.keys:type_name -> morodb.v1.Key
 	2,  // 6: morodb.v1.GetKVsResponse.values:type_name -> morodb.v1.KV
 	0,  // 7: morodb.v1.ListKVsRequest.snapshot_mode:type_name -> morodb.v1.SnapshotMode
 	2,  // 8: morodb.v1.ListKVsResponse.value:type_name -> morodb.v1.KV
 	14, // 9: morodb.v1.SetKVsRequest.values:type_name -> morodb.v1.KVSet
-	30, // 10: morodb.v1.KVSet.expires_at:type_name -> google.protobuf.Timestamp
-	17, // 11: morodb.v1.WatchKVsRequest.keys:type_name -> morodb.v1.WatchKeys
-	1,  // 12: morodb.v1.WatchKeys.keys:type_name -> morodb.v1.Key
-	19, // 13: morodb.v1.WatchKVsResponse.values:type_name -> morodb.v1.WatchedKV
-	30, // 14: morodb.v1.WatchedKV.expires_at:type_name -> google.protobuf.Timestamp
-	1,  // 15: morodb.v1.ExplainFilterKVsRequest.keys:type_name -> morodb.v1.Key
-	22, // 16: morodb.v1.ExplainFilterKVsResponse.values:type_name -> morodb.v1.TracedKV
-	2,  // 17: morodb.v1.TracedKV.value:type_name -> morodb.v1.KV
-	23, // 18: morodb.v1.TracedKV.trace:type_name -> morodb.v1.Trace
-	23, // 19: morodb.v1.Trace.children:type_name -> morodb.v1.Trace
-	3,  // 20: morodb.v1.MoroDB.ListKeyspaces:input_type -> morodb.v1.ListKeyspacesRequest
-	6,  // 21: morodb.v1.MoroDB.ExistKVs:input_type -> morodb.v1.ExistKVsRequest
-	9,  // 22: morodb.v1.MoroDB.GetKVs:input_type -> morodb.v1.GetKVsRequest
-	11, // 23: morodb.v1.MoroDB.ListKVs:input_type -> morodb.v1.ListKVsRequest
-	13, // 24: morodb.v1.MoroDB.SetKVs:input_type -> morodb.v1.SetKVsRequest
-	16, // 25: morodb.v1.MoroDB.WatchKVs:input_type -> morodb.v1.WatchKVsRequest
-	20, // 26: morodb.v1.MoroDB.ExplainFilterKVs:input_type -> morodb.v1.ExplainFilterKVsRequest
-	24, // 27: morodb.v1.MoroDB.RemoveSnapshotFreeze:input_type -> morodb.v1.RemoveSnapshotFreezeRequest
-	26, // 28: morodb.v1.MoroDB.GetSettings:input_type -> morodb.v1.GetSettingsRequest
-	28, // 29: morodb.v1.MoroDB.SetSettings:input_type -> morodb.v1.SetSettingsRequest
-	4,  // 30: morodb.v1.MoroDB.ListKeyspaces:output_type -> morodb.v1.ListKeyspacesResponse
-	7,  // 31: morodb.v1.MoroDB.ExistKVs:output_type -> morodb.v1.ExistKVsResponse
-	10, // 32: morodb.v1.MoroDB.GetKVs:output_type -> morodb.v1.GetKVsResponse
-	12, // 33: morodb.v1.MoroDB.ListKVs:output_type -> morodb.v1.ListKVsResponse
-	15, // 34: morodb.v1.MoroDB.SetKVs:output_type -> morodb.v1.SetKVsResponse
-	18, // 35: morodb.v1.MoroDB.WatchKVs:output_type -> morodb.v1.WatchKVsResponse
-	21, // 36: morodb.v1.MoroDB.ExplainFilterKVs:output_type -> morodb.v1.ExplainFilterKVsResponse
-	25, // 37: morodb.v1.MoroDB.RemoveSnapshotFreeze:output_type -> morodb.v1.RemoveSnapshotFreezeResponse
-	27, // 38: morodb.v1.MoroDB.GetSettings:output_type -> morodb.v1.GetSettingsResponse
-	29, // 39: morodb.v1.MoroDB.SetSettings:output_type -> morodb.v1.SetSettingsResponse
-	30, // [30:40] is the sub-list for method output_type
-	20, // [20:30] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	34, // 10: morodb.v1.KVSet.expires_at:type_name -> google.protobuf.Timestamp
+	18, // 11: morodb.v1.TransactKVsRequest.checks:type_name -> morodb.v1.KVCheck
+	19, // 12: morodb.v1.TransactKVsRequest.writes:type_name -> morodb.v1.KVWrite
+	34, // 13: morodb.v1.KVWrite.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 14: morodb.v1.WatchKVsRequest.keys:type_name -> morodb.v1.WatchKeys
+	1,  // 15: morodb.v1.WatchKeys.keys:type_name -> morodb.v1.Key
+	23, // 16: morodb.v1.WatchKVsResponse.values:type_name -> morodb.v1.WatchedKV
+	34, // 17: morodb.v1.WatchedKV.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 18: morodb.v1.ExplainFilterKVsRequest.keys:type_name -> morodb.v1.Key
+	26, // 19: morodb.v1.ExplainFilterKVsResponse.values:type_name -> morodb.v1.TracedKV
+	2,  // 20: morodb.v1.TracedKV.value:type_name -> morodb.v1.KV
+	27, // 21: morodb.v1.TracedKV.trace:type_name -> morodb.v1.Trace
+	27, // 22: morodb.v1.Trace.children:type_name -> morodb.v1.Trace
+	3,  // 23: morodb.v1.MoroDB.ListKeyspaces:input_type -> morodb.v1.ListKeyspacesRequest
+	6,  // 24: morodb.v1.MoroDB.ExistKVs:input_type -> morodb.v1.ExistKVsRequest
+	9,  // 25: morodb.v1.MoroDB.GetKVs:input_type -> morodb.v1.GetKVsRequest
+	11, // 26: morodb.v1.MoroDB.ListKVs:input_type -> morodb.v1.ListKVsRequest
+	13, // 27: morodb.v1.MoroDB.SetKVs:input_type -> morodb.v1.SetKVsRequest
+	16, // 28: morodb.v1.MoroDB.TransactKVs:input_type -> morodb.v1.TransactKVsRequest
+	20, // 29: morodb.v1.MoroDB.WatchKVs:input_type -> morodb.v1.WatchKVsRequest
+	24, // 30: morodb.v1.MoroDB.ExplainFilterKVs:input_type -> morodb.v1.ExplainFilterKVsRequest
+	28, // 31: morodb.v1.MoroDB.RemoveSnapshotFreeze:input_type -> morodb.v1.RemoveSnapshotFreezeRequest
+	30, // 32: morodb.v1.MoroDB.GetSettings:input_type -> morodb.v1.GetSettingsRequest
+	32, // 33: morodb.v1.MoroDB.SetSettings:input_type -> morodb.v1.SetSettingsRequest
+	4,  // 34: morodb.v1.MoroDB.ListKeyspaces:output_type -> morodb.v1.ListKeyspacesResponse
+	7,  // 35: morodb.v1.MoroDB.ExistKVs:output_type -> morodb.v1.ExistKVsResponse
+	10, // 36: morodb.v1.MoroDB.GetKVs:output_type -> morodb.v1.GetKVsResponse
+	12, // 37: morodb.v1.MoroDB.ListKVs:output_type -> morodb.v1.ListKVsResponse
+	15, // 38: morodb.v1.MoroDB.SetKVs:output_type -> morodb.v1.SetKVsResponse
+	17, // 39: morodb.v1.MoroDB.TransactKVs:output_type -> morodb.v1.TransactKVsResponse
+	22, // 40: morodb.v1.MoroDB.WatchKVs:output_type -> morodb.v1.WatchKVsResponse
+	25, // 41: morodb.v1.MoroDB.ExplainFilterKVs:output_type -> morodb.v1.ExplainFilterKVsResponse
+	29, // 42: morodb.v1.MoroDB.RemoveSnapshotFreeze:output_type -> morodb.v1.RemoveSnapshotFreezeResponse
+	31, // 43: morodb.v1.MoroDB.GetSettings:output_type -> morodb.v1.GetSettingsResponse
+	33, // 44: morodb.v1.MoroDB.SetSettings:output_type -> morodb.v1.SetSettingsResponse
+	34, // [34:45] is the sub-list for method output_type
+	23, // [23:34] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_morodbv1_morodb_proto_init() }
@@ -2101,20 +2509,31 @@ func file_morodbv1_morodb_proto_init() {
 		(*KVSet_ExpiresAt)(nil),
 		(*KVSet_TtlSeconds)(nil),
 	}
-	file_morodbv1_morodb_proto_msgTypes[15].OneofWrappers = []any{
+	file_morodbv1_morodb_proto_msgTypes[17].OneofWrappers = []any{
+		(*KVCheck_ExpectedVersion)(nil),
+		(*KVCheck_ExpectedPrecondition)(nil),
+		(*KVCheck_MustExist)(nil),
+	}
+	file_morodbv1_morodb_proto_msgTypes[18].OneofWrappers = []any{
+		(*KVWrite_Value)(nil),
+		(*KVWrite_IsDeleted)(nil),
+		(*KVWrite_ExpiresAt)(nil),
+		(*KVWrite_TtlSeconds)(nil),
+	}
+	file_morodbv1_morodb_proto_msgTypes[19].OneofWrappers = []any{
 		(*WatchKVsRequest_Keyspace)(nil),
 		(*WatchKVsRequest_Keys)(nil),
 	}
-	file_morodbv1_morodb_proto_msgTypes[17].OneofWrappers = []any{}
-	file_morodbv1_morodb_proto_msgTypes[26].OneofWrappers = []any{}
-	file_morodbv1_morodb_proto_msgTypes[27].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[21].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[30].OneofWrappers = []any{}
+	file_morodbv1_morodb_proto_msgTypes[31].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_morodbv1_morodb_proto_rawDesc), len(file_morodbv1_morodb_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   29,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

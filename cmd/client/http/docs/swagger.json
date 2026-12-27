@@ -1247,6 +1247,138 @@
                 }
             }
         },
+        "/kvs/transact": {
+            "put": {
+                "description": "Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks and the writes are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nAt least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes.\nBoth PUT and POST are accepted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kvs"
+                ],
+                "summary": "Write keys only if every check holds",
+                "parameters": [
+                    {
+                        "description": "Checks and writes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.Transaction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Version assigned to the writes",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.SetVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body, or user error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "A check does not hold, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request body over 1GB; the body is an object with a message field",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Retries exhausted; the request may be retried",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks and the writes are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nAt least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes.\nBoth PUT and POST are accepted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kvs"
+                ],
+                "summary": "Write keys only if every check holds",
+                "parameters": [
+                    {
+                        "description": "Checks and writes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.Transaction"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Version assigned to the writes",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.SetVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body, or user error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "A check does not hold, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request body over 1GB; the body is an object with a message field",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Retries exhausted; the request may be retried",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/kvs/watch": {
             "get": {
                 "description": "Streams changes to one or more keys across one or more keyspaces as they happen.\nWithout any query parameter, the changes of every key in every keyspace are streamed.\nEvery query parameter name is treated as a keyspace, and each value as a key in that keyspace.\nA value filter cannot be used here, watch a keyspace with a filter instead.\nA parameter can be repeated to watch several keys in the same keyspace,\ne.g. `?users=alice\u0026users=bob\u0026sessions=abc123`.\nAt most 10240 distinct keys can be given.\nWith the X-INCLUDE-INITIAL header set to true, the current values of the keys are sent first,\nas ordinary changes, before any change: missing and expired keys are left out, so nothing may be sent.\nThis header, and X-SNAPSHOT, are rejected when no keys are given.\nWith the X-SNAPSHOT header, the watch is resumed: it starts after the snapshot, what has changed since then is sent\nfirst, and the keys that have expired since then are sent as deletes. It cannot be combined with X-INCLUDE-INITIAL.\nNew snapshots are sent after the changes, and regularly when there are none, store the last one\nonce the changes before it are processed. In the SSE stream it is sent with `event: snapshot` and the snapshot as data,\nover a WebSocket it is a text message containing an object, `{\"snapshot\": \"...\"}`.\nEventSource cannot set headers, so it cannot resume: the changes made while it reconnects are missed.\nA snapshot that a compaction went past is rejected with 410, watch with X-INCLUDE-INITIAL instead\nand treat the watched keys that are not in the current values as deleted.\nThe transport depends on the request. If it is a WebSocket upgrade request (Upgrade: websocket and\na Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message\ncontaining a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.\nIn the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.\nIf a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,\nand WebSocket clients get a text message containing an ErrorResponse object instead of an array.\nThe stream is then closed, as the changes after the last received one can be missed.\nA client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,\nand WebSocket clients get an ErrorResponse message before the connection is closed.\nWhen keys are given, a key that expires is sent as a delete, with the version it was last set at.\nThe stream stays open until the client disconnects or the server closes it.",
@@ -1635,6 +1767,33 @@
                 }
             }
         },
+        "endpoints.KVCheck": {
+            "type": "object",
+            "required": [
+                "key",
+                "keyspace"
+            ],
+            "properties": {
+                "expected_precondition": {
+                    "description": "jqf filter expression that the current value of the key must match.\nA key that does not exist never matches.",
+                    "type": "string"
+                },
+                "expected_version": {
+                    "description": "The key must currently have this version. 0 means that the key must not exist.\nCannot be 0 when the same transaction deletes the key.",
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "keyspace": {
+                    "type": "string"
+                },
+                "must_exist": {
+                    "description": "The key must exist, with any version and value",
+                    "type": "boolean"
+                }
+            }
+        },
         "endpoints.KVGet": {
             "type": "object",
             "required": [
@@ -1746,6 +1905,36 @@
                 }
             }
         },
+        "endpoints.KVWrite": {
+            "type": "object",
+            "required": [
+                "key",
+                "keyspace"
+            ],
+            "properties": {
+                "expires_at": {
+                    "description": "Must be omitted when is_deleted is true",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/endpoints.ExpireMarker"
+                        }
+                    ]
+                },
+                "is_deleted": {
+                    "type": "boolean"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "keyspace": {
+                    "type": "string"
+                },
+                "value": {
+                    "description": "JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.\nAn object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.",
+                    "type": "object"
+                }
+            }
+        },
         "endpoints.KeyWithVersion": {
             "type": "object",
             "required": [
@@ -1831,7 +2020,7 @@
                     "type": "string"
                 },
                 "failures": {
-                    "description": "Every key that did not match its expected version or precondition",
+                    "description": "Every key that did not match what was expected of it",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/endpoints.PreconditionFailure"
@@ -1919,6 +2108,29 @@
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                }
+            }
+        },
+        "endpoints.Transaction": {
+            "type": "object",
+            "required": [
+                "checks",
+                "writes"
+            ],
+            "properties": {
+                "checks": {
+                    "description": "Between 1 and 10240, a key may appear only once",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.KVCheck"
+                    }
+                },
+                "writes": {
+                    "description": "At least one, a key may appear only once. Can include keys that are also in checks",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.KVWrite"
                     }
                 }
             }

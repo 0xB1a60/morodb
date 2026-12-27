@@ -7,12 +7,13 @@ type KVGet struct {
 	Key      string
 }
 
+// maxKeys is how many keys can be read by a single operation
+const maxKeys = 10_240
+
 func ValidateKeys(values []KVGet) error {
 	if len(values) == 0 {
 		return fmt.Errorf("specify at least 1 key")
 	}
-
-	const maxKeys = 10_240
 
 	if len(values) > maxKeys {
 		return fmt.Errorf("specify at most %d keys", maxKeys)

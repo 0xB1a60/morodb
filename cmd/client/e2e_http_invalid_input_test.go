@@ -84,6 +84,18 @@ func TestInvalidInput(t *testing.T) {
 		{"set body expires_at", "POST", "/kvs/set", `[{"keyspace":"a","key":"b","value":{},"expires_at":{}}]`, nil, "time or ttl is required"},
 		{"set body expires_at both", "POST", "/kvs/set", `[{"keyspace":"a","key":"b","value":{},"expires_at":{"time":"2100-01-01T00:00:00Z","ttl":5}}]`, nil, "either time or ttl must be specified"},
 
+		{"transact malformed", "POST", "/kvs/transact", "{", nil, ""},
+		{"transact array", "POST", "/kvs/transact", "[]", nil, ""},
+		{"transact empty", "POST", "/kvs/transact", "{}", nil, "at least one check"},
+		{"transact no checks", "POST", "/kvs/transact", `{"checks":[],"writes":[{"keyspace":"a","key":"b","value":{}}]}`, nil, "at least one check"},
+		{"transact no writes", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true}]}`, nil, "at least one write"},
+		{"transact no condition", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b"}],"writes":[{"keyspace":"a","key":"b","value":{}}]}`, nil, "exactly one of"},
+		{"transact must_exist false", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":false}],"writes":[{"keyspace":"a","key":"b","value":{}}]}`, nil, "exactly one of"},
+		{"transact two conditions", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true,"expected_version":0}],"writes":[{"keyspace":"a","key":"b","value":{}}]}`, nil, "exactly one of"},
+		{"transact expected_precondition", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","expected_precondition":""}],"writes":[{"keyspace":"a","key":"b","value":{}}]}`, nil, "parsing expected precondition"},
+		{"transact no value", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true}],"writes":[{"keyspace":"a","key":"b"}]}`, nil, "invalid value"},
+		{"transact delete new", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","expected_version":0}],"writes":[{"keyspace":"a","key":"b","is_deleted":true}]}`, nil, "must be greater than zero"},
+
 		// watch, the error is returned instead of a stream
 		{"watch duplicate", "GET", "/kvs/watch?a=b&a=b", "", nil, "duplicate key"},
 		{"watch filter", "GET", "/kvs/watch/a?filter=" + url.QueryEscape("age >"), "", nil, "parsing filter"},

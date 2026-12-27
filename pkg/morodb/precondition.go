@@ -11,7 +11,7 @@ import (
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
-// PreconditionFailure is a key whose current state does not match its ExpectedVersion or ExpectedPrecondition
+// PreconditionFailure is a key whose current state does not match what is expected of it
 type PreconditionFailure struct {
 	Keyspace string
 	Key      string
@@ -38,42 +38,52 @@ func (e *PreconditionError) Error() string {
 	return sb.String()
 }
 
-// preconditions are the ExpectedVersion and ExpectedPrecondition of the values of a set
+// preconditions are what the current state of the keys must match, for a write to be allowed
 type preconditions struct {
-	values  []types.KVSet
+	checks []types.KVCheck
+	// filters has an entry only for the checks with an ExpectedPrecondition
 	filters map[types.KVGet]jqf.CompiledFilter
 }
 
-func hasPrecondition(value types.KVSet) bool {
-	return value.ExpectedVersion != nil || value.ExpectedPrecondition != nil
-}
-
-func newPreconditions(values []types.KVSet) preconditions {
+func newPreconditions(checks []types.KVCheck) preconditions {
 	p := preconditions{
+		checks:  checks,
 		filters: make(map[types.KVGet]jqf.CompiledFilter),
 	}
-	for _, value := range values {
-		if !hasPrecondition(value) {
-			continue
-		}
-		p.values = append(p.values, value)
-
-		if value.ExpectedPrecondition != nil {
-			p.filters[types.KVGet{Keyspace: value.Keyspace, Key: value.Key}] = jqf.Compile(*value.ExpectedPrecondition)
+	for _, check := range checks {
+		if check.ExpectedPrecondition != nil {
+			p.filters[types.KVGet{Keyspace: check.Keyspace, Key: check.Key}] = jqf.Compile(*check.ExpectedPrecondition)
 		}
 	}
 	return p
 }
 
+// checksOf returns the conditions that the values of a set have on their own keys
+func checksOf(values []types.KVSet) []types.KVCheck {
+	var checks []types.KVCheck
+	for _, value := range values {
+		if value.ExpectedVersion == nil && value.ExpectedPrecondition == nil {
+			continue
+		}
+		checks = append(checks, types.KVCheck{
+			Keyspace:             value.Keyspace,
+			Key:                  value.Key,
+			ExpectedVersion:      value.ExpectedVersion,
+			ExpectedPrecondition: value.ExpectedPrecondition,
+		})
+	}
+	return checks
+}
+
 func (p preconditions) keys() []types.KVGet {
-	keys := make([]types.KVGet, 0, len(p.values))
-	for _, value := range p.values {
-		keys = append(keys, types.KVGet{Keyspace: value.Keyspace, Key: value.Key})
+	keys := make([]types.KVGet, 0, len(p.checks))
+	for _, check := range p.checks {
+		keys = append(keys, types.KVGet{Keyspace: check.Keyspace, Key: check.Key})
 	}
 	return keys
 }
 
-// check returns an error of KindPreconditionFailed when a value does not match, current are the existing keys
+// check returns an error of KindPreconditionFailed when a key does not match, current are the existing keys
 func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error {
 	currentKVs := make(map[types.KVGet]types.KV, len(current))
 	for _, kv := range current {
@@ -81,19 +91,19 @@ func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error 
 	}
 
 	var failures []PreconditionFailure
-	for _, value := range p.values {
-		key := types.KVGet{Keyspace: value.Keyspace, Key: value.Key}
+	for _, check := range p.checks {
+		key := types.KVGet{Keyspace: check.Keyspace, Key: check.Key}
 
 		// the version is 0 when the key does not exist
 		kv, exist := currentKVs[key]
 
-		reason := p.mismatch(value, kv, exist, evalCtx)
+		reason := p.mismatch(check, kv, exist, evalCtx)
 		if reason == "" {
 			continue
 		}
 		failures = append(failures, PreconditionFailure{
-			Keyspace:       value.Keyspace,
-			Key:            value.Key,
+			Keyspace:       check.Keyspace,
+			Key:            check.Key,
 			CurrentVersion: kv.Version,
 			Reason:         reason,
 		})
@@ -105,10 +115,14 @@ func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error 
 	return &Error{Kind: KindPreconditionFailed, Err: &PreconditionError{Failures: failures}}
 }
 
-// mismatch returns why the value cannot be written, empty when it can
-func (p preconditions) mismatch(value types.KVSet, kv types.KV, exist bool, evalCtx jqf.EvalContext) string {
-	if value.ExpectedVersion != nil {
-		expected := *value.ExpectedVersion
+// mismatch returns why the check does not hold, empty when it does
+func (p preconditions) mismatch(check types.KVCheck, kv types.KV, exist bool, evalCtx jqf.EvalContext) string {
+	if check.MustExist && !exist {
+		return "expected an existing key, but the key does not exist"
+	}
+
+	if check.ExpectedVersion != nil {
+		expected := *check.ExpectedVersion
 		switch {
 		case expected == 0 && exist:
 			return fmt.Sprintf("expected a new key, but it already exists at version %d", kv.Version)
@@ -119,12 +133,12 @@ func (p preconditions) mismatch(value types.KVSet, kv types.KV, exist bool, eval
 		}
 	}
 
-	if value.ExpectedPrecondition != nil {
+	if check.ExpectedPrecondition != nil {
 		if !exist {
 			return "expected precondition cannot match, as the key does not exist"
 		}
 
-		filter := p.filters[types.KVGet{Keyspace: value.Keyspace, Key: value.Key}]
+		filter := p.filters[types.KVGet{Keyspace: check.Keyspace, Key: check.Key}]
 		if !filter.Apply(gjson.Parse(primitive.BytesToString(kv.Value)), evalCtx) {
 			return fmt.Sprintf("the value at version %d does not match the expected precondition", kv.Version)
 		}

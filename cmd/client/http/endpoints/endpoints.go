@@ -48,6 +48,10 @@ func (e *Endpoints) Register(router *echo.Echo) {
 	router.POST("/kvs/set", e.setFromBody)
 	router.PUT("/kvs/set", e.setFromBody)
 
+	// transact
+	router.POST("/kvs/transact", e.transact)
+	router.PUT("/kvs/transact", e.transact)
+
 	// explain
 	router.GET("/kvs/explain/:filter/:keyspace/:key", e.explainFilterKey)
 	router.GET("/kvs/explain/:filter", e.explainFilterFromQueryParams)
