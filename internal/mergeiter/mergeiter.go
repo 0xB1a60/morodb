@@ -27,6 +27,10 @@ type Options struct {
 
 	// ServerTime decides which keys are expired
 	ServerTime time.Time
+
+	// ValueFilter reports whether a value is returned, nil returns all of them.
+	// The value is valid only during the call
+	ValueFilter func(value []byte) bool
 }
 
 type MergeIter struct {
@@ -139,7 +143,7 @@ func (it *MergeIter) Next(ctx context.Context) (*types.KV, error) {
 	}
 }
 
-// nextFromLog returns the log cursor row and moves past it, or nil when the row is deleted or expired.
+// nextFromLog returns the log cursor row and moves past it, or nil when the row is deleted, expired or filtered out.
 func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	key := it.logCursor.key
 	version := it.logCursor.version
@@ -165,18 +169,18 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	rawValue, err := loadValue(key, it.logCursor.value)
+	value, matches, err := it.loadValue(key, it.logCursor.value, func(value []byte) ([]byte, error) {
+		return it.changelogClient.ApplyWriteTimestamps(ctx, storage.Change{
+			Value:    value,
+			Version:  version,
+			Metadata: it.logCursor.metadata,
+		})
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	value, err := it.changelogClient.ApplyWriteTimestamps(ctx, storage.Change{
-		Value:    rawValue,
-		Version:  version,
-		Metadata: it.logCursor.metadata,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("applying server timestamps: %w", err)
+	if !matches {
+		return nil, it.advanceLog(key)
 	}
 
 	item := types.KV{
@@ -193,7 +197,7 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	return &item, nil
 }
 
-// nextFromBlock returns the block cursor row and moves past it, or nil when the row is expired.
+// nextFromBlock returns the block cursor row and moves past it, or nil when the row is expired or filtered out.
 func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	key := it.currentBlockCursor.key
 	version := it.currentBlockCursor.version
@@ -208,9 +212,12 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	value, err := loadValue(key, it.currentBlockCursor.value)
+	value, matches, err := it.loadValue(key, it.currentBlockCursor.value, nil)
 	if err != nil {
 		return nil, err
+	}
+	if !matches {
+		return nil, it.currentBlockCursor.advance()
 	}
 
 	item := types.KV{
@@ -227,17 +234,42 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	return &item, nil
 }
 
-// loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves
-func loadValue(key string, raw sql.RawBytes) ([]byte, error) {
-	if !compression.IsCompressed(raw) {
-		return append([]byte(nil), raw...), nil
+// loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves,
+// and whether it matches the filter. A value which does not match is not copied.
+// A not nil transform is applied before the filter, it must not modify the value it gets.
+func (it *MergeIter) loadValue(key string, raw sql.RawBytes, transform func(value []byte) ([]byte, error)) ([]byte, bool, error) {
+	value := []byte(raw)
+
+	var decompressed *compression.ReusableBytes
+	if compression.IsCompressed(raw) {
+		val, err := compression.Decompress(raw)
+		if err != nil {
+			return nil, false, fmt.Errorf("decompressing value of key %s: %w", key, err)
+		}
+		decompressed = val
+		value = val.B
 	}
 
-	val, err := compression.Decompress(raw)
-	if err != nil {
-		return nil, fmt.Errorf("decompressing value of key %s: %w", key, err)
+	if transform != nil {
+		transformed, err := transform(value)
+		if err != nil {
+			return nil, false, fmt.Errorf("applying server timestamps: %w", err)
+		}
+		value = transformed
 	}
-	return val.B, nil
+
+	if it.opts.ValueFilter != nil && !it.opts.ValueFilter(value) {
+		if decompressed != nil {
+			decompressed.Reuse()
+		}
+		return nil, false, nil
+	}
+
+	// the value can still be the raw one of the cursor
+	if decompressed == nil {
+		value = append([]byte(nil), value...)
+	}
+	return value, true, nil
 }
 
 // logIsNext reports whether the log cursor holds the smallest key, deleted log rows included:
