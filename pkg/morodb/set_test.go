@@ -153,7 +153,7 @@ func TestCompareAndSet(t *testing.T) {
 
 	var writeWG sync.WaitGroup
 	for _, db := range dbs {
-		for range 50 {
+		for range 100 {
 			writeWG.Go(func() {
 				for {
 					err := increment(db)
@@ -178,7 +178,7 @@ func TestCompareAndSet(t *testing.T) {
 			require.Len(t, kvs, 1)
 
 			content := fromJson[map[string]int64](t, kvs[0].Value)
-			require.EqualValues(t, 250, content["my_value"])
+			require.EqualValues(t, 500, content["my_value"])
 		})
 	}
 
