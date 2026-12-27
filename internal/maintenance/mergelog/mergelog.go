@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/tidwall/sjson"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/compression"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
+	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/internal/vfs"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 )
@@ -298,13 +298,7 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 				return fmt.Errorf("fetching server timestamps for version (%d): %w", version, err)
 			}
 
-			for _, timestampPath := range metadata.WriteTimestampPaths {
-				set, err := sjson.SetBytes(value, timestampPath, t.Format(time.RFC3339))
-				if err != nil {
-					return fmt.Errorf("setting server timestamp for path(%s): %w", timestampPath, err)
-				}
-				value = set
-			}
+			value = json.ResolveWriteTimestamps(value, metadata.WriteTimestampPaths, *t)
 		}
 
 		var updatesExpireAt *string

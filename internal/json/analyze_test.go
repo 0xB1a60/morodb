@@ -6,7 +6,6 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/stretchr/testify/require"
-	"github.com/tidwall/sjson"
 
 	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
 )
@@ -204,22 +203,12 @@ func TestAnalyze_EscapesSpecialCharactersInKeys(t *testing.T) {
 	}
 }
 
-func TestAnalyze_ArrayPathsCanBeAppliedWithSjson(t *testing.T) {
+func TestAnalyze_ArrayPaths(t *testing.T) {
 	t.Parallel()
 
 	raw := []byte(fmt.Sprintf(`{"list":[1,{"at":%s},[%s]],"x":%s}`, ts, ts, ts))
 
-	paths := Analyze(raw).WriteTimestampPaths
-	require.Equal(t, []string{"list.1.at", "list.2.0", "x"}, paths)
-
-	out := raw
-	for _, p := range paths {
-		var err error
-		out, err = sjson.SetBytes(out, p, "T")
-		require.NoError(t, err)
-	}
-
-	require.JSONEq(t, `{"list":[1,{"at":"T"},["T"]],"x":"T"}`, string(out))
+	require.Equal(t, []string{"list.1.at", "list.2.0", "x"}, Analyze(raw).WriteTimestampPaths)
 }
 
 func TestAnalyze_LargeDocument(t *testing.T) {
