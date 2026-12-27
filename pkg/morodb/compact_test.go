@@ -1176,9 +1176,10 @@ func TestCompact_FinishWhileWatcherUpdatesLockerDoesNotPanic(t *testing.T) {
 		_, _, finish, err := firstDb.lockerClient.StartMaintenance(t.Context(), locker.CompactionMaintenance)
 		require.NoError(t, err)
 
-		// what the change watcher does after every change it delivered
+		// what the change watcher does after its first change, only a new watcher is written right away
 		firstDb.lockerClient.SetWatcher(uint64(i + 1))
 		finish()
+		firstDb.lockerClient.RemoveWatcher()
 	}
 }
 
