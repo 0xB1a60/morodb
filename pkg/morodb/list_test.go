@@ -7,6 +7,7 @@ import (
 	"iter"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1333,4 +1334,117 @@ func listKeys(t testing.TB, db *DatabaseTestImpl, opts ...ListKVOption) []string
 		keys = append(keys, kv.Key)
 	}
 	return keys
+}
+
+// the filter runs on the raw value of the cursor, which is valid only until the next row
+func TestList_ValueFilter_KeepsReturnedValues(t *testing.T) {
+	t.Parallel()
+
+	for _, compressed := range []bool{true, false} {
+		for _, compacted := range []bool{true, false} {
+			t.Run(fmt.Sprintf("compression:%t,compacted:%t", compressed, compacted), func(t *testing.T) {
+				t.Parallel()
+
+				db := NewDatabases(t, 1)[0]
+
+				if !compressed {
+					_, err := db.SetSettings(t.Context(), WithSettingCompression(false))
+					require.NoError(t, err)
+					requireCompact(t, db, benchmarkBlockCompactionConfig)
+					requireSync(t, db)
+				}
+
+				const count = 50
+				want := make(map[string]string)
+				sets := make([]types.KVSet, 0, count)
+				for i := range count {
+					// the odd ones are big enough to be compressed
+					value := toJson(t, map[string]any{"count": i, "text": strings.Repeat(strconv.Itoa(i), 10+i%2*2_000)})
+					key := fmt.Sprintf("%03d", i)
+					sets = append(sets, types.KVSet{Keyspace: "default", Key: key, Value: value})
+					if i%5 < 2 {
+						want[key] = string(value)
+					}
+				}
+				_, err := db.SetKVs(t.Context(), sets)
+				require.NoError(t, err)
+
+				if compacted {
+					requireCompact(t, db, benchmarkBlockCompactionConfig)
+				}
+
+				var conditions []string
+				for i := range count {
+					if i%5 < 2 {
+						conditions = append(conditions, fmt.Sprintf("count = %d", i))
+					}
+				}
+				f, err := jqf.Parse(strings.Join(conditions, " OR "))
+				require.NoError(t, err)
+
+				// compared only after the iteration, when the cursors are closed
+				items := make([]*types.KV, 0, len(want))
+				for item, err := range db.ListKVs(t.Context(), "default", WithListKVValueFilter(*f)) {
+					require.NoError(t, err)
+					items = append(items, item)
+				}
+
+				got := make(map[string]string, len(items))
+				for _, item := range items {
+					got[item.Key] = string(item.Value)
+				}
+				require.Equal(t, want, got)
+			})
+		}
+	}
+}
+
+func TestList_ValueFilter_SeesWriteTimestamp(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	// one is not compressed, the other one is
+	for key, size := range map[string]int{"small": 10, "large": 5_000} {
+		_, err := db.SetKVs(t.Context(), []types.KVSet{{
+			Keyspace: "default",
+			Key:      key,
+			Value:    toJson(t, map[string]any{"at": writetimestamp.Build(), "text": strings.Repeat("a", size)}),
+		}})
+		require.NoError(t, err)
+	}
+
+	for expr, want := range map[string][]string{
+		"at > 2000-01-01": {"large", "small"},
+		"at < 2000-01-01": nil,
+	} {
+		f, err := jqf.Parse(expr)
+		require.NoError(t, err)
+		require.ElementsMatch(t, want, listKeys(t, db, WithListKVValueFilter(*f)), "filter %s", expr)
+	}
+}
+
+// a log row which does not match still replaces the block row of the key
+func TestList_ValueFilter_LogRowHidesMatchingBlockRow(t *testing.T) {
+	t.Parallel()
+
+	db := NewDatabases(t, 1)[0]
+
+	set := func(key string, count int) {
+		_, err := db.SetKVs(t.Context(), []types.KVSet{
+			{Keyspace: "default", Key: key, Value: toJson(t, map[string]any{"count": count})},
+		})
+		require.NoError(t, err)
+	}
+
+	set("a", 1)
+	set("b", 1)
+	set("c", 2)
+	requireCompact(t, db, types.CompactionConfig{MinSize: 1, BlockSize: 1 << 30})
+	set("a", 2)
+	set("c", 1)
+
+	f, err := jqf.Parse("count = 1")
+	require.NoError(t, err)
+	require.Equal(t, []string{"b", "c"}, listKeys(t, db, WithListKVValueFilter(*f)))
 }

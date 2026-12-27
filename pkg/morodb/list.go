@@ -9,7 +9,6 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"github.com/0xB1a60/morodb/internal/compression"
 	"github.com/0xB1a60/morodb/internal/mergeiter"
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/jqf"
@@ -127,9 +126,11 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			ServerTime: serverTime,
 		}
 
-		var compiledValueFilter *jqf.CompiledFilter
 		if cfg.ValueFilter != nil {
-			compiledValueFilter = new(jqf.Compile(*cfg.ValueFilter))
+			compiledValueFilter := jqf.Compile(*cfg.ValueFilter)
+			opts.ValueFilter = func(value []byte) bool {
+				return compiledValueFilter.Apply(gjson.Parse(primitive.BytesToString(value)), evalCtx)
+			}
 		}
 
 		mergeIter, err := mergeiter.New(innerCtx, sm, d.changelogClient, readBlocks, opts)
@@ -157,14 +158,6 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 			if err != nil {
 				yield(nil, err)
 				return
-			}
-
-			if compiledValueFilter != nil {
-				parsed := gjson.Parse(primitive.BytesToString(item.Value))
-				if !compiledValueFilter.Apply(parsed, evalCtx) {
-					compression.Reuse(item.Value)
-					continue
-				}
 			}
 
 			if !yield(item, nil) {
