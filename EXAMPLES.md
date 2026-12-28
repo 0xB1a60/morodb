@@ -152,6 +152,63 @@ if failed, ok := errors.AsType[*morodb.PreconditionError](err); ok {
 
 `IsRetriesExhausted` reports that the write lost every retry to concurrent writes, it can be retried.
 
+### Patch
+
+Changes parts of a value, without reading it first. The operations are applied in order, and a key that does not exist starts from `{}`:
+
+```go
+_, err := db.PatchKVs(ctx, []types.KVPatch{
+	{Keyspace: "users", Key: "alice", Ops: []types.PatchOp{
+		{Op: types.PatchSet, Path: "address.city", Value: types.JSON(`"Sofia"`)},
+		{Op: types.PatchIncrement, Path: "logins", Value: types.JSON(`1`)},
+		{Op: types.PatchRemove, Path: "legacy"},
+	}},
+})
+```
+
+- `PatchSet` creates any missing parents, and replaces a parent of another type. The value can be any JSON, including `null`.
+- `PatchIncrement` creates a missing number, and fails for anything else that is not a number. The amount can be negative.
+- `PatchRemove` does nothing when the path is missing.
+- An index such as `tags[1]` must be at most the length of the array, which adds an element. Special characters in a name need quotes: `"zip.code"`.
+- The expiry cannot be changed: an existing key keeps the one it has, and a new key never expires.
+
+The new documents are returned, here to get the next number of a sequence:
+
+```go
+res, err := db.PatchKVs(ctx, []types.KVPatch{
+	{Keyspace: "sequences", Key: "invoice", Ops: []types.PatchOp{
+		{Op: types.PatchIncrement, Path: "n", Value: types.JSON(`1`)},
+	}},
+})
+if err != nil {
+	log.Fatal(err)
+}
+if len(res.Values) > 0 {
+	fmt.Println(string(res.Values[0].Value)) // {"n":1}
+}
+```
+
+The values can be missing although the patch is stored, when the time of the write could not be read.
+
+`ExpectedVersion` and `ExpectedPrecondition` work as in a set, and see the value before the patch. An array can change between a read and a patch, so check that an index still has the expected element:
+
+```go
+sameItem, err := jqf.Parse(`items[2].sku = "A-7"`)
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = db.PatchKVs(ctx, []types.KVPatch{
+	{Keyspace: "carts", Key: "alice", ExpectedPrecondition: sameItem, Ops: []types.PatchOp{
+		{Op: types.PatchIncrement, Path: "items[2].quantity", Value: types.JSON(`1`)},
+	}},
+})
+```
+
+When a patch does not fit the current value, such as an increment of a string, nothing is written and the error is a `PreconditionError`, as above.
+
+After any other error the outcome can be unknown, and patching again could then apply an increment twice. A patch with an `ExpectedVersion` is applied at most once.
+
 ### Transaction with checks
 
 Writes only if every check holds. A check can be about any key, also one that is not written, and has exactly one of `ExpectedVersion`, `ExpectedPrecondition` and `MustExist`. This creates an order that does not exist yet, only for an active customer:
@@ -171,6 +228,7 @@ res, err := db.TransactKVs(ctx,
 	[]types.KVWrite{
 		{Keyspace: "orders", Key: "42", Value: types.JSON(`{"customer":"alice"}`)},
 	},
+	nil,
 )
 if err != nil {
 	log.Fatal(err)
@@ -178,12 +236,32 @@ if err != nil {
 fmt.Println("written at version", res.Version)
 ```
 
+The last argument is for patches, which are the same as those of `PatchKVs` without the conditions. This creates an order and takes its item from the stock, only while there is any left:
+
+```go
+inStock, err := jqf.Parse(`left > 0`)
+if err != nil {
+	log.Fatal(err)
+}
+
+_, err = db.TransactKVs(ctx,
+	[]types.KVCheck{{Keyspace: "stock", Key: "book", ExpectedPrecondition: inStock}},
+	[]types.KVWrite{{Keyspace: "orders", Key: "43", Value: types.JSON(`{"item":"book"}`)}},
+	[]types.KVPatchWrite{{Keyspace: "stock", Key: "book", Ops: []types.PatchOp{
+		{Op: types.PatchIncrement, Path: "left", Value: types.JSON(`-1`)},
+	}}},
+)
+```
+
+A key can be written or patched, not both. `morodb.WithTransactReturnValues()` returns the new documents.
+
 `MustExist` accepts any version and value. On a key that is also written, it means "update, but never create":
 
 ```go
 _, err := db.TransactKVs(ctx,
 	[]types.KVCheck{{Keyspace: "users", Key: "alice", MustExist: true}},
 	[]types.KVWrite{{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31}`)}},
+	nil,
 )
 ```
 
@@ -197,6 +275,7 @@ mustNotExist := uint64(0)
 lease, err := db.TransactKVs(ctx,
 	[]types.KVCheck{{Keyspace: "leases", Key: "job1", ExpectedVersion: &mustNotExist}},
 	[]types.KVWrite{{Keyspace: "leases", Key: "job1", Value: types.JSON(`{"owner":"worker-7"}`), ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl}}},
+	nil,
 )
 if err != nil {
 	log.Fatal(err)
@@ -206,6 +285,7 @@ if err != nil {
 _, err = db.TransactKVs(ctx,
 	[]types.KVCheck{{Keyspace: "leases", Key: "job1", ExpectedVersion: &lease.Version}},
 	[]types.KVWrite{{Keyspace: "results", Key: "job1", Value: types.JSON(`{"status":"done"}`)}},
+	nil,
 )
 ```
 
@@ -232,7 +312,7 @@ _, err := db.SetKVs(ctx, []types.KVSet{
 
 ### Read, change and write
 
-For a change that depends on the current value, read the key and write it back only if it still has the version that was read:
+For a change that depends on the current value and is more than a [patch](#patch), read the key and write it back only if it still has the version that was read:
 
 ```go
 kvs, err := db.GetKVs(ctx, []types.KVGet{{Keyspace: "users", Key: "alice"}})
@@ -248,6 +328,7 @@ if len(kvs) == 0 {
 _, err = db.TransactKVs(ctx,
 	[]types.KVCheck{{Keyspace: "users", Key: "alice", ExpectedVersion: &kvs[0].Version}},
 	[]types.KVWrite{{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","age":31,"tags":["admin"]}`)}},
+	nil,
 )
 ```
 
@@ -573,6 +654,31 @@ When a version or a precondition does not match, the status is `412` and nothing
 {"error":"setting values: precondition failed for jobs/job1: the value at version 7 does not match the expected precondition","failures":[{"keyspace":"jobs","key":"job1","current_version":7,"reason":"the value at version 7 does not match the expected precondition"}]}
 ```
 
+Change parts of a value, the body is an array of operations. `op` is `set`, `remove` or `increment`, see the [library](#patch) for what they do:
+
+```bash
+curl -X PATCH -H 'Content-Type: application/json' localhost:8080/kvs/patch/users/alice -d '[
+  {"op": "set", "path": "address.city", "value": "Sofia"},
+  {"op": "increment", "path": "logins", "value": 1},
+  {"op": "remove", "path": "legacy"}
+]'
+```
+
+`expect-version` and `expect-precondition` work as in a set. The key keeps its expiry, which a patch cannot change. When an operation does not fit the current value, the status is also `412`.
+
+The response has the new document next to the version, in the same form as for several keys in one write:
+
+```bash
+curl -X PATCH -H 'Content-Type: application/json' localhost:8080/kvs/patch -d '[
+  {"keyspace": "sequences", "key": "invoice", "ops": [{"op": "increment", "path": "n", "value": 1}]},
+  {"keyspace": "jobs", "key": "job1", "ops": [{"op": "set", "path": "status", "value": "running"}], "expected_precondition": "status = \"pending\""}
+]'
+```
+
+```json
+{"version":8,"values":[{"keyspace":"sequences","key":"invoice","value":{"n":1},"version":8},{"keyspace":"jobs","key":"job1","value":{"status":"running"},"version":8}]}
+```
+
 Write only if other keys are in a given state. Each check has exactly one of `expected_version`, `expected_precondition` and `must_exist`:
 
 ```bash
@@ -590,6 +696,16 @@ curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/transact -d 
 
 ```json
 {"version":8}
+```
+
+`patches` changes parts of values in the same transaction, and `writes` can then be left out. The new documents are only returned with the header `X-RETURN-VALUES: true`:
+
+```bash
+curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/transact -d '{
+  "checks": [{"keyspace": "stock", "key": "book", "expected_precondition": "left > 0"}],
+  "writes": [{"keyspace": "orders", "key": "43", "value": {"item": "book"}}],
+  "patches": [{"keyspace": "stock", "key": "book", "ops": [{"op": "increment", "path": "left", "value": -1}]}]
+}'
 ```
 
 When a check does not hold, the status is `412`, with the same body as above and every check that failed.
@@ -813,7 +929,7 @@ The change stays pending until the next compaction:
 
 The standalone application serves gRPC on port `50051` (`MORODB_GRPC_PORT`), defined in [`morodb.proto`](cmd/client/grpc/morodbv1/morodb.proto). Server reflection is enabled, so tools such as [grpcurl](https://github.com/fullstorydev/grpcurl) need no proto file.
 
-Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, or a check of a transaction does not hold, `OUT_OF_RANGE` when a compaction went past a snapshot, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
+Status codes: `INVALID_ARGUMENT` for user errors, `FAILED_PRECONDITION` when a key does not match its `expected_version` or `expected_precondition`, a check of a transaction does not hold or a patch does not fit the current value, `OUT_OF_RANGE` when a compaction went past a snapshot, `UNAVAILABLE` when the call can be retried (retries are exhausted, a watch was closed or the server is shutting down), `INTERNAL` for anything else.
 
 ### Go client
 
@@ -846,12 +962,21 @@ client := morodbv1.NewMoroDBClient(conn)
 
 set, err := client.SetKVs(ctx, &morodbv1.SetKVsRequest{
 	Values: []*morodbv1.KVSet{
-		{Keyspace: "users", Key: "alice", Value: []byte(`{"name":"Alice","age":30}`)},
-		{Keyspace: "sessions", Key: "abc123", Value: []byte(`{"user":"alice"}`),
+		{Keyspace: "users", Key: "alice", Change: &morodbv1.KVSet_Value{Value: []byte(`{"name":"Alice","age":30}`)}},
+		{Keyspace: "sessions", Key: "abc123", Change: &morodbv1.KVSet_Value{Value: []byte(`{"user":"alice"}`)},
 			Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600}},
 	},
 })
 fmt.Println("written at version", set.GetVersion())
+
+patched, err := client.PatchKVs(ctx, &morodbv1.PatchKVsRequest{
+	Patches: []*morodbv1.KVPatch{
+		{Keyspace: "users", Key: "alice", Ops: []*morodbv1.PatchOp{
+			{Type: morodbv1.PatchOp_TYPE_INCREMENT, Path: "age", Value: []byte(`1`)},
+		}},
+	},
+})
+fmt.Println("patched at version", patched.GetVersion())
 
 got, err := client.GetKVs(ctx, &morodbv1.GetKVsRequest{
 	Keys: []*morodbv1.Key{{Keyspace: "users", Key: "alice"}},
@@ -904,6 +1029,20 @@ grpcurl -plaintext -d '{"checks": [
   {"keyspace": "orders", "key": "42", "value": "eyJjdXN0b21lciI6ImFsaWNlIn0="}
 ]}' localhost:50051 morodb.v1.MoroDB/TransactKVs
 ```
+
+Patch, the values are `"Sofia"` and `1`. The new documents are returned, raise the maximum receive size of the client first when they are large:
+
+```bash
+grpcurl -plaintext -d '{"patches": [
+  {"keyspace": "users", "key": "alice", "ops": [
+    {"type": "TYPE_SET", "path": "address.city", "value": "IlNvZmlhIg=="},
+    {"type": "TYPE_INCREMENT", "path": "logins", "value": "MQ=="},
+    {"type": "TYPE_REMOVE", "path": "legacy"}
+  ]}
+]}' localhost:50051 morodb.v1.MoroDB/PatchKVs
+```
+
+`TransactKVs` takes `patches` as well, and returns the new documents with `return_values`.
 
 Batched:
 

@@ -50,6 +50,8 @@ type BlockSet struct {
 // MaxSetRequestSize is the upper bound for the total size of a single set request.
 const MaxSetRequestSize = 512 << 20 // 512 MiB
 
+const maxValueSize = 16 << 20 // 16MB
+
 func ValidateKVSet(values []KVSet) error {
 	if len(values) == 0 {
 		return fmt.Errorf("at least one key must be specified")
@@ -119,11 +121,17 @@ func ValidateKVSet(values []KVSet) error {
 	return nil
 }
 
-func validateValue(value JSON) error {
-	const maxValueSize = 16 << 20 // 16MB
-
+// ValidateValueSize checks the size of a value, the result of a patch can be too large although the patch is not
+func ValidateValueSize(value JSON) error {
 	if len(value) > maxValueSize {
 		return fmt.Errorf("value too large")
+	}
+	return nil
+}
+
+func validateValue(value JSON) error {
+	if err := ValidateValueSize(value); err != nil {
+		return err
 	}
 
 	if !json.IsValid(value) {

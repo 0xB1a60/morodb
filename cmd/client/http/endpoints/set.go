@@ -112,8 +112,7 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	const expectVersionQueryParam = "expect-version"
-	expectVersion, err := uint64QueryParam(c, expectVersionQueryParam)
+	expectVersion, err := expectVersionFromQuery(c)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
@@ -270,6 +269,11 @@ func setOptions(c *echo.Context) ([]morodb.SetOption, error) {
 		}, nil
 	}
 	return nil, nil
+}
+
+func expectVersionFromQuery(c *echo.Context) (*uint64, error) {
+	const expectVersionQueryParam = "expect-version"
+	return uint64QueryParam(c, expectVersionQueryParam)
 }
 
 func expectPreconditionFromQuery(c *echo.Context) (*jqf.Filter, error) {

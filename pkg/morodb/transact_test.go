@@ -19,7 +19,7 @@ import (
 
 func requireTransact(t testing.TB, db Database, checks []types.KVCheck, writes ...types.KVWrite) uint64 {
 	t.Helper()
-	res, err := db.TransactKVs(t.Context(), checks, writes)
+	res, err := db.TransactKVs(t.Context(), checks, writes, nil)
 	require.NoError(t, err)
 	return res.Version
 }
@@ -94,7 +94,7 @@ func TestTransact_Checks(t *testing.T) {
 
 					res, err := secondDb.TransactKVs(t.Context(), []types.KVCheck{check}, []types.KVWrite{
 						{Keyspace: written.Keyspace, Key: written.Key, Value: types.JSON(`{"n":9}`)},
-					})
+					}, nil)
 					if reason == "" {
 						require.NoError(t, err)
 						requireValue(t, firstDb, written, res.Version, `{"n":9}`)
@@ -157,7 +157,7 @@ func TestTransact_ReportsEveryFailure(t *testing.T) {
 	}, []types.KVWrite{
 		{Keyspace: "default", Key: "a", Value: types.JSON(`{"n":9}`)},
 		{Keyspace: "default", Key: "new", Value: types.JSON(`{"n":9}`)},
-	})
+	}, nil)
 	require.Equal(t, []PreconditionFailure{
 		{Keyspace: "default", Key: "missing", Reason: "expected an existing key, but the key does not exist"},
 		{Keyspace: "default", Key: "b", CurrentVersion: created.Version,
@@ -182,13 +182,13 @@ func TestTransact_CheckedKeyIsWritten(t *testing.T) {
 	}
 
 	// update, but never create
-	_, err := db.TransactKVs(t.Context(), exists, []types.KVWrite{write(`{"n":1}`)})
+	_, err := db.TransactKVs(t.Context(), exists, []types.KVWrite{write(`{"n":1}`)}, nil)
 	requirePreconditionFailed(t, err)
 	requireMissing(t, db, key)
 
 	// create, but never update
 	created := requireTransact(t, db, isNew, write(`{"n":1}`))
-	_, err = db.TransactKVs(t.Context(), isNew, []types.KVWrite{write(`{"n":2}`)})
+	_, err = db.TransactKVs(t.Context(), isNew, []types.KVWrite{write(`{"n":2}`)}, nil)
 	requirePreconditionFailed(t, err)
 	requireValue(t, db, key, created, `{"n":1}`)
 
@@ -225,7 +225,7 @@ func TestTransact_Invalid(t *testing.T) {
 		{"delete with value", isNew, []types.KVWrite{write, {Keyspace: "default", Key: "b", Value: types.JSON(`{}`), IsDeleted: true}}, "value must not be set"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := db.TransactKVs(t.Context(), tc.checks, tc.writes)
+			_, err := db.TransactKVs(t.Context(), tc.checks, tc.writes, nil)
 			require.ErrorContains(t, err, tc.expected)
 			require.True(t, isUserErr(err), err)
 		})
@@ -295,7 +295,7 @@ func TestTransact_MustExistWhileTheKeyChanges(t *testing.T) {
 		for n := range writes {
 			_, err := dbs[1].TransactKVs(t.Context(),
 				[]types.KVCheck{{Keyspace: "default", Key: "checked", MustExist: true}},
-				[]types.KVWrite{{Keyspace: "written", Key: strconv.Itoa(n), Value: types.JSON(`{}`)}})
+				[]types.KVWrite{{Keyspace: "written", Key: strconv.Itoa(n), Value: types.JSON(`{}`)}}, nil)
 			assert.NoError(t, err)
 		}
 	})
@@ -319,7 +319,7 @@ func TestTransact_WriteSkew(t *testing.T) {
 			wg.Go(func() {
 				_, err := db.TransactKVs(t.Context(),
 					[]types.KVCheck{{Keyspace: keyspace, Key: other, ExpectedVersion: new(uint64(0))}},
-					[]types.KVWrite{{Keyspace: keyspace, Key: own, Value: types.JSON(`{}`)}})
+					[]types.KVWrite{{Keyspace: keyspace, Key: own, Value: types.JSON(`{}`)}}, nil)
 				if err == nil {
 					succeeded.Add(1)
 					return
@@ -349,7 +349,7 @@ func TestTransact_ConcurrentCreate(t *testing.T) {
 			wg.Go(func() {
 				res, err := db.TransactKVs(t.Context(),
 					[]types.KVCheck{{Keyspace: key.Keyspace, Key: key.Key, ExpectedVersion: new(uint64(0))}},
-					[]types.KVWrite{{Keyspace: key.Keyspace, Key: key.Key, Value: types.JSON(`{}`)}})
+					[]types.KVWrite{{Keyspace: key.Keyspace, Key: key.Key, Value: types.JSON(`{}`)}}, nil)
 				if err == nil {
 					created.Add(1)
 					version.Store(res.Version)
@@ -399,7 +399,7 @@ func TestTransact_NeverBasedOnOutdatedValue(t *testing.T) {
 			for n := range writes {
 				res, err := db.TransactKVs(t.Context(),
 					[]types.KVCheck{{Keyspace: "default", Key: "switch", ExpectedPrecondition: isOn}},
-					[]types.KVWrite{{Keyspace: "written", Key: fmt.Sprintf("%d-%d", i, n), Value: types.JSON(`{}`)}})
+					[]types.KVWrite{{Keyspace: "written", Key: fmt.Sprintf("%d-%d", i, n), Value: types.JSON(`{}`)}}, nil)
 				if err != nil {
 					dbErr, ok := errors.AsType[*Error](err)
 					assert.True(t, ok && dbErr.IsPreconditionFailed(), "unexpected error: %v", err)
@@ -434,18 +434,18 @@ func TestTransact_Lease(t *testing.T) {
 	dbs := NewDatabases(t, 2)
 	leaseKey, result := types.KVGet{Keyspace: "leases", Key: "job1"}, types.KVGet{Keyspace: "results", Key: "job1"}
 
-	take := func(db Database, owner string, ttl uint64) (*SetResult, error) {
+	take := func(db Database, owner string, ttl uint64) (*TransactResult, error) {
 		return db.TransactKVs(t.Context(),
 			[]types.KVCheck{{Keyspace: leaseKey.Keyspace, Key: leaseKey.Key, ExpectedVersion: new(uint64(0))}},
 			[]types.KVWrite{{
 				Keyspace: leaseKey.Keyspace, Key: leaseKey.Key, Value: toJson(t, map[string]any{"owner": owner}),
 				ExpiresAt: &expiremarker.ExpireMarker{TTL: &ttl},
-			}})
+			}}, nil)
 	}
-	save := func(db Database, lease uint64, value string) (*SetResult, error) {
+	save := func(db Database, lease uint64, value string) (*TransactResult, error) {
 		return db.TransactKVs(t.Context(),
 			[]types.KVCheck{{Keyspace: leaseKey.Keyspace, Key: leaseKey.Key, ExpectedVersion: &lease}},
-			[]types.KVWrite{{Keyspace: result.Keyspace, Key: result.Key, Value: types.JSON(value)}})
+			[]types.KVWrite{{Keyspace: result.Keyspace, Key: result.Key, Value: types.JSON(value)}}, nil)
 	}
 
 	ttl := ttlSeconds(3)
@@ -457,7 +457,7 @@ func TestTransact_Lease(t *testing.T) {
 	saved, err := save(dbs[0], first.Version, `{"by":"first"}`)
 	require.NoError(t, err)
 
-	var second *SetResult
+	var second *TransactResult
 	require.Eventually(t, func() bool {
 		second, err = take(dbs[1], "second", 24*60*60)
 		return err == nil

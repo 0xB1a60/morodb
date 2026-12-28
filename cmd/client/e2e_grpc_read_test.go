@@ -104,7 +104,7 @@ func TestGrpc_List(t *testing.T) {
 	const count = 1_500
 	values := make([]*morodbv1.KVSet, 0, count)
 	for i := range count {
-		values = append(values, &morodbv1.KVSet{Key: fmt.Sprintf("key%04d", i), Value: fmt.Appendf(nil, `{"n":%d}`, i)})
+		values = append(values, &morodbv1.KVSet{Key: fmt.Sprintf("key%04d", i), Change: &morodbv1.KVSet_Value{Value: fmt.Appendf(nil, `{"n":%d}`, i)}})
 	}
 	version := grpcSet(t, first, values...)
 
@@ -164,7 +164,7 @@ func TestGrpc_List_Filter(t *testing.T) {
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	values := make([]*morodbv1.KVSet, 0, 20)
 	for i := range 20 {
-		values = append(values, &morodbv1.KVSet{Key: fmt.Sprintf("key%02d", i), Value: fmt.Appendf(nil, `{"n":%d}`, i)})
+		values = append(values, &morodbv1.KVSet{Key: fmt.Sprintf("key%02d", i), Change: &morodbv1.KVSet_Value{Value: fmt.Appendf(nil, `{"n":%d}`, i)}})
 	}
 	grpcSet(t, first, values...)
 
@@ -181,8 +181,8 @@ func TestGrpc_ExplainFilter(t *testing.T) {
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	version := grpcSet(t, first,
-		&morodbv1.KVSet{Key: "admin", Value: []byte(`{"age":30,"role":"admin"}`)},
-		&morodbv1.KVSet{Key: "user", Value: []byte(`{"age":30,"role":"user"}`)},
+		&morodbv1.KVSet{Key: "admin", Change: &morodbv1.KVSet_Value{Value: []byte(`{"age":30,"role":"admin"}`)}},
+		&morodbv1.KVSet{Key: "user", Change: &morodbv1.KVSet_Value{Value: []byte(`{"age":30,"role":"user"}`)}},
 	)
 
 	for _, reVerify := range []bool{false, true} {

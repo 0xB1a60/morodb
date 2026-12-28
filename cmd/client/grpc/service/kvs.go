@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
 	"github.com/0xB1a60/morodb/cmd/client/listing"
@@ -70,16 +71,20 @@ func (s *Service) GetKVs(ctx context.Context, req *morodbv1.GetKVsRequest) (*mor
 	}
 
 	return &morodbv1.GetKVsResponse{
-		Values: lo.Map(kvs, func(item types.KV, _ int) *morodbv1.KV {
-			return &morodbv1.KV{
-				Keyspace:  item.Keyspace,
-				Key:       item.Key,
-				Value:     item.Value,
-				Version:   item.Version,
-				ExpiresAt: toTimestamp(item.ExpiresAt),
-			}
-		}),
+		Values: toKVs(kvs),
 	}, nil
+}
+
+func toKVs(kvs []types.KV) []*morodbv1.KV {
+	return lo.Map(kvs, func(item types.KV, _ int) *morodbv1.KV {
+		return &morodbv1.KV{
+			Keyspace:  item.Keyspace,
+			Key:       item.Key,
+			Value:     item.Value,
+			Version:   item.Version,
+			ExpiresAt: toTimestamp(item.ExpiresAt),
+		}
+	})
 }
 
 func (s *Service) ListKVs(req *morodbv1.ListKVsRequest, stream grpc.ServerStreamingServer[morodbv1.ListKVsResponse]) error {
@@ -181,6 +186,20 @@ func (s *Service) SetKVs(ctx context.Context, req *morodbv1.SetKVsRequest) (*mor
 			return nil, err
 		}
 
+		var value types.JSON
+		isDeleted := false
+		switch change := item.GetChange().(type) {
+		case *morodbv1.KVSet_Value:
+			value = change.Value
+		case *morodbv1.KVSet_IsDeleted:
+			if !change.IsDeleted {
+				return nil, status.Errorf(codes.InvalidArgument, "is_deleted must be true for key: %s", item.GetKey())
+			}
+			isDeleted = true
+		default:
+			return nil, status.Errorf(codes.InvalidArgument, "either value or is_deleted must be set for key: %s", item.GetKey())
+		}
+
 		var expectedVersion *uint64
 		var expectedPrecondition *jqf.Filter
 		switch expected := item.GetExpected().(type) {
@@ -196,8 +215,8 @@ func (s *Service) SetKVs(ctx context.Context, req *morodbv1.SetKVsRequest) (*mor
 		values = append(values, types.KVSet{
 			Keyspace:             item.GetKeyspace(),
 			Key:                  item.GetKey(),
-			Value:                item.GetValue(),
-			IsDeleted:            item.GetIsDeleted(),
+			Value:                value,
+			IsDeleted:            isDeleted,
 			ExpectedVersion:      expectedVersion,
 			ExpectedPrecondition: expectedPrecondition,
 			ExpiresAt:            expiresAt,
@@ -219,10 +238,7 @@ func (s *Service) SetKVs(ctx context.Context, req *morodbv1.SetKVsRequest) (*mor
 func toExpireMarker(kv *morodbv1.KVSet) (*expiremarker.ExpireMarker, error) {
 	switch expires := kv.GetExpires().(type) {
 	case *morodbv1.KVSet_ExpiresAt:
-		if err := expires.ExpiresAt.CheckValid(); err != nil {
-			return nil, status.Errorf(codes.InvalidArgument, "invalid expires_at for key: %s: %v", kv.GetKey(), err)
-		}
-		return &expiremarker.ExpireMarker{Time: new(expires.ExpiresAt.AsTime())}, nil
+		return toExpireTime(kv.GetKey(), expires.ExpiresAt)
 	case *morodbv1.KVSet_TtlSeconds:
 		return &expiremarker.ExpireMarker{TTL: &expires.TtlSeconds}, nil
 	default:
@@ -274,4 +290,11 @@ func toTrace(original jqf.Trace) *morodbv1.Trace {
 			return toTrace(item)
 		}),
 	}
+}
+
+func toExpireTime(key string, expiresAt *timestamppb.Timestamp) (*expiremarker.ExpireMarker, error) {
+	if err := expiresAt.CheckValid(); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "invalid expires_at for key: %s: %v", key, err)
+	}
+	return &expiremarker.ExpireMarker{Time: new(expiresAt.AsTime())}, nil
 }

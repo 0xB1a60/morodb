@@ -51,6 +51,11 @@
 // The full language grammar and validation rules are documented in jqf-spec.md.
 package jqf
 
+import (
+	"fmt"
+	"unicode/utf8"
+)
+
 // Parse parses a JQF filter expression into a [Filter], returning an error
 // if it is syntactically or semantically invalid (duplicate condition,
 // logical contradiction). On success the returned Filter is never nil.
@@ -74,4 +79,35 @@ func Parse(expr string) (*Filter, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// ParsePath parses a path that names a single place in a document, such as
+// orders[0].price. The syntax is that of the paths in a filter expression,
+// except that a fan-out ("[]") is rejected, as it can match several places.
+func ParsePath(path string) ([]PathSegment, error) {
+	// the lexer reads runes, which would replace the invalid bytes of a field name
+	if !utf8.ValidString(path) {
+		return nil, fmt.Errorf("a path must be valid UTF-8")
+	}
+
+	tokens, err := newLexer(path).tokenize()
+	if err != nil {
+		return nil, err
+	}
+
+	p := newParser(tokens, path)
+	for _, t := range tokens {
+		if t.typ == tokenFanOut {
+			return nil, p.errAt(t.pos, "a fan-out (\"[]\") is not allowed here, as the path must lead to a single place")
+		}
+	}
+
+	segments, err := p.parsePath()
+	if err != nil {
+		return nil, err
+	}
+	if t := p.peek(); t.typ != tokenEOF {
+		return nil, p.errAt(t.pos, "the path should have ended here, but it continues with %s", describeToken(t))
+	}
+	return segments, nil
 }

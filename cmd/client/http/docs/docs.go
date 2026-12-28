@@ -879,6 +879,173 @@ const docTemplate = `{
                 }
             }
         },
+        "/kvs/patch": {
+            "patch": {
+                "description": "Changes parts of the current values of one or more keys across one or more keyspaces, without sending them as a whole.\nThe operations of a key are applied in order: ` + "`" + `set` + "`" + `, ` + "`" + `remove` + "`" + ` and ` + "`" + `increment` + "`" + `.\nIt is not JSON Patch (RFC 6902): the operations are different, and the paths are those of jqf filters, e.g. ` + "`" + `orders[0].price` + "`" + `.\nA key that does not exist starts from ` + "`" + `{}` + "`" + `.\nAll the patches are atomic. When a key does not match its expected version or precondition, or an operation does not fit\nthe current value, such as an increment of a string, nothing is written.\nThe expiry cannot be changed: an existing key keeps the one it has, and a new key never expires.\nBetween 1 and 10240 items are required, a key may appear only once, and the total size of the new values must not exceed 512 MiB.\nSending the request again after an internal error can apply the patches twice.\nReturns a single version for all the patches, and the new documents in the order of the request.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kvs"
+                ],
+                "summary": "Patch multiple keys",
+                "parameters": [
+                    {
+                        "description": "Keys to patch",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/endpoints.KVPatch"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Version assigned to the patches, and the new documents",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.VersionWithValues"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body, or user error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "A key does not match its expected version or precondition, or an operation does not fit, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request body over 1GB; the body is an object with a message field",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Retries exhausted; the request may be retried",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/kvs/patch/{keyspace}/{key}": {
+            "patch": {
+                "description": "Changes parts of the current value of one key, without sending it as a whole. The request body is a JSON array of\nbetween 1 and 1024 operations, which are applied in order: ` + "`" + `set` + "`" + `, ` + "`" + `remove` + "`" + ` and ` + "`" + `increment` + "`" + `.\nIt is not JSON Patch (RFC 6902): the operations are different, and the paths are those of jqf filters, e.g. ` + "`" + `orders[0].price` + "`" + `.\nA key that does not exist starts from ` + "`" + `{}` + "`" + `.\nAn operation that does not fit the current value, such as an increment of a string, fails with 412 and nothing is written.\nThe expiry cannot be changed: an existing key keeps the one it has, and a new key never expires.\nSending the request again after an internal error can apply the patch twice.\nReturns the new version and the new document of the key.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kvs"
+                ],
+                "summary": "Patch a single key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Keyspace containing the key",
+                        "name": "keyspace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Key to patch",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Only patch if the key's current version equals this value; 0 means the key must not exist",
+                        "name": "expect-version",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "jqf filter expression (URL-encoded), only patch if the key's current value matches it. Cannot be combined with expect-version",
+                        "name": "expect-precondition",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Operations to apply",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/endpoints.PatchOp"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Version assigned to the key, and its new document",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.VersionWithValues"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameter or body, or user error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "412": {
+                        "description": "The key does not match expect-version or expect-precondition, or an operation does not fit, nothing was written",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request body over 1GB; the body is an object with a message field",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Retries exhausted; the request may be retried",
+                        "schema": {
+                            "$ref": "#/definitions/endpoints.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/kvs/set": {
             "put": {
                 "description": "Creates, updates or deletes one or more keys across one or more keyspaces in a single call.\nThe request body is a JSON array; each item names a keyspace and key and carries its own value,\ndeletion flag, expected version, expected precondition and expiry.\nAn object ` + "`" + `{\"morodb_internal\": true, \"type\": \"write_timestamp\"}` + "`" + ` inside a value (not the whole value)\nis replaced by the time of the write, as an RFC3339 string in UTC.\nAt least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.\nAt most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.\nWith X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.\nReturns a single version for the whole write.\nBoth PUT and POST are accepted.",
@@ -1257,7 +1424,7 @@ const docTemplate = `{
         },
         "/kvs/transact": {
             "put": {
-                "description": "Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks and the writes are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nAt least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates, patches or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks, the writes and the patches are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nThe patches have the same operations as those of /kvs/patch, and are applied after the checks. If one does not fit the current value, nothing is written. They cannot change the expiry: an existing key keeps the one it has, and a new key never expires.\nAt least one check, and one write or patch, are required. At most 10240 different keys can be checked or patched, and the total size of the new values must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes and patches.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1270,30 +1437,37 @@ const docTemplate = `{
                 "summary": "Write keys only if every check holds",
                 "parameters": [
                     {
-                        "description": "Checks and writes",
+                        "description": "Checks, writes and patches",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/endpoints.Transaction"
                         }
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also return the new documents: those of the writes that are not deletes, then those of the patches",
+                        "name": "X-RETURN-VALUES",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Version assigned to the writes",
+                        "description": "Version assigned to the writes and patches",
                         "schema": {
-                            "$ref": "#/definitions/endpoints.SetVersion"
+                            "$ref": "#/definitions/endpoints.VersionWithValues"
                         }
                     },
                     "400": {
-                        "description": "Invalid request body, or user error",
+                        "description": "Invalid request body or header, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
                         }
                     },
                     "412": {
-                        "description": "A check does not hold, nothing was written",
+                        "description": "A check does not hold, or a patch does not fit, nothing was written",
                         "schema": {
                             "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
@@ -1322,7 +1496,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates, updates or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks and the writes are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nAt least one check and one write are required. There can be at most 10240 checks, and the total size of the writes must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes.\nBoth PUT and POST are accepted.",
+                "description": "Creates, updates, patches or deletes one or more keys across one or more keyspaces, only if every check holds.\nA check can be about any key, also one that is not written, and has exactly one condition:\nthe version of the key (0 means that it must not exist), a jqf filter that its value must match, or that it exists.\nThe checks, the writes and the patches are atomic: nothing can be written in between, by any instance.\nIf any check does not hold, nothing is written and every check that failed is returned.\nThe patches have the same operations as those of /kvs/patch, and are applied after the checks. If one does not fit the current value, nothing is written. They cannot change the expiry: an existing key keeps the one it has, and a new key never expires.\nAt least one check, and one write or patch, are required. At most 10240 different keys can be checked or patched, and the total size of the new values must not exceed 512 MiB.\nA key that is only checked keeps its version and expiry.\nReturns a single version for all the writes and patches.\nBoth PUT and POST are accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1335,30 +1509,37 @@ const docTemplate = `{
                 "summary": "Write keys only if every check holds",
                 "parameters": [
                     {
-                        "description": "Checks and writes",
+                        "description": "Checks, writes and patches",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/endpoints.Transaction"
                         }
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also return the new documents: those of the writes that are not deletes, then those of the patches",
+                        "name": "X-RETURN-VALUES",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Version assigned to the writes",
+                        "description": "Version assigned to the writes and patches",
                         "schema": {
-                            "$ref": "#/definitions/endpoints.SetVersion"
+                            "$ref": "#/definitions/endpoints.VersionWithValues"
                         }
                     },
                     "400": {
-                        "description": "Invalid request body, or user error",
+                        "description": "Invalid request body or header, or user error",
                         "schema": {
                             "$ref": "#/definitions/endpoints.ErrorResponse"
                         }
                     },
                     "412": {
-                        "description": "A check does not hold, nothing was written",
+                        "description": "A check does not hold, or a patch does not fit, nothing was written",
                         "schema": {
                             "$ref": "#/definitions/endpoints.PreconditionFailedResponse"
                         }
@@ -1817,6 +1998,60 @@ const docTemplate = `{
                 }
             }
         },
+        "endpoints.KVPatch": {
+            "type": "object",
+            "required": [
+                "key",
+                "keyspace",
+                "ops"
+            ],
+            "properties": {
+                "expected_precondition": {
+                    "description": "jqf filter expression, only patch if the value before the patch matches it.\nA key that does not exist never matches. Cannot be combined with expected_version.",
+                    "type": "string"
+                },
+                "expected_version": {
+                    "description": "Only patch if the current version equals this value. 0 means that the key must not exist.",
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "keyspace": {
+                    "type": "string"
+                },
+                "ops": {
+                    "description": "Between 1 and 1024, applied in order. They start from {} when the key does not exist",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.PatchOp"
+                    }
+                }
+            }
+        },
+        "endpoints.KVPatchWrite": {
+            "type": "object",
+            "required": [
+                "key",
+                "keyspace",
+                "ops"
+            ],
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "keyspace": {
+                    "type": "string"
+                },
+                "ops": {
+                    "description": "Between 1 and 1024, applied in order. They start from {} when the key does not exist",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.PatchOp"
+                    }
+                }
+            }
+        },
         "endpoints.KVSet": {
             "type": "object",
             "required": [
@@ -2017,6 +2252,32 @@ const docTemplate = `{
                 }
             }
         },
+        "endpoints.PatchOp": {
+            "type": "object",
+            "required": [
+                "op",
+                "path"
+            ],
+            "properties": {
+                "op": {
+                    "description": "set: sets a field or an array element, with any missing parents. A parent of another type is replaced.\nremove: removes a field or an array element, and does nothing when it is missing.\nincrement: adds to a number. A missing one is created with the amount, any other type fails.",
+                    "type": "string",
+                    "enum": [
+                        "set",
+                        "remove",
+                        "increment"
+                    ]
+                },
+                "path": {
+                    "description": "jqf path without fan-out, such as orders[0].price. A name with special characters must be quoted.",
+                    "type": "string"
+                },
+                "value": {
+                    "description": "Any JSON value, a number for increment. Required, except for remove, which ignores it.\nAn object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} is replaced by the time of the write.",
+                    "type": "object"
+                }
+            }
+        },
         "endpoints.PreconditionFailedResponse": {
             "type": "object",
             "required": [
@@ -2123,8 +2384,7 @@ const docTemplate = `{
         "endpoints.Transaction": {
             "type": "object",
             "required": [
-                "checks",
-                "writes"
+                "checks"
             ],
             "properties": {
                 "checks": {
@@ -2134,12 +2394,37 @@ const docTemplate = `{
                         "$ref": "#/definitions/endpoints.KVCheck"
                     }
                 },
+                "patches": {
+                    "description": "A key may appear only once, and not also in writes. Can include keys that are also in checks",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.KVPatchWrite"
+                    }
+                },
                 "writes": {
-                    "description": "At least one, a key may appear only once. Can include keys that are also in checks",
+                    "description": "A key may appear only once. Can include keys that are also in checks. At least one write or patch is required",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/endpoints.KVWrite"
                     }
+                }
+            }
+        },
+        "endpoints.VersionWithValues": {
+            "type": "object",
+            "required": [
+                "version"
+            ],
+            "properties": {
+                "values": {
+                    "description": "The new documents as they were stored, for a transaction only with X-RETURN-VALUES. Missing when the time of the\nwrite is needed for them and could not be read. The write is stored in that case as well",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/endpoints.KVVersioned"
+                    }
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

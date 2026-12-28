@@ -70,6 +70,8 @@ var schemaOptions = &jsonschema.ForOptions{
 	TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 		// raw, so that numbers do not lose precision by going through float64
 		reflect.TypeFor[sonic.NoCopyRawMessage](): {Type: "object"},
+		// of any type
+		reflect.TypeFor[AnyValue](): {},
 		// recursive
 		reflect.TypeFor[Trace](): {Type: "object"},
 	},
@@ -96,14 +98,24 @@ func (t *tools) register(s *mcp.Server) error {
 			t.listKVs),
 		addTool(s, t, destructiveTool, "set_kvs",
 			"Create, overwrite or delete one or more keys, across one or more keyspaces. "+
-				"All changes are applied atomically, under the single returned version. Values are replaced as a whole, not merged.",
+				"All changes are applied atomically, under the single returned version. Values are replaced as a whole, not merged. "+
+				"Use patch_kvs to change only a part of a value.",
 			t.setKVs),
+		addTool(s, t, destructiveTool, "patch_kvs",
+			"Change parts of the values of one or more keys, without reading or sending them as a whole: "+
+				"set or remove a field or an array element, or add to a number. A key that does not exist starts from {}. "+
+				"The expiry cannot be changed: an existing key keeps the one it has, and a new key never expires. "+
+				"All patches are applied atomically, under the single returned version. "+
+				"The new documents are returned as a whole, which can be large. "+
+				"When an operation does not fit the current value nothing is written, and the error has every key that failed. "+
+				"Calling it again after an internal error can apply a patch twice.",
+			t.patchKVs),
 		addTool(s, t, destructiveTool, "transact_kvs",
-			"Create, overwrite or delete one or more keys, only if every check holds. "+
+			"Create, overwrite, patch or delete one or more keys, only if every check holds. "+
 				"The checks can be about any key, also ones that are not written. "+
-				"All writes are applied atomically, under the single returned version. When a check does not hold nothing is written, "+
+				"All writes and patches are applied atomically, under the single returned version. When a check does not hold nothing is written, "+
 				"and the error has every check that failed. "+
-				"Use set_kvs when there are no conditions, or only on the keys being written.",
+				"Use set_kvs or patch_kvs when there are no conditions, or only on the keys being written.",
 			t.transactKVs),
 		addTool(s, t, readTool, "explain_filter_kvs",
 			"Evaluate a filter against specific keys and return a trace of which conditions passed or failed. "+

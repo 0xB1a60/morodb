@@ -47,9 +47,9 @@ func TestGrpc_Set_MultipleKeyspaces(t *testing.T) {
 	value := `{"big":9007199254740993}`
 	existing := grpcSetKey(t, first, "existing", `{"n":1}`)
 	version := grpcSet(t, second,
-		&morodbv1.KVSet{Key: "new", Value: []byte(value)},
-		&morodbv1.KVSet{Key: "existing", Value: []byte(`{"n":2}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: existing}},
-		&morodbv1.KVSet{Keyspace: other, Key: "new", Value: []byte(`{"n":3}`)},
+		&morodbv1.KVSet{Key: "new", Change: &morodbv1.KVSet_Value{Value: []byte(value)}},
+		&morodbv1.KVSet{Key: "existing", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":2}`)}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: existing}},
+		&morodbv1.KVSet{Keyspace: other, Key: "new", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":3}`)}},
 	)
 	require.Greater(t, version, existing)
 
@@ -70,9 +70,9 @@ func TestGrpc_Set_VersionMismatch(t *testing.T) {
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	set := func(expected uint64, isDeleted bool) error {
-		kv := &morodbv1.KVSet{Keyspace: keyspaceName(t), Key: "key", IsDeleted: isDeleted, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: expected}}
+		kv := &morodbv1.KVSet{Keyspace: keyspaceName(t), Key: "key", Change: &morodbv1.KVSet_IsDeleted{IsDeleted: true}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: expected}}
 		if !isDeleted {
-			kv.Value = []byte(`{"n":2}`)
+			kv.Change = &morodbv1.KVSet_Value{Value: []byte(`{"n":2}`)}
 		}
 		_, err := second.SetKVs(t.Context(), &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{kv}})
 		return err
@@ -80,7 +80,7 @@ func TestGrpc_Set_VersionMismatch(t *testing.T) {
 
 	requireGrpcError(t, set(1, false), codes.FailedPrecondition, "does not exist")
 
-	created := grpcSet(t, first, &morodbv1.KVSet{Key: "key", Value: []byte(`{"n":1}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}})
+	created := grpcSet(t, first, &morodbv1.KVSet{Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}})
 	requireGrpcError(t, set(0, false), codes.FailedPrecondition, "already exists")
 
 	current := grpcSetKey(t, first, "key", `{"n":1}`)
@@ -108,9 +108,9 @@ func TestGrpc_Set_Atomic(t *testing.T) {
 
 	ks := keyspaceName(t)
 	values := []*morodbv1.KVSet{
-		{Keyspace: ks, Key: "new", Value: []byte(`{"n":2}`)},
-		{Keyspace: ks, Key: "removed", IsDeleted: true, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: removed}},
-		{Keyspace: ks, Key: "existing", Value: []byte(`{"n":2}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
+		{Keyspace: ks, Key: "new", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":2}`)}},
+		{Keyspace: ks, Key: "removed", Change: &morodbv1.KVSet_IsDeleted{IsDeleted: true}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: removed}},
+		{Keyspace: ks, Key: "existing", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":2}`)}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
 	}
 
 	// a single mismatch rejects all changes
@@ -138,7 +138,7 @@ func TestGrpc_Set_ConcurrentConditional(t *testing.T) {
 	requests := make([]*morodbv1.SetKVsRequest, 10)
 	for i := range requests {
 		requests[i] = &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{
-			{Keyspace: keyspaceName(t), Key: "key", Value: []byte(`{"n":1}`), Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
+			{Keyspace: keyspaceName(t), Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}},
 		}}
 	}
 	_, errs := grpcSetConcurrently(t, requests, newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance))
@@ -167,7 +167,7 @@ func TestGrpc_Set_Batch(t *testing.T) {
 		requests[i] = &morodbv1.SetKVsRequest{
 			Batch: true,
 			Values: []*morodbv1.KVSet{
-				{Keyspace: keyspaceName(t), Key: fmt.Sprintf("key%d", i), Value: []byte(`{"n":1}`)},
+				{Keyspace: keyspaceName(t), Key: fmt.Sprintf("key%d", i), Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}},
 			},
 		}
 	}
@@ -194,10 +194,10 @@ func TestGrpc_Set_ExpiresAt(t *testing.T) {
 	// the precision is in seconds, so the nanoseconds are dropped
 	expiresAt := time.Now().UTC().Add(time.Hour)
 	grpcSet(t, first,
-		&morodbv1.KVSet{Key: "never", Value: value},
-		&morodbv1.KVSet{Key: "past", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{ExpiresAt: timestamppb.New(time.Now().Add(-time.Hour))}},
-		&morodbv1.KVSet{Key: "time", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{ExpiresAt: timestamppb.New(expiresAt)}},
-		&morodbv1.KVSet{Key: "ttl", Value: value, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600}},
+		&morodbv1.KVSet{Key: "never", Change: &morodbv1.KVSet_Value{Value: value}},
+		&morodbv1.KVSet{Key: "past", Change: &morodbv1.KVSet_Value{Value: value}, Expires: &morodbv1.KVSet_ExpiresAt{ExpiresAt: timestamppb.New(time.Now().Add(-time.Hour))}},
+		&morodbv1.KVSet{Key: "time", Change: &morodbv1.KVSet_Value{Value: value}, Expires: &morodbv1.KVSet_ExpiresAt{ExpiresAt: timestamppb.New(expiresAt)}},
+		&morodbv1.KVSet{Key: "ttl", Change: &morodbv1.KVSet_Value{Value: value}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600}},
 	)
 
 	// all reads return the same expiry, and omit the expired key
@@ -236,7 +236,7 @@ func TestGrpc_Set_Expires(t *testing.T) {
 	t.Parallel()
 
 	grpcSet(t, newGrpcClient(t, firstInstance), &morodbv1.KVSet{
-		Key: "key", Value: []byte(`{"n":1}`), Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 2},
+		Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 2},
 	})
 
 	second := newGrpcClient(t, secondInstance)
@@ -267,7 +267,7 @@ func TestGrpc_Set_LargeValue(t *testing.T) {
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	value := toJson(t, map[string]any{"v": strings.Repeat("a", 15<<20)})
-	grpcSet(t, first, &morodbv1.KVSet{Key: "key", Value: value})
+	grpcSet(t, first, &morodbv1.KVSet{Key: "key", Change: &morodbv1.KVSet_Value{Value: value}})
 
 	// more than what a client accepts by default
 	req := &morodbv1.GetKVsRequest{Keys: grpcKeys(t, "key")}
@@ -281,7 +281,7 @@ func TestGrpc_Set_LargeValue(t *testing.T) {
 	require.True(t, bytes.Equal(value, res.GetValues()[0].GetValue()))
 
 	_, err = first.SetKVs(t.Context(), &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{
-		{Keyspace: keyspaceName(t), Key: "key", Value: toJson(t, map[string]any{"v": strings.Repeat("a", 16<<20)})},
+		{Keyspace: keyspaceName(t), Key: "key", Change: &morodbv1.KVSet_Value{Value: toJson(t, map[string]any{"v": strings.Repeat("a", 16<<20)})}},
 	}})
 	requireGrpcError(t, err, codes.InvalidArgument, "value too large")
 }
@@ -309,7 +309,7 @@ func TestGrpc_Set_ExpectedPrecondition(t *testing.T) {
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	set := func(value string, precondition string) error {
 		_, err := second.SetKVs(t.Context(), &morodbv1.SetKVsRequest{Values: []*morodbv1.KVSet{
-			{Keyspace: keyspaceName(t), Key: "key", Value: []byte(value), Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: precondition}},
+			{Keyspace: keyspaceName(t), Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(value)}, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: precondition}},
 		}})
 		return err
 	}

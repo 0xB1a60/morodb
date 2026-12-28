@@ -1217,7 +1217,7 @@ func BenchmarkTransact(b *testing.B) {
 		b.ReportAllocs()
 
 		for b.Loop() {
-			_, err := db.TransactKVs(b.Context(), checks, writes)
+			_, err := db.TransactKVs(b.Context(), checks, writes, nil)
 			requirePreconditionFailed(b, err)
 		}
 	})
@@ -1252,7 +1252,7 @@ func BenchmarkGetTransact(b *testing.B) {
 
 				set, err := firstDb.TransactKVs(b.Context(),
 					[]types.KVCheck{{Keyspace: key.Keyspace, Key: key.Key, ExpectedVersion: &version}},
-					[]types.KVWrite{{Keyspace: key.Keyspace, Key: key.Key, Value: tCase.Value}})
+					[]types.KVWrite{{Keyspace: key.Keyspace, Key: key.Key, Value: tCase.Value}}, nil)
 				require.NoError(b, err)
 				require.NotNil(b, set)
 			}

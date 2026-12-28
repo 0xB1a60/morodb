@@ -100,9 +100,33 @@ A value can have only one of them. If any key does not match, nothing in the set
 
 The check and the write are atomic: when anything else is written in between, the keys are read and checked again. Expiry and `within` are evaluated at the time of the check.
 
+### Partial updates
+
+`PatchKVs` changes parts of the current values. Each key has a list of operations, which are applied in order, so each one sees the result of those before it:
+
+- `set`: sets a field or an array element to any JSON value. Missing parents are created, and a parent of another type is replaced.
+- `remove`: removes a field or an array element. Nothing happens when it is missing.
+- `increment`: adds to a number, the amount can be negative. A missing number is created with the amount, any other type fails, also `null`.
+
+A path is a [JQF](#jqf-json-query-filter) path without fan-out, for example `orders[0].price`. An index can be at most the length of the array, which adds an element. The operations and the paths are not those of JSON Patch (RFC 6902).
+
+All the patches are stored under one version. When an operation does not fit the current value, nothing is written and every key that failed is reported, the same as for a condition that does not match.
+
+- A key that does not exist or has expired starts from `{}`.
+- The expiry cannot be changed: an existing key keeps the one it has, and a new key never expires. To change it, write the whole value with a set.
+- `ExpectedVersion` and `ExpectedPrecondition` work as in a set, and are checked against the value before the patch.
+- A patch that changes nothing still writes a new version.
+- Everything outside the changed paths keeps its exact text, including the order of the fields and the digits of the numbers.
+- Whole numbers are added exactly and must stay in the range of a signed 64-bit integer, otherwise the increment fails. With a fraction or an exponent they are added as 64-bit floating point numbers, with the usual rounding.
+- A path with a field name that the document has more than once fails.
+- The new documents are returned, while a transaction only returns them when asked to. When the time of the write is needed for them and cannot be read, they are left out, although the write is stored.
+- The changelog has the new documents as a whole, so a patch saves the read and sending the document from the client, but not storage.
+- It is slower than a set without conditions, as it always has to sync and read first. It cannot be batched.
+- When the reply of the object storage is lost, the outcome is unknown. Sending the patch again can then apply it twice, unless it has an `ExpectedVersion`.
+
 ### Transactions
 
-`TransactKVs` takes a list of checks and a list of writes, and stores all the writes under one version only if every check holds. A check can be about any key, whether or not it is written, and has exactly one condition:
+`TransactKVs` takes a list of checks, a list of writes and a list of patches, and stores all the writes and patches under one version only if every check holds. A key can be written or patched, not both. The patches are those of [partial updates](#partial-updates) without conditions, and are applied after the checks. A check can be about any key, whether or not it is written, and has exactly one condition:
 
 - `ExpectedVersion`: the key must have this version, `0` means that it must not exist.
 - `ExpectedPrecondition`: the current value must match a [JQF](#jqf-json-query-filter) filter. A key that does not exist or has expired never matches.
@@ -110,7 +134,7 @@ The check and the write are atomic: when anything else is written in between, th
 
 If any check does not hold, nothing is written and every check that failed is reported, with the current version of its key. This is final and is not retried.
 
-All writes to the database share one sequence of versions, and only one changelog can be stored as each version. The checks are evaluated at version N, and the writes are stored only if they become version N+1. So nothing was written in between, to any key and by any instance. When N+1 is already taken, the keys are read and checked again.
+All writes to the database share one sequence of versions, and only one changelog can be stored as each version. The checks are evaluated and the patches applied at version N, and the result is stored only if it becomes version N+1. So nothing was written in between, to any key and by any instance. When N+1 is already taken, the keys are read, checked and patched again.
 
 - A key that is only checked is not written: it keeps its version and expiry, and its watches receive nothing.
 - Any write to the database can cause a conflict, not only one to the checked keys.
@@ -233,17 +257,20 @@ During periods of high write activity, MinIO and Silo are preferred over alterna
 | Keyspace length | 1,024 bytes |
 | Key length | 10,240 bytes |
 | Value size | 16 MiB |
-| Total size of a single set, or of the writes of a transaction | 512 MiB |
+| Total size of the new values of a single set, patch or transaction | 512 MiB |
 | Keys in a single get, exist, explain or watch | 10,240 |
 | Keys with `ExpectedVersion` or `ExpectedPrecondition` in a single set | 10,240 |
-| Checks in a single transaction | 10,240 |
+| Keys in a single patch | 10,240 |
+| Keys that are checked or patched in a single transaction | 10,240 |
+| Operations on a key in a single patch or transaction | 1,024 |
+| Parts of the path of an operation, `orders[0].price` has 3 | 100 |
 | HTTP and gRPC request size | 1 GiB |
 | Keys in a single list page (HTTP) | 1,000 by default, `0` for no limit |
 | Keys in a single list page (gRPC) | no limit by default |
 | MCP request size | 64 MiB |
 | Keys in a single list page (MCP) | 100 by default, at most 1,000 |
 
-A set without `ExpectedVersion` and `ExpectedPrecondition` has no limit on the number of keys, only on its total size. With them the current values have to be read first, so the limit for reading keys applies. The same goes for the checks of a transaction, its writes are only limited by their total size.
+A set without `ExpectedVersion` and `ExpectedPrecondition` has no limit on the number of keys, only on its total size. With them the current values have to be read first, so the limit for reading keys applies. The same goes for patches and for the checks of a transaction, its writes are only limited by their total size.
 
 An MCP list page also ends once its values reach 1 MiB, as the results end up in the context of a model. A single value bigger than that is still returned.
 

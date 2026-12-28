@@ -121,49 +121,18 @@ func TestCompareAndSet(t *testing.T) {
 		Key:      uuid.NewString(),
 	}
 
-	// fails when the key has changed after it was read
-	increment := func(db Database) error {
-		kvs, err := db.GetKVs(t.Context(), []types.KVGet{key})
-		require.NoError(t, err)
-		require.True(t, len(kvs) == 1 || len(kvs) == 0)
-
-		// version 0 when the key does not exist
-		var currentValue, currentVersion uint64
-		if len(kvs) != 0 {
-			content := fromJson[map[string]uint64](t, kvs[0].Value)
-
-			currentValue = content["my_value"]
-			currentVersion = kvs[0].Version
-		}
-
-		currentValue++
-
-		_, err = db.SetKVs(t.Context(), []types.KVSet{
-			{
-				Keyspace: key.Keyspace,
-				Key:      key.Key,
-				Value: toJson(t, map[string]uint64{
-					"my_value": currentValue,
-				}),
-				ExpectedVersion: &currentVersion,
-			},
-		})
-		return err
-	}
-
 	var writeWG sync.WaitGroup
 	for _, db := range dbs {
 		for range 100 {
 			writeWG.Go(func() {
-				for {
-					err := increment(db)
-					if dbErr, ok := errors.AsType[*Error](err); ok && dbErr.IsPreconditionFailed() {
-						// another increment was first, read its value and try again
-						continue
-					}
-					require.NoError(t, err)
-					return
-				}
+				_, err := db.PatchKVs(t.Context(), []types.KVPatch{
+					{
+						Keyspace: key.Keyspace,
+						Key:      key.Key,
+						Ops:      []types.PatchOp{{Op: types.PatchIncrement, Path: "my_value", Value: types.JSON(`1`)}},
+					},
+				})
+				require.NoError(t, err)
 			})
 		}
 	}
@@ -199,7 +168,7 @@ func TestSet_InvalidValueIsUserError(t *testing.T) {
 
 	_, err = db.TransactKVs(t.Context(),
 		[]types.KVCheck{{Keyspace: "default", Key: "key", ExpectedVersion: new(uint64(0))}},
-		[]types.KVWrite{{Keyspace: "default", Key: "key", Value: invalidValue}})
+		[]types.KVWrite{{Keyspace: "default", Key: "key", Value: invalidValue}}, nil)
 	require.ErrorContains(t, err, "invalid value")
 	require.True(t, isUserErr(err), err)
 }

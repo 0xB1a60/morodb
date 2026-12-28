@@ -42,7 +42,8 @@ type Database interface {
 	ListKVs(ctx context.Context, keyspace string, opts ...ListKVOption) iter.Seq2[*types.KV, error]
 	WatchKVs(ctx context.Context, gf types.WatchFilter, opts ...WatchOption) (<-chan types.WatchResult, error)
 	SetKVs(ctx context.Context, values []types.KVSet, opts ...SetOption) (*SetResult, error)
-	TransactKVs(ctx context.Context, checks []types.KVCheck, writes []types.KVWrite) (*SetResult, error)
+	PatchKVs(ctx context.Context, patches []types.KVPatch) (*PatchResult, error)
+	TransactKVs(ctx context.Context, checks []types.KVCheck, writes []types.KVWrite, patches []types.KVPatchWrite, opts ...TransactOption) (*TransactResult, error)
 	ExplainFilterKVs(ctx context.Context, filter jqf.Filter, keys []types.KVGet, opts ...ExplainFilterOption) ([]types.TracedKV, error)
 
 	NewSnapshot(ctx context.Context) (*types.SnapshotRead, error)
