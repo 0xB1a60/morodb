@@ -1,6 +1,8 @@
 package endpoints
 
 import (
+	"context"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/0xB1a60/morodb/pkg/morodb"
@@ -8,15 +10,22 @@ import (
 
 type Endpoints struct {
 	db morodb.Database
+
+	// closed on shutdown, used to end the watches that otherwise never do
+	shutdownCh <-chan struct{}
 }
 
-func New(db morodb.Database) *Endpoints {
+func New(serverCtx context.Context, db morodb.Database) *Endpoints {
 	return &Endpoints{
-		db: db,
+		db:         db,
+		shutdownCh: serverCtx.Done(),
 	}
 }
 
 func (e *Endpoints) Register(router *echo.Echo) {
+	// not with a group, which would answer a wrong method with the status 404 instead of 405
+	router.Use(rejectInvalidQuery)
+
 	// keyspaces
 	router.GET("/keyspaces", e.listKeyspaces)
 

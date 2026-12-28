@@ -181,8 +181,9 @@ func addTool[In, Out any](s *mcp.Server, t *tools, kind toolKind, name string, d
 			metricAttrs = append(slices.Clip(attrs), attrErrorTypeTool)
 			span.SetAttributes(attrErrorTypeTool)
 
-			// user errors are the caller's fault, like a 4xx they do not mark the span as failed
-			if _, ok := errors.AsType[*morodb.Error](err); !ok {
+			// user errors are the caller's fault, like a 4xx they do not mark the span as failed.
+			// A call also fails when the client is gone
+			if _, ok := errors.AsType[*morodb.Error](err); !ok && ctx.Err() == nil {
 				slog.ErrorContext(ctx, "Internal error in mcp tool",
 					"tool", name,
 					"err", primitive.ReportSpan(span, err))

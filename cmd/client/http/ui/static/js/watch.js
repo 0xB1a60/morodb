@@ -122,14 +122,10 @@ async function start() {
   let lost = false;
   let resync = false; // the current values are sent again, as the missed changes are gone
   while (!signal.aborted) {
-    // a server that can't be reached fails sooner than this
-    const pending = setTimeout(() => setState('Waiting for first change'), 2000);
-    signal.addEventListener('abort', () => clearTimeout(pending), { once: true });
     try {
       await watch(options, {
         signal,
         onOpen: () => {
-          clearTimeout(pending);
           if (signal.aborted) return;
           if (resync) addGap('Reconnected. The missed changes are no longer available, so the current values follow. A watched key that is not among them was deleted.');
           else if (lost && options.snapshot) addGap('Reconnected. The changes made in the meantime follow.');
@@ -144,7 +140,6 @@ async function start() {
         onError: (text) => { if (!signal.aborted) addGap(`The server couldn't deliver a change: ${text}`); },
       });
     } catch (err) {
-      clearTimeout(pending);
       if (signal.aborted) return;
       if (err.status === 410 && options.snapshot) {
         options.snapshot = undefined;

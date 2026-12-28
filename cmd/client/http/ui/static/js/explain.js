@@ -16,14 +16,11 @@ const results = h('div', { className: 'side', hidden: true }, h('div', { classNa
 
 const badge = (pass) => (pass ? tag('Pass', 'ok') : tag('Fail', 'bad'));
 
-// the server marks differences between long strings with terminal colors
-const stripColors = (text) => text.replace(/\x1b\[\d+m/g, '');
-
 function renderTrace(trace) {
   return h('li', null,
     h('div', { className: 'row' }, badge(trace.pass), h('span', { className: 'mono' }, trace.label.replace(/^Filter: /, '')),
       // the first one repeats pass or fail
-      (trace.props ?? []).slice(1).map((prop) => h('span', { className: 'muted small' }, stripColors(prop)))),
+      trace.props.slice(1).map((prop) => h('span', { className: 'muted small' }, prop))),
     trace.children?.length ? h('ul', { className: 'trace' }, trace.children.map(renderTrace)) : null);
 }
 

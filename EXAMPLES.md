@@ -845,6 +845,8 @@ event: change
 data: {"keyspace":"users","key":"alice","value":{"name":"Alice","age":32},"version":7}
 ```
 
+A value that was stored with line breaks has a `data:` field for each line, which Server-Sent Events clients join again.
+
 A delete has `"is_deleted":true` and no value, `expires_at` is only present for keys that expire. A key that expires is sent as a delete, with the version it was last set at, only when specific keys are watched.
 
 Other targets:

@@ -130,7 +130,7 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 	// Maximum body size is 1GB as it is limited by the middleware
 	body, err := io.ReadAll(c.Request().Body)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	setOpts, err := setOptions(c)
@@ -187,7 +187,7 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 func (e *Endpoints) setFromBody(c *echo.Context) error {
 	var body []KVSet
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	setOpts, err := setOptions(c)
@@ -273,6 +273,10 @@ func setOptions(c *echo.Context) ([]morodb.SetOption, error) {
 
 func expectVersionFromQuery(c *echo.Context) (*uint64, error) {
 	const expectVersionQueryParam = "expect-version"
+	// an empty one is rejected, ignoring it would write without the condition
+	if c.QueryParams().Has(expectVersionQueryParam) && c.QueryParam(expectVersionQueryParam) == "" {
+		return nil, fmt.Errorf("%s must not be empty", expectVersionQueryParam)
+	}
 	return uint64QueryParam(c, expectVersionQueryParam)
 }
 
@@ -292,9 +296,14 @@ func expectPreconditionFromQuery(c *echo.Context) (*jqf.Filter, error) {
 
 func expireMarkerFromQuery(c *echo.Context) (*expiremarker.ExpireMarker, error) {
 	const expiresAtQueryParam = "expires-at"
-	param := c.QueryParam(expiresAtQueryParam)
-	if param == "" {
+	if !c.QueryParams().Has(expiresAtQueryParam) {
 		return nil, nil
+	}
+
+	param := c.QueryParam(expiresAtQueryParam)
+	// ignoring it would write a key that never expires
+	if param == "" {
+		return nil, fmt.Errorf("%s must not be empty", expiresAtQueryParam)
 	}
 
 	secondsRaw, ok := strings.CutPrefix(param, expiremarker.TTLMarker)

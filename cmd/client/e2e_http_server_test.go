@@ -2,8 +2,11 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 
@@ -88,6 +91,42 @@ func TestServer_HttpOnly(t *testing.T) {
 	} {
 		requireStatus(t, newEndpointRequest(t, endpoint, http.MethodGet, path, nil, nil), status)
 	}
+}
+
+// a watch never ends on its own, so it must not block the shutdown
+func TestServer_HttpShutdown(t *testing.T) {
+	t.Parallel()
+
+	container, endpoint, err := startApp(t.Context(), "http-shutdown", map[string]string{
+		"MORODB_OBJECT_STORAGE_BUCKET_NAME": "testbucket-http-shutdown",
+	})
+	testcontainers.CleanupContainer(t, container)
+	require.NoError(t, err)
+
+	sse := newEndpointRequest(t, endpoint, http.MethodGet, "/kvs/watch/default", nil, nil)
+	requireStatus(t, sse, http.StatusOK)
+
+	conn, _, err := websocket.Dial(t.Context(), strings.Replace(endpoint, "http", "ws", 1)+"/kvs/watch/default", nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.CloseNow() }()
+
+	closed := make(chan error, 1)
+	go func() {
+		_, _, readErr := conn.Read(t.Context())
+		closed <- readErr
+	}()
+
+	// less than the graceful timeout of the server
+	start := time.Now()
+	require.NoError(t, container.Stop(t.Context(), new(time.Minute)))
+	require.Less(t, time.Since(start), 12*time.Second)
+
+	require.Empty(t, dumpBody(t, sse))
+	require.Equal(t, websocket.StatusGoingAway, websocket.CloseStatus(<-closed))
+
+	state, err := container.State(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, state.ExitCode)
 }
 
 // mcp is served by the HTTP server, so it cannot be enabled without it

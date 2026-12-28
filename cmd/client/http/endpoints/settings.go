@@ -71,7 +71,7 @@ type ChangeSettingsResult struct {
 func (e *Endpoints) changeSettings(c *echo.Context) error {
 	var cs ChangeSettings
 	if err := c.Bind(&cs); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	opts := make([]morodb.SettingsChangeOption, 0)

@@ -81,7 +81,7 @@ type Transaction struct {
 func (e *Endpoints) transact(c *echo.Context) error {
 	var body Transaction
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	checks := make([]types.KVCheck, 0, len(body.Checks))

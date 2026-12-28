@@ -1,7 +1,9 @@
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
   for (const [name, value] of Object.entries(props ?? {})) {
-    if (value === undefined || value === null || value === false) continue;
+    if (value === undefined || value === null) continue;
+    // a property that is true unless it is set, such as spellcheck, can be turned off
+    if (value === false && typeof el[name] !== 'boolean') continue;
     if (name.startsWith('on')) el.addEventListener(name.slice(2), value);
     else if (name in el && name !== 'list') el[name] = value;
     else el.setAttribute(name, value === true ? '' : value);

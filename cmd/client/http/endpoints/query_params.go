@@ -2,6 +2,8 @@ package endpoints
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +14,17 @@ import (
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
+
+// rejectInvalidQuery fails a request whose query cannot be parsed. The parameters that cannot be are otherwise ignored,
+// so a write would lose its condition, and a watch of specific keys would become a watch of everything
+func rejectInvalidQuery(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		if _, err := url.ParseQuery(c.Request().URL.RawQuery); err != nil {
+			return c.JSON(http.StatusBadRequest, errorBody(fmt.Errorf("parsing query: %w", err)))
+		}
+		return next(c)
+	}
+}
 
 func boolQueryParam(c *echo.Context, key string) (bool, error) {
 	return parseBool(key, c.QueryParam(key))

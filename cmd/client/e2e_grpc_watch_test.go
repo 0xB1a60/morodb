@@ -172,8 +172,9 @@ func TestGrpc_Watch_KeyExpires(t *testing.T) {
 	t.Parallel()
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
+	// long enough for the watch to start before the key expires, as nothing is sent for one that already has
 	version := grpcSet(t, second, &morodbv1.KVSet{
-		Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5},
+		Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 20},
 	})
 
 	// expires without being changed after the watch has started
@@ -219,13 +220,13 @@ func TestGrpc_Watch_SlowClient(t *testing.T) {
 	w := newGrpcWatch(t, morodbv1.NewMoroDBClient(conn), watchKeyspaceRequest(t))
 
 	// nothing is read while more changes are written than the connection can hold,
-	// all of them sooner than the send timeout (5s), so the watch is dropped by the watcher and not by the timeout
+	// all of them sooner than the send timeout, so the watch is dropped by the watcher and not by the timeout
 	start := time.Now()
 	value := fmt.Sprintf(`{"v":"%s"}`, strings.Repeat("a", 2<<20))
 	for i := range 20 {
 		grpcSetKey(t, client, fmt.Sprintf("key%d", i), value)
 	}
-	require.Less(t, time.Since(start), 5*time.Second, "the changes were written slower than the send timeout")
+	require.Less(t, time.Since(start), sendTimeout, "the changes were written slower than the send timeout")
 
 	for {
 		_, err = w.stream.Recv()

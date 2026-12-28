@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bytedance/sonic"
@@ -139,7 +140,7 @@ func (e *Endpoints) getFromQueryParams(c *echo.Context) error {
 func (e *Endpoints) getMultiKeyspace(c *echo.Context) error {
 	var body []KVGet
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	kvGets := toKVGets(body)
@@ -180,7 +181,21 @@ func writeETag(c *echo.Context, kvs []types.KV) bool {
 	c.Response().Header().Set(eTagHeader, etag)
 
 	const ifNoneMatchHeader = "If-None-Match"
-	return c.Request().Header.Get(ifNoneMatchHeader) == etag
+	return matchesETag(c.Request().Header.Values(ifNoneMatchHeader), etag)
+}
+
+// matchesETag reports whether If-None-Match has the ETag. It can be a list, * matches everything, and a proxy that
+// compresses the response makes the ETag a weak one, which still matches
+func matchesETag(ifNoneMatch []string, etag string) bool {
+	for _, header := range ifNoneMatch {
+		for item := range strings.SplitSeq(header, ",") {
+			item = strings.TrimSpace(item)
+			if item == "*" || strings.TrimPrefix(item, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // encodeEtag returns a strong ETag of the keys and versions of kvs: 16 hex chars, quoted as RFC 9110 requires.

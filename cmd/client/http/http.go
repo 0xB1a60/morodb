@@ -70,7 +70,7 @@ func Serve(ctx context.Context, cfg Config, db morodb.Database) error {
 	e.GET("/readyz", readinessHandler)
 	e.GET("/healthz", livenessHandler)
 
-	endpoints.New(db).Register(e)
+	endpoints.New(ctx, db).Register(e)
 
 	if cfg.McpEnabled {
 		if err := mcp.Register(e, cfg.Version, db); err != nil {
@@ -84,13 +84,27 @@ func Serve(ctx context.Context, cfg Config, db morodb.Database) error {
 		}
 	}
 
-	const gracefulTimeout = 15 * time.Second
-	sc := echo.StartConfig{
-		Address:         fmt.Sprintf(":%d", cfg.Port),
+	return startConfig(cfg.Port).Start(ctx, e)
+}
+
+func startConfig(port int) echo.StartConfig {
+	const (
+		gracefulTimeout = 15 * time.Second
+		headerTimeout   = 30 * time.Second
+		idleTimeout     = 30 * time.Second
+	)
+	return echo.StartConfig{
+		Address:         fmt.Sprintf(":%d", port),
 		GracefulTimeout: gracefulTimeout,
 		HideBanner:      true,
+		BeforeServeFunc: func(s *http.Server) error {
+			// echo limits the time to read a whole request, which fails large bodies on a slow connection
+			s.ReadTimeout = 0
+			s.ReadHeaderTimeout = headerTimeout
+			s.IdleTimeout = idleTimeout
+			return nil
+		},
 	}
-	return sc.Start(ctx, e)
 }
 
 // readinessHandler godoc
