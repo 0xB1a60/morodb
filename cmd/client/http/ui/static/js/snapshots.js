@@ -2,7 +2,7 @@ import { releaseFreeze } from './api.js';
 import { button, field, h, message, view } from './dom.js';
 import { register } from './router.js';
 
-const id = h('input', { className: 'mono', placeholder: '6b0f3c1e-92d4-4f0a-8a57-1d2c9be07741' });
+const id = h('input', { className: 'mono', placeholder: 'X-SNAPSHOT-FROZEN-ID of a list response' });
 const result = message();
 
 async function release() {

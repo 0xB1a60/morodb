@@ -49,6 +49,7 @@ type WatchSnapshot struct {
 //	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
 //	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  A value that was stored with line breaks has a `data:` field for each line, which SSE clients join again.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  The stream is then closed, as the changes after the last received one can be missed.
@@ -100,6 +101,7 @@ func (e *Endpoints) watchKeyspace(c *echo.Context) error {
 //	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
 //	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  A value that was stored with line breaks has a `data:` field for each line, which SSE clients join again.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  The stream is then closed, as the changes after the last received one can be missed.
@@ -159,6 +161,7 @@ func (e *Endpoints) watchKey(c *echo.Context) error {
 //	@Description  a Connection header that contains upgrade), the connection is upgraded and each change is sent as a text message
 //	@Description  containing a JSON array of WatchKV objects. Otherwise the response is a Server-Sent Events stream.
 //	@Description  In the SSE stream, each changed key is sent as its own event with `event: change` and a WatchKV JSON object as data.
+//	@Description  A value that was stored with line breaks has a `data:` field for each line, which SSE clients join again.
 //	@Description  If a change cannot be delivered, SSE clients get an `event: internal_error` event with the error text as data,
 //	@Description  and WebSocket clients get a text message containing an ErrorResponse object instead of an array.
 //	@Description  The stream is then closed, as the changes after the last received one can be missed.
@@ -257,17 +260,23 @@ func (e *Endpoints) watchWebsocket(c *echo.Context, filter types.WatchFilter, op
 
 	ctx := conn.CloseRead(watchCtx)
 
-	closeFunc := func() {
-		if err := conn.Close(websocket.StatusNormalClosure, "normal close"); err != nil {
+	closeWith := func(code websocket.StatusCode, reason string) {
+		if err := conn.Close(code, reason); err != nil {
 			if !isWebSocketExpectedDisconnect(err) {
 				c.Logger().DebugContext(ctx, "err closing websocket connection",
 					"err", err)
 			}
 		}
 	}
+	closeFunc := func() {
+		closeWith(websocket.StatusNormalClosure, "normal close")
+	}
 
 	for {
 		select {
+		case <-e.shutdownCh:
+			closeWith(websocket.StatusGoingAway, "server is shutting down")
+			return nil
 		case <-ctx.Done():
 			closeFunc()
 			return nil // return nil so the connection is not "hijacked"
@@ -279,8 +288,11 @@ func (e *Endpoints) watchWebsocket(c *echo.Context, filter types.WatchFilter, op
 
 			payloads, err := websocketPayloads(change)
 			if err != nil {
-				c.Logger().ErrorContext(ctx, "err receiving change",
-					"err", err)
+				// a slow client is not a problem of the server
+				if !errors.Is(err, morodb.ErrCannotKeepUp) {
+					c.Logger().ErrorContext(ctx, "err receiving change",
+						"err", err)
+				}
 				payloads = []any{errorBody(err)}
 			}
 
@@ -382,8 +394,14 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
+	// lets the client know that the watch is active, as there may be no changes for a long time
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
 	for {
 		select {
+		case <-e.shutdownCh:
+			return nil
 		case <-ctx.Done():
 			return nil
 		case change, open := <-watchCh:
@@ -392,7 +410,7 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 			}
 
 			if errors.Is(change.Err, morodb.ErrCannotKeepUp) {
-				if _, err := fmt.Fprint(w, "event: unavailable\ndata: the client is too slow\n\n"); err != nil {
+				if _, err := fmt.Fprint(w, formatEvent("unavailable", "the client is too slow")); err != nil {
 					c.Logger().DebugContext(ctx, "write unavailable event",
 						"err", err)
 					return nil
@@ -406,7 +424,7 @@ func (e *Endpoints) watchSSE(c *echo.Context, filter types.WatchFilter, opts []m
 				c.Logger().ErrorContext(ctx, "err formatting event",
 					"err", err)
 
-				if _, writeErr := fmt.Fprint(w, formatEventError(err)); writeErr != nil {
+				if _, writeErr := fmt.Fprint(w, formatEvent("internal_error", err.Error())); writeErr != nil {
 					c.Logger().DebugContext(ctx, "write error event",
 						"err", writeErr)
 					return nil
@@ -439,7 +457,7 @@ func formatServerSentEvent(change types.WatchResult) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		changes = append(changes, fmt.Sprintf("event: change\ndata: %s\n\n", data))
+		changes = append(changes, formatEvent("change", data))
 	}
 
 	// after the values: a client that disconnects before it receives them again
@@ -448,13 +466,16 @@ func formatServerSentEvent(change types.WatchResult) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("encoding snapshot: %w", err)
 		}
-		changes = append(changes, fmt.Sprintf("event: snapshot\ndata: %s\n\n", snapshot))
+		changes = append(changes, formatEvent("snapshot", snapshot))
 	}
 	return changes, nil
 }
 
-func formatEventError(err error) string {
-	return fmt.Sprintf("event: internal_error\ndata: %v\n\n", err)
+// a line break ends a field of an event, so every line of the data is a field of its own. Clients join them with "\n"
+var eventDataLines = strings.NewReplacer("\r\n", "\ndata: ", "\n", "\ndata: ", "\r", "\ndata: ")
+
+func formatEvent(name string, data string) string {
+	return fmt.Sprintf("event: %s\ndata: %s\n\n", name, eventDataLines.Replace(data))
 }
 
 func isWebSocketRequest(c *echo.Context) bool {

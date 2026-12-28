@@ -2,6 +2,7 @@ package endpoints
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bytedance/sonic"
@@ -115,7 +116,7 @@ func (e *Endpoints) explainFilterFromQueryParams(c *echo.Context) error {
 func (e *Endpoints) explainFilterMultiKeyspace(c *echo.Context) error {
 	var body []KVGet
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	return e.explainFilter(c, toKVGets(body), false)
@@ -183,7 +184,10 @@ func convertTrace(original jqf.Trace) Trace {
 	return Trace{
 		Label: original.Label,
 		Pass:  original.Pass,
-		Props: original.Props,
+		Props: lo.Map(original.Props, func(item string, _ int) string {
+			// a shown part of a value is not always valid UTF-8, which JSON requires
+			return strings.ToValidUTF8(jqf.StripColors(item), "\uFFFD")
+		}),
 		Children: lo.Map(original.Children, func(item jqf.Trace, _ int) Trace {
 			return convertTrace(item)
 		}),

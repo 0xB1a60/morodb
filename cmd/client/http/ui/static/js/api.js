@@ -100,7 +100,7 @@ export const getSettings = async () => (await request('GET', 'database/settings'
 export const setSettings = async (changes) =>
   (await request('PATCH', 'database/settings', { body: JSON.stringify(changes) })).json();
 
-// watch calls onOpen when the server answers, which it only does with the first change.
+// watch calls onOpen once the watch is active.
 // onSnapshot gets what to resume the watch from, after the changes it includes, only when keys are watched
 export async function watch({ keyspace, keys, filter, includeInitial, snapshot }, { signal, onOpen, onChange, onSnapshot, onError }) {
   const url = new URL(keyspace === undefined ? 'kvs/watch' : `kvs/watch/${pathParam(keyspace, 'keyspace')}`, root);
@@ -117,7 +117,6 @@ export async function watch({ keyspace, keys, filter, includeInitial, snapshot }
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
-  // an empty line ends an event, unless the value itself contains one
   let searchFrom = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -126,24 +125,18 @@ export async function watch({ keyspace, keys, filter, includeInitial, snapshot }
 
     let end;
     while ((end = buffer.indexOf('\n\n', searchFrom)) !== -1) {
-      const block = buffer.slice(0, end);
-      const [, event, data] = /^event: (.*)\ndata: ([^]*)$/.exec(block) ?? [];
-      if (event === 'change') {
-        let kv;
-        try {
-          kv = parseKV(data);
-        } catch {
-          searchFrom = end + 2; // the empty line is inside the value, the event goes on
-          continue;
-        }
-        onChange(kv);
-      } else if (event === 'snapshot') onSnapshot(data);
-      else onError(data ?? block);
+      const [name, ...lines] = buffer.slice(0, end).split('\n');
+      const event = name.replace(/^event: /, '');
+      // a value with line breaks has a data field for every line
+      const data = lines.map((line) => line.replace(/^data: /, '')).join('\n');
+      if (event === 'change') onChange(parseKV(data));
+      else if (event === 'snapshot') onSnapshot(data);
+      else onError(data);
       buffer = buffer.slice(end + 2);
       searchFrom = 0;
     }
 
-    // the next chunk can start with the second half of an empty line
+    // the next chunk can start with the second half of the empty line that ends an event
     searchFrom = Math.max(0, buffer.length - 1);
   }
 }

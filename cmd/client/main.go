@@ -124,6 +124,8 @@ func main() {
 	}
 
 	context.AfterFunc(ctx, func() {
+		// stops catching the signals, so that the next one ends the process
+		cancelFunc()
 		slog.InfoContext(ctx, "shutting down gracefully, press Ctrl+C to force")
 	})
 
@@ -164,48 +166,63 @@ func main() {
 	// a server can also fail on its own, what still uses the context must stop in that case as well
 	cancelFunc()
 
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		if err := shutdownTracingExporter(context.Background()); err != nil {
-			slog.Error("error shutting down tracer",
-				"err", err)
-		}
-	})
+	const (
+		databaseTimeout  = 20 * time.Second
+		telemetryTimeout = 10 * time.Second
+	)
 
-	wg.Go(func() {
-		if err := shutdownMetricsExporter(context.Background()); err != nil {
-			slog.Error("error shutting down metrics",
-				"err", err)
-		}
-	})
-
-	wg.Go(func() {
-		if err := shutdownLogExporter(context.Background()); err != nil {
-			slog.Error("error shutting down log exporter",
-				"err", err)
-		}
-	})
-
-	wg.Go(func() {
-		if err := db.Close(context.Background()); err != nil {
+	waitAtMost(databaseTimeout, func(ctx context.Context) {
+		if err := db.Close(ctx); err != nil {
 			slog.Error("error shutting down database",
 				"err", err)
 		}
 	})
 
-	allDone := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(allDone)
-	}()
+	// after the database, whose logs, metrics and traces of closing would otherwise be lost
+	waitAtMost(telemetryTimeout, func(ctx context.Context) {
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := shutdownTracingExporter(ctx); err != nil {
+				slog.Error("error shutting down tracer",
+					"err", err)
+			}
+		})
 
-	select {
-	case <-time.After(30 * time.Second):
-	case <-allDone:
-	}
+		wg.Go(func() {
+			if err := shutdownMetricsExporter(ctx); err != nil {
+				slog.Error("error shutting down metrics",
+					"err", err)
+			}
+		})
+
+		wg.Go(func() {
+			if err := shutdownLogExporter(ctx); err != nil {
+				slog.Error("error shutting down log exporter",
+					"err", err)
+			}
+		})
+		wg.Wait()
+	})
 
 	if serveErr != nil {
 		os.Exit(1) //nolint:gocritic // cancelFunc is already called above
+	}
+}
+
+// waitAtMost returns when the function does or when the timeout has passed, as not everything stops with the context
+func waitAtMost(timeout time.Duration, fn func(ctx context.Context)) {
+	ctx, cancelFunc := context.WithTimeout(context.Background(), timeout)
+	defer cancelFunc()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(ctx)
+	}()
+
+	select {
+	case <-ctx.Done():
+	case <-done:
 	}
 }
 

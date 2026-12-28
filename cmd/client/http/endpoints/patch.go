@@ -96,7 +96,7 @@ func (e *Endpoints) patchKey(c *echo.Context) error {
 	// only the body: Bind would also look at the path and query parameters
 	var ops []PatchOp
 	if err = echo.BindBody(c, &ops); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	return e.patch(c, []types.KVPatch{
@@ -137,7 +137,7 @@ func (e *Endpoints) patchKey(c *echo.Context) error {
 func (e *Endpoints) patchFromBody(c *echo.Context) error {
 	var body []KVPatch
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	patches := make([]types.KVPatch, 0, len(body))

@@ -42,6 +42,12 @@ var (
 	dockerNetworkName string
 )
 
+// startupTimeout is generous, as several instances are built and started while the other tests run
+const startupTimeout = 2 * time.Minute
+
+// sendTimeout is the one of the watchers of all instances
+const sendTimeout = time.Minute
+
 type serverInstance int
 
 const (
@@ -93,7 +99,7 @@ func TestMain(m *testing.M) {
 			"MINIO_ROOT_USER":     "minioadmin",
 			"MINIO_ROOT_PASSWORD": "minioadmin",
 		},
-		WaitingFor: wait.ForListeningPort("9000/tcp").WithStartupTimeout(15 * time.Second),
+		WaitingFor: wait.ForListeningPort("9000/tcp").WithStartupTimeout(startupTimeout),
 	}
 
 	if currentConfig.ShowSiloLogs {
@@ -196,13 +202,15 @@ func startApp(ctx context.Context, name string, envOverrides map[string]string) 
 		"MORODB_OBJECT_STORAGE_USE_PATH_STYLE":    "true",
 		"MORODB_LOG_LEVEL":                        "debug",
 		"MORODB_SET_RETRY_ATTEMPTS":               "100000",
+		// a slow client must be dropped for having too many changes waiting, however long it takes to write them
+		"MORODB_WATCHER_SEND_TIMEOUT": sendTimeout.String(),
 	}
 	maps.Copy(appEnv, envOverrides)
 
-	var waitingFor wait.Strategy = wait.ForHTTP("/readyz").WithPort("8080/tcp").WithStartupTimeout(15 * time.Second)
+	var waitingFor wait.Strategy = wait.ForHTTP("/readyz").WithPort("8080/tcp").WithStartupTimeout(startupTimeout)
 	if appEnv["MORODB_HTTP_ENABLED"] == "false" {
 		// the image has no shell for the internal check
-		waitingFor = wait.ForListeningPort("50051/tcp").SkipInternalCheck().WithStartupTimeout(15 * time.Second)
+		waitingFor = wait.ForListeningPort("50051/tcp").SkipInternalCheck().WithStartupTimeout(startupTimeout)
 	}
 
 	// testcontainers closes a streamed build context as soon as the daemon responds,

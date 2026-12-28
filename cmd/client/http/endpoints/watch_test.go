@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,6 +25,8 @@ type watchDb struct {
 
 	results []types.WatchResult
 	err     error
+	// keeps the watch open after the results
+	stayOpen bool
 
 	cfg morodb.WatchConfig
 }
@@ -38,15 +41,22 @@ func (d *watchDb) WatchKVs(_ context.Context, _ types.WatchFilter, opts ...morod
 	for _, result := range d.results {
 		ch <- result
 	}
-	close(ch)
+	if !d.stayOpen {
+		close(ch)
+	}
 	return ch, nil
 }
 
 func serve(t *testing.T, db *watchDb) string {
 	t.Helper()
+	return serveUntil(t, t.Context(), db)
+}
+
+func serveUntil(t *testing.T, serverCtx context.Context, db *watchDb) string {
+	t.Helper()
 
 	e := echo.New()
-	New(db).Register(e)
+	New(serverCtx, db).Register(e)
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return server.URL + "/kvs/watch/default/key"
@@ -184,4 +194,99 @@ func TestWatch_SnapshotErrors(t *testing.T) {
 	status, body = getSSE(t, serve(t, &watchDb{}), map[string]string{"X-SNAPSHOT": "unknown"})
 	require.Equal(t, http.StatusBadRequest, status)
 	require.Contains(t, body, "parsing X-SNAPSHOT header: invalid snapshot")
+}
+
+func TestWatch_EndsOnShutdown(t *testing.T) {
+	t.Parallel()
+
+	t.Run("sse", func(t *testing.T) {
+		t.Parallel()
+
+		serverCtx, shutdown := context.WithCancel(t.Context())
+		url := serveUntil(t, serverCtx, &watchDb{stayOpen: true})
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		require.NoError(t, err)
+		res, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+
+		shutdown()
+		_, err = io.ReadAll(res.Body)
+		require.NoError(t, err)
+	})
+
+	t.Run("websocket", func(t *testing.T) {
+		t.Parallel()
+
+		serverCtx, shutdown := context.WithCancel(t.Context())
+		url := serveUntil(t, serverCtx, &watchDb{stayOpen: true})
+
+		conn, _, err := dialWebsocket(t, url, nil)
+		require.NoError(t, err)
+
+		shutdown()
+		_, _, err = conn.Read(t.Context())
+		require.Equal(t, websocket.StatusGoingAway, websocket.CloseStatus(err))
+	})
+}
+
+// a raw line break in the data would end the event early
+func TestWatch_LineBreaksInEvents(t *testing.T) {
+	t.Parallel()
+
+	_, body := getSSE(t, serve(t, &watchDb{results: []types.WatchResult{
+		{Values: []types.WatchedKV{{Keyspace: "default", Key: "key", Version: 1, Value: []byte("{\n\n\"a\":\r\n1\r}")}}},
+		{Err: fmt.Errorf("first\nsecond")},
+	}}), nil)
+	require.Equal(t, `event: change
+data: {"keyspace":"default","key":"key","value":{
+data: `+`
+data: "a":
+data: 1
+data: },"version":1}
+
+event: internal_error
+data: first
+data: second
+
+`, body)
+}
+
+func TestWatch_HeadersAreSentBeforeTheFirstChange(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, serve(t, &watchDb{stayOpen: true}), nil)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, res.Body.Close())
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	require.Equal(t, "text/event-stream", res.Header.Get("Content-Type"))
+}
+
+func TestWatch_SlowClientIsNotLogged(t *testing.T) {
+	t.Parallel()
+
+	var logs strings.Builder
+	e := echo.New()
+	e.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	New(t.Context(), &watchDb{results: []types.WatchResult{{Err: morodb.ErrCannotKeepUp}}}).Register(e)
+	server := httptest.NewServer(e)
+	defer server.Close()
+	url := server.URL + "/kvs/watch/default/key"
+
+	_, body := getSSE(t, url, nil)
+	require.Equal(t, "event: unavailable\ndata: the client is too slow\n\n", body)
+
+	conn, _, err := dialWebsocket(t, url, nil)
+	require.NoError(t, err)
+	_, msg, err := conn.Read(t.Context())
+	require.NoError(t, err)
+	require.Contains(t, string(msg), "cannot keep up")
+	// the log is written before the message
+	require.Empty(t, logs.String())
 }

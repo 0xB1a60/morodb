@@ -67,7 +67,7 @@ func (e *Endpoints) existKey(c *echo.Context) error {
 	}, opts...)
 	if err != nil {
 		c.Response().Header().Set(ErrorHeader, err.Error())
-		return c.NoContent(statusCode(err))
+		return c.NoContent(errorStatus(c, err))
 	}
 
 	if len(existing) == 0 {
@@ -130,7 +130,7 @@ func (e *Endpoints) existFromQueryParams(c *echo.Context) error {
 func (e *Endpoints) existMultiKeyspace(c *echo.Context) error {
 	var body []KVGet
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+		return respondBodyError(c, err)
 	}
 
 	opts, err := reVerifyLatestOption(c, morodb.WithExistReVerifyLatest())
