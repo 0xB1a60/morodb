@@ -1,0 +1,39 @@
+2026/12/28 09:07:15 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-6bcb1d8b/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-6bcb1d8b/docker.sock
+  Test SessionID: 7be1abe8a0499b68f2e9fe897fc6d05b1920de23202fde3cdecd0d9dc2243b7b
+  Test ProcessID: 579fb224-8e4f-4d1e-9682-cff0c00d4315
+2026/12/28 09:07:17 🐳 Creating container for image pgsty/silo
+2026/12/28 09:07:19 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/28 09:07:19 ✅ Container created: 6ac009fa34a6
+2026/12/28 09:07:19 🐳 Starting container: 6ac009fa34a6
+2026/12/28 09:07:20 ✅ Container started: 6ac009fa34a6
+2026/12/28 09:07:20 ⏳ Waiting for container id 6ac009fa34a6 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/28 09:07:20 Shell not found in container
+2026/12/28 09:07:20 🔔 Container is ready: 6ac009fa34a6
+2026/12/28 09:07:20 ✅ Container created: ce55ede80143
+2026/12/28 09:07:20 🐳 Starting container: ce55ede80143
+2026/12/28 09:07:20 ✅ Container started: ce55ede80143
+2026/12/28 09:07:20 ⏳ Waiting for container id ce55ede80143 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/28 09:07:21 🔔 Container is ready: ce55ede80143
+time=2026-12-28T09:07:21.012Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-28T09:07:21.037Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-ea20d110-c116-42a0-9d4e-bfa5f1917512/locker.json\": context canceled"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkFreezeSnapshot-4   	time=2026-12-28T09:07:21.054Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-28T09:07:23.235Z level=ERROR msg="failed to set locker" err="putting locker: Put \"http://localhost:32769/morodb-6cc67cae-d8ab-42ee-a8f2-73d8caec7dde/locker.json\": context canceled"
+time=2026-12-28T09:07:23.236Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-6cc67cae-d8ab-42ee-a8f2-73d8caec7dde/locker.json\": context canceled"
+     100	  21640730 ns/op	  357577 B/op	    1967 allocs/op
+PASS
+2026/12/28 09:07:23 🐳 Stopping container: ce55ede80143
+2026/12/28 09:07:23 ✅ Container stopped: ce55ede80143
+2026/12/28 09:07:23 🐳 Terminating container: ce55ede80143
+2026/12/28 09:07:23 🚫 Container terminated: ce55ede80143
+ok  	github.com/0xB1a60/morodb/pkg/morodb	7.938s
