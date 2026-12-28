@@ -1,0 +1,28 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/jqf
+cpu: AMD EPYC 9V45 96-Core Processor                
+BenchmarkApply_SingleComparison-4                           	13625992	        88.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SingleEquality-4                             	12450194	        96.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SinglePresent-4                              	11137077	       106.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SingleStringPattern-4                        	 8449092	       140.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_FlatANDChain_3-4                             	 5622640	       218.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_FlatANDChain_7-4                             	 3727161	       320.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_NestedSingleField-4                          	 7193973	       163.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_NestedSharedPrefix_3-4                       	 2843241	       424.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_NestedSharedPrefix_Mixed-4                   	 2987980	       415.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_FanOutComparison_Small-4                     	 3052954	       394.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_FanOutComparison_Large-4                     	   26300	     44937 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_FanOutNotIncludes_Small-4                    	 4661484	       257.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_Includes_Found-4                             	 7296582	       165.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_NotIncludes_NotFound-4                       	 7203142	       166.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SpecKitchenSink-4                            	 3647968	       328.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SpecORGroups-4                               	 7945346	       152.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SpecNestedORGroups-4                         	 4077523	       286.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_Realistic_Large-4                            	 1857604	       637.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SharedFanOutPrefix_2Conditions_Realistic-4   	   90662	     13200 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SharedFanOutPrefix_3Conditions_Realistic-4   	   89776	     13261 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SharedFanOutPrefix_AllNeverMatch-4           	   12781	     93281 ns/op	       0 B/op	       0 allocs/op
+BenchmarkApply_SharedFanOutPrefix_FiveNeverMatch-4          	    5972	    200622 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/jqf	32.496s
