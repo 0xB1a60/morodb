@@ -88,6 +88,9 @@ func (s *Storage) schedulePeriodicMaintenance(interval time.Duration) {
 			return
 		case <-ticker.C:
 			if err := s.runPeriodicMaintenance(); err != nil {
+				if errors.Is(err, context.Canceled) {
+					return // only Close cancels the maintenance
+				}
 				slog.Error("err running periodic maintenance",
 					"err", err)
 			}
@@ -104,6 +107,10 @@ func (s *Storage) runPeriodicMaintenance() error {
 
 	var integrityStatus string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA integrity_check(1);").Scan(&integrityStatus); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return primitive.ReportSpan(span,
+				fmt.Errorf("checking integrity: %w", err))
+		}
 		// better to crash and burn then to continue in corrupted state
 		log.Panicf("BUG: database is corrupted: %v", err)
 	}
@@ -112,7 +119,10 @@ func (s *Storage) runPeriodicMaintenance() error {
 		log.Panicf("BUG: database failed integrity_check: %s", integrityStatus)
 	}
 
-	lowestAvailableVersion := s.lowestAvailableVersion(ctx)
+	lowestAvailableVersion, err := s.lowestAvailableVersion(ctx)
+	if err != nil {
+		return primitive.ReportSpan(span, err)
+	}
 
 	slog.DebugContext(ctx, "performing periodic maintenance",
 		"low_version", lowestAvailableVersion)
@@ -124,7 +134,7 @@ func (s *Storage) runPeriodicMaintenance() error {
 		attribute.Int64("low_version", int64(lowestAvailableVersion)))
 
 	s.writeMu.Lock()
-	err := s.deleteBefore(ctx, lowestAvailableVersion)
+	err = s.deleteBefore(ctx, lowestAvailableVersion)
 	s.writeMu.Unlock()
 
 	if err != nil {
@@ -208,21 +218,25 @@ func (s *Storage) runPeriodicMaintenance() error {
 	return nil
 }
 
-func (s *Storage) lowestAvailableVersion(ctx context.Context) uint64 {
+// lowestAvailableVersion fails only when ctx is cancelled
+func (s *Storage) lowestAvailableVersion(ctx context.Context) (uint64, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT value from metadata where field = 'low_version'`)
 
 	var lowestAvailableVersion uint64
 	if err := row.Scan(&lowestAvailableVersion); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return 0 // fallback
+			return 0, nil // fallback
+		}
+		if errors.Is(err, context.Canceled) {
+			return 0, fmt.Errorf("scanning lowest available version: %w", err)
 		}
 		log.Panicf("BUG: scanning lowest available version: %v", err)
-		return 0 // not reachable
+		return 0, nil // not reachable
 	}
 
 	versions := s.tracker.GetAll()
 	for _, version := range versions {
 		lowestAvailableVersion = min(lowestAvailableVersion, version)
 	}
-	return lowestAvailableVersion
+	return lowestAvailableVersion, nil
 }
