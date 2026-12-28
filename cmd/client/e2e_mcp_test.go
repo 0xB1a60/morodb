@@ -192,14 +192,14 @@ func TestMcp_Server(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	require.ElementsMatch(t, []string{
-		"list_keyspaces", "exist_kvs", "get_kvs", "list_kvs", "set_kvs", "transact_kvs", "explain_filter_kvs",
+		"list_keyspaces", "exist_kvs", "get_kvs", "list_kvs", "set_kvs", "patch_kvs", "transact_kvs", "explain_filter_kvs",
 		"remove_snapshot_freeze",
 		"get_settings", "set_settings",
 	}, names)
 
 	// clients use the hints to decide when to ask for a permission
-	destructiveTools := []string{"set_kvs", "transact_kvs"}
-	writeTools := []string{"set_kvs", "transact_kvs", "remove_snapshot_freeze", "set_settings"}
+	destructiveTools := []string{"set_kvs", "patch_kvs", "transact_kvs"}
+	writeTools := []string{"set_kvs", "patch_kvs", "transact_kvs", "remove_snapshot_freeze", "set_settings"}
 	for _, tool := range res.Tools {
 		require.NotEmpty(t, tool.Description, tool.Name)
 		require.NotNil(t, tool.Annotations, tool.Name)
@@ -531,5 +531,58 @@ func TestMcp_Transact(t *testing.T) {
 	require.Contains(t, callToolErr(t, session, "transact_kvs", map[string]any{
 		"checks": []any{map[string]any{"keyspace": ks, "key": "team", "must_exist": true}},
 		"writes": []any{map[string]any{"keyspace": ks, "key": "team", "value": map[string]any{}, "expected_version": 1}},
+	}), "validating")
+}
+
+func TestMcp_Patch(t *testing.T) {
+	t.Parallel()
+
+	session := newMcpSession(t, firstInstance)
+	ks := keyspaceName(t)
+	patch := func(ops ...lmcp.PatchOp) lmcp.PatchKVsInput {
+		return lmcp.PatchKVsInput{Patches: []lmcp.KVPatch{{Keyspace: ks, Key: "key", Ops: ops}}}
+	}
+
+	// values of every type, a large number keeps its digits
+	in := patch(
+		lmcp.PatchOp{Op: "increment", Path: "n", Value: []byte(`9007199254740993`)},
+		lmcp.PatchOp{Op: "set", Path: "null", Value: []byte(`null`)},
+		lmcp.PatchOp{Op: "set", Path: "tags[0]", Value: []byte(`"a"`)},
+		lmcp.PatchOp{Op: "set", Path: "object", Value: []byte(`{"list":[1,true]}`)},
+		lmcp.PatchOp{Op: "remove", Path: "missing"},
+	)
+	created := callTool[lmcp.VersionWithValuesOutput](t, session, "patch_kvs", in)
+	require.Len(t, created.Values, 1)
+	requireKV(t, secondInstance, "key", created.Version, `{"n":9007199254740993,"null":null,"tags":["a"],"object":{"list":[1,true]}}`)
+
+	in = patch(lmcp.PatchOp{Op: "increment", Path: "n", Value: []byte(`1`)}, lmcp.PatchOp{Op: "remove", Path: "object"})
+	in.Patches[0].ExpectedVersion = &created.Version
+	updated := callTool[lmcp.VersionWithValuesOutput](t, session, "patch_kvs", in)
+	require.Greater(t, updated.Version, created.Version)
+	require.Len(t, updated.Values, 1)
+	require.Contains(t, string(updated.Values[0].Value), "9007199254740994")
+	require.Contains(t, callToolErr(t, session, "patch_kvs", in), "differs from the current version")
+
+	require.Contains(t, callToolErr(t, session, "patch_kvs", patch(lmcp.PatchOp{Op: "increment", Path: "tags", Value: []byte(`1`)})), "does not fit")
+	require.Contains(t, callToolErr(t, session, "patch_kvs", patch(lmcp.PatchOp{Op: "set", Path: "a"})), "value must be specified")
+
+	// together with a write
+	transacted := callTool[lmcp.VersionWithValuesOutput](t, session, "transact_kvs", lmcp.TransactKVsInput{
+		Checks:       []lmcp.KVCheck{{Keyspace: ks, Key: "key", MustExist: true}},
+		Writes:       []lmcp.KVWrite{{Keyspace: ks, Key: "other", Value: []byte(`{"n":1}`)}},
+		Patches:      []lmcp.KVPatchWrite{{Keyspace: ks, Key: "key", Ops: []lmcp.PatchOp{{Op: "remove", Path: "n"}}}},
+		ReturnValues: true,
+	})
+	require.Len(t, transacted.Values, 2)
+	requireKV(t, secondInstance, "other", transacted.Version, `{"n":1}`)
+	requireKV(t, secondInstance, "key", transacted.Version, `{"null":null,"tags":["a"]}`)
+
+	// an expiry on a patch of a transaction is rejected instead of ignored
+	require.Contains(t, callToolErr(t, session, "transact_kvs", map[string]any{
+		"checks": []any{map[string]any{"keyspace": ks, "key": "key", "must_exist": true}},
+		"patches": []any{map[string]any{
+			"keyspace": ks, "key": "key", "expires_at": map[string]any{"ttl": 60},
+			"ops": []any{map[string]any{"op": "remove", "path": "tags"}},
+		}},
 	}), "validating")
 }

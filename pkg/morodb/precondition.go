@@ -85,10 +85,7 @@ func (p preconditions) keys() []types.KVGet {
 
 // check returns an error of KindPreconditionFailed when a key does not match, current are the existing keys
 func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error {
-	currentKVs := make(map[types.KVGet]types.KV, len(current))
-	for _, kv := range current {
-		currentKVs[types.KVGet{Keyspace: kv.Keyspace, Key: kv.Key}] = kv
-	}
+	currentKVs := kvsByKey(current)
 
 	var failures []PreconditionFailure
 	for _, check := range p.checks {

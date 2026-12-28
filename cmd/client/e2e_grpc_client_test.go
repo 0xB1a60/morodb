@@ -85,12 +85,12 @@ func grpcSet(t *testing.T, client morodbv1.MoroDBClient, values ...*morodbv1.KVS
 
 func grpcSetKey(t *testing.T, client morodbv1.MoroDBClient, key string, value string) uint64 {
 	t.Helper()
-	return grpcSet(t, client, &morodbv1.KVSet{Key: key, Value: []byte(value)})
+	return grpcSet(t, client, &morodbv1.KVSet{Key: key, Change: &morodbv1.KVSet_Value{Value: []byte(value)}})
 }
 
 func grpcDeleteKey(t *testing.T, client morodbv1.MoroDBClient, key string) uint64 {
 	t.Helper()
-	return grpcSet(t, client, &morodbv1.KVSet{Key: key, IsDeleted: true})
+	return grpcSet(t, client, &morodbv1.KVSet{Key: key, Change: &morodbv1.KVSet_IsDeleted{IsDeleted: true}})
 }
 
 func grpcGet(t *testing.T, client morodbv1.MoroDBClient, keys ...string) []*morodbv1.KV {

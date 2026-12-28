@@ -160,7 +160,7 @@ func TestSet_LostResponse(t *testing.T) {
 					{Keyspace: order.Keyspace, Key: order.Key, ExpectedVersion: new(uint64(0))},
 				}, []types.KVWrite{
 					{Keyspace: order.Keyspace, Key: order.Key, Value: types.JSON(`{"customer":"alice"}`)},
-				})
+				}, nil)
 				return transactErr
 			}
 
@@ -179,6 +179,24 @@ func TestSet_LostResponse(t *testing.T) {
 			failures := requirePreconditionFailed(t, create())
 			require.Len(t, failures, 1)
 			require.Equal(t, kvs[0].Version, failures[0].CurrentVersion)
+		})
+
+		t.Run(name+"/patch", func(t *testing.T) {
+			t.Parallel()
+
+			db, proxy := open(t)
+			counter := types.KVGet{Keyspace: "counters", Key: "a"}
+			requirePatch(t, db, counter, patchIncrement("n", `1`))
+
+			uploads := proxy.uploads.Load()
+			proxy.armed.Store(true)
+			_, patchErr := db.PatchKVs(t.Context(), []types.KVPatch{
+				{Keyspace: counter.Keyspace, Key: counter.Key, Ops: []types.PatchOp{patchIncrement("n", `1`)}},
+			})
+			require.EqualValues(t, 1, proxy.dropped.Load())
+			requireUnknownOutcome(t, patchErr)
+			require.Equal(t, uploads+1, proxy.uploads.Load(), "the log must not be sent again")
+			require.Equal(t, `{"n":2}`, string(requireGet(t, db, counter).Value), "a single increment was applied more than once")
 		})
 
 		t.Run(name+"/get and transact", func(t *testing.T) {
@@ -206,7 +224,7 @@ func TestSet_LostResponse(t *testing.T) {
 				{Keyspace: counter.Keyspace, Key: counter.Key, ExpectedVersion: &read[0].Version},
 			}, []types.KVWrite{
 				{Keyspace: counter.Keyspace, Key: counter.Key, Value: toJson(t, value{Count: fromJson[value](t, read[0].Value).Count + 1})},
-			})
+			}, nil)
 			require.EqualValues(t, 1, proxy.dropped.Load())
 			requireUnknownOutcome(t, incrementErr)
 			require.Equal(t, uploads+1, proxy.uploads.Load(), "the log must not be sent again")

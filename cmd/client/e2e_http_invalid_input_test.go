@@ -96,6 +96,25 @@ func TestInvalidInput(t *testing.T) {
 		{"transact no value", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true}],"writes":[{"keyspace":"a","key":"b"}]}`, nil, "invalid value"},
 		{"transact delete new", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","expected_version":0}],"writes":[{"keyspace":"a","key":"b","is_deleted":true}]}`, nil, "must be greater than zero"},
 
+		{"transact patch and write", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true}],"writes":[{"keyspace":"a","key":"b","value":{}}],"patches":[{"keyspace":"a","key":"b","ops":[{"op":"remove","path":"a"}]}]}`, nil, "either written or patched"},
+		{"transact patch path", "POST", "/kvs/transact", `{"checks":[{"keyspace":"a","key":"b","must_exist":true}],"patches":[{"keyspace":"a","key":"b","ops":[{"op":"remove","path":"a[]"}]}]}`, nil, "invalid path of operation 0"},
+		{"transact return values", "POST", "/kvs/transact", `{}`, map[string]string{"X-RETURN-VALUES": "maybe"}, "X-RETURN-VALUES must be a boolean"},
+
+		{"patch malformed", "PATCH", "/kvs/patch/a/b", "[", nil, ""},
+		{"patch no body", "PATCH", "/kvs/patch/a/b", "", nil, "at least one operation"},
+		{"patch no operations", "PATCH", "/kvs/patch/a/b", "[]", nil, "at least one operation"},
+		{"patch no op", "PATCH", "/kvs/patch/a/b", `[{"path":"a","value":1}]`, nil, "op must be specified"},
+		{"patch unknown op", "PATCH", "/kvs/patch/a/b", `[{"op":"append","path":"a","value":1}]`, nil, "unknown op"},
+		{"patch no value", "PATCH", "/kvs/patch/a/b", `[{"op":"set","path":"a"}]`, nil, "value must be specified"},
+		{"patch increment null", "PATCH", "/kvs/patch/a/b", `[{"op":"increment","path":"a","value":null}]`, nil, "must be a number"},
+		{"patch path", "PATCH", "/kvs/patch/a/b", `[{"op":"set","path":"/a/b","value":1}]`, nil, "invalid path of operation 0"},
+		{"patch expect-version", "PATCH", "/kvs/patch/a/b?expect-version=x", `[{"op":"remove","path":"a"}]`, nil, "expect-version"},
+		{"patch expect-precondition", "PATCH", "/kvs/patch/a/b?expect-precondition=", `[{"op":"remove","path":"a"}]`, nil, "parsing expect-precondition"},
+		{"patch body malformed", "PATCH", "/kvs/patch", "{", nil, ""},
+		{"patch body empty", "PATCH", "/kvs/patch", "[]", nil, "at least one patch"},
+		{"patch body duplicate", "PATCH", "/kvs/patch", `[{"keyspace":"a","key":"b","ops":[{"op":"remove","path":"a"}]},{"keyspace":"a","key":"b","ops":[{"op":"remove","path":"a"}]}]`, nil, "duplicate key"},
+		{"patch body expected_precondition", "PATCH", "/kvs/patch", `[{"keyspace":"a","key":"b","expected_precondition":"","ops":[{"op":"remove","path":"a"}]}]`, nil, "parsing expected precondition"},
+
 		// watch, the error is returned instead of a stream
 		{"watch duplicate", "GET", "/kvs/watch?a=b&a=b", "", nil, "duplicate key"},
 		{"watch filter", "GET", "/kvs/watch/a?filter=" + url.QueryEscape("age >"), "", nil, "parsing filter"},

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,7 @@ func TestModelCheck(t *testing.T) {
 		{weight: 10, run: m.setExpectedPrecondition},
 		{weight: 10, run: m.getAndTransact},
 		{weight: 10, run: m.transact},
+		{weight: 10, run: m.patch},
 		{weight: 3, run: m.concurrent},
 		{weight: 20, run: m.get},
 		{weight: 15, run: m.list},
@@ -256,6 +258,47 @@ func (m *modelCheck) setExpectedPrecondition() {
 	m.apply(key, value)
 }
 
+// patch increments n of random keys, a key that does not exist starts from {}. One of them can not fit, then none is
+// changed
+func (m *modelCheck) patch() {
+	i, keys := m.instance(), m.keys()
+	isWrong := m.rnd.IntN(4) == 0
+	m.logf("patch on %d: %v, must fail: %t", i, keys, isWrong)
+
+	var patches []types.KVPatch
+	changes := make(modelState)
+	for _, key := range keys {
+		amount := m.rnd.IntN(10)
+
+		patch := types.KVPatch{Keyspace: key.Keyspace, Key: key.Key, Ops: []types.PatchOp{patchIncrement("n", strconv.Itoa(amount))}}
+		current, exist := m.state[key]
+		changed := modelValue{n: current.n + amount, expires: current.expires}
+		changed.value = types.JSON(fmt.Sprintf(`{"n":%d}`, changed.n))
+		if exist {
+			changed.value = types.JSON(strings.Replace(string(current.value), fmt.Sprintf(`"n":%d`, current.n), fmt.Sprintf(`"n":%d`, changed.n), 1))
+		}
+
+		patches = append(patches, patch)
+		changes[key] = changed
+	}
+	if isWrong {
+		wrong := &patches[m.rnd.IntN(len(patches))]
+		wrong.Ops = append(wrong.Ops, patchIncrement("n.x", `1`))
+	}
+
+	res, err := m.dbs[i].PatchKVs(m.t.Context(), patches)
+	if isWrong {
+		require.Len(m.t, requirePreconditionFailed(m.t, err), 1)
+		return
+	}
+	require.NoError(m.t, err)
+	m.written(res.Version)
+	for key, value := range changes {
+		m.apply(key, value)
+	}
+	m.requireKVs(m.state, keys, res.Values)
+}
+
 // getAndTransact writes one of the keys it has read, only if none of them has changed since
 func (m *modelCheck) getAndTransact() {
 	i, keys := m.instance(), m.keys()
@@ -270,7 +313,7 @@ func (m *modelCheck) getAndTransact() {
 
 	res, err := m.dbs[i].TransactKVs(m.t.Context(), checksOfRead(keys, kvs), []types.KVWrite{{
 		Keyspace: target.Keyspace, Key: target.Key, Value: value.value, ExpiresAt: value.expiresAt(),
-	}})
+	}}, nil)
 	require.NoError(m.t, err)
 	m.written(res.Version)
 	m.apply(target, value)
@@ -345,7 +388,7 @@ func (m *modelCheck) transact() {
 	}
 	m.logf("transact on %d: checked %v, written %v, must fail: %v", i, checked, written, failed)
 
-	res, err := m.dbs[i].TransactKVs(m.t.Context(), checks, writes)
+	res, err := m.dbs[i].TransactKVs(m.t.Context(), checks, writes, nil)
 	if len(failed) != 0 {
 		failures := requirePreconditionFailed(m.t, err)
 		require.Len(m.t, failures, len(failed))
@@ -468,8 +511,11 @@ func (m *modelCheck) increment(db *DatabaseTestImpl, counter types.KVGet) (model
 	incremented := modelValue{n: current.N + 1, value: modelJson(current.N+1, 0)}
 	res, err := db.TransactKVs(m.t.Context(), checksOfRead(keys, kvs), []types.KVWrite{
 		{Keyspace: counter.Keyspace, Key: counter.Key, Value: incremented.value},
-	})
-	return incremented, res, err
+	}, nil)
+	if err != nil {
+		return modelValue{}, nil, err
+	}
+	return incremented, &SetResult{Version: res.Version}, nil
 }
 
 func (m *modelCheck) get() {

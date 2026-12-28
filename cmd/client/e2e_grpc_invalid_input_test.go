@@ -84,6 +84,23 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			Filter: filter,
 		})
 	}
+	patch := func(patches ...*morodbv1.KVPatch) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := client.PatchKVs(ctx, &morodbv1.PatchKVsRequest{Patches: patches})
+			return err
+		}
+	}
+	patchOps := func(ops ...*morodbv1.PatchOp) func(ctx context.Context) error {
+		return patch(&morodbv1.KVPatch{Keyspace: "a", Key: "b", Ops: ops})
+	}
+	transactPatch := func(patches ...*morodbv1.KVPatchWrite) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			check := mustExist()
+			check.Keyspace, check.Key = "a", "c"
+			_, err := client.TransactKVs(ctx, &morodbv1.TransactKVsRequest{Checks: []*morodbv1.KVCheck{check}, Patches: patches})
+			return err
+		}
+	}
 	for _, tc := range []struct {
 		name     string
 		call     func(ctx context.Context) error
@@ -111,17 +128,18 @@ func TestGrpc_InvalidInput(t *testing.T) {
 		{"explain no keys", explain("n = 1"), "at least 1 key"},
 
 		{"set no values", set(), "at least one key"},
-		{"set no value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b"}), "invalid value"},
-		{"set malformed", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: []byte(`{"n":`)}), "invalid value"},
-		{"set not an object", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: []byte(`[1]`)}), "invalid value"},
-		{"set duplicate", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}, &morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value}), "duplicate key"},
-		{"set delete with value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Value: value}), "value must not be set"},
-		{"set delete new", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}}), "must be greater than zero"},
-		{"set delete expires", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", IsDeleted: true, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5}}), "expires at must not be set"},
-		{"set expected_precondition", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: "age >"}}), "invalid expected_precondition"},
-		{"set expected_precondition empty", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: ""}}), "invalid expected_precondition"},
-		{"set zero ttl", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_TtlSeconds{}}), "ttl must be bigger than 0"},
-		{"set expires_at", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Value: value, Expires: &morodbv1.KVSet_ExpiresAt{
+		{"set no change", set(&morodbv1.KVSet{Keyspace: "a", Key: "b"}), "either value or is_deleted"},
+		{"set empty value", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{}}), "invalid value"},
+		{"set malformed", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":`)}}), "invalid value"},
+		{"set not an object", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: []byte(`[1]`)}}), "invalid value"},
+		{"set duplicate", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}}, &morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}}), "duplicate key"},
+		{"set is_deleted false", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_IsDeleted{}}), "is_deleted must be true"},
+		{"set delete new", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_IsDeleted{IsDeleted: true}, Expected: &morodbv1.KVSet_ExpectedVersion{ExpectedVersion: 0}}), "must be greater than zero"},
+		{"set delete expires", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_IsDeleted{IsDeleted: true}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5}}), "expires at must not be set"},
+		{"set expected_precondition", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: "age >"}}), "invalid expected_precondition"},
+		{"set expected_precondition empty", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}, Expected: &morodbv1.KVSet_ExpectedPrecondition{ExpectedPrecondition: ""}}), "invalid expected_precondition"},
+		{"set zero ttl", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}, Expires: &morodbv1.KVSet_TtlSeconds{}}), "ttl must be bigger than 0"},
+		{"set expires_at", set(&morodbv1.KVSet{Keyspace: "a", Key: "b", Change: &morodbv1.KVSet_Value{Value: value}, Expires: &morodbv1.KVSet_ExpiresAt{
 			ExpiresAt: &timestamppb.Timestamp{Nanos: -1},
 		}}), "invalid expires_at"},
 
@@ -140,6 +158,16 @@ func TestGrpc_InvalidInput(t *testing.T) {
 			Keyspace: "a", Key: "b", Change: &morodbv1.KVWrite_Value{Value: value},
 			Expires: &morodbv1.KVWrite_ExpiresAt{ExpiresAt: &timestamppb.Timestamp{Nanos: -1}},
 		}), "invalid expires_at"},
+
+		{"patch no patches", patch(), "at least one patch"},
+		{"patch no operations", patch(&morodbv1.KVPatch{Keyspace: "a", Key: "b"}), "at least one operation"},
+		{"patch no type", patchOps(&morodbv1.PatchOp{Path: "a", Value: value}), "type must be set for operation 0"},
+		{"patch unknown type", patchOps(&morodbv1.PatchOp{Type: 9, Path: "a", Value: value}), "unknown type of operation 0"},
+		{"patch no value", patchOps(&morodbv1.PatchOp{Type: morodbv1.PatchOp_TYPE_SET, Path: "a"}), "value must be specified"},
+		{"patch amount", patchOps(&morodbv1.PatchOp{Type: morodbv1.PatchOp_TYPE_INCREMENT, Path: "a", Value: value}), "must be a number"},
+		{"patch path", patchOps(&morodbv1.PatchOp{Type: morodbv1.PatchOp_TYPE_REMOVE, Path: "a[]"}), "invalid path of operation 0"},
+		{"patch expected_precondition", patch(&morodbv1.KVPatch{Expected: &morodbv1.KVPatch_ExpectedPrecondition{}}), "invalid expected_precondition"},
+		{"transact patch type", transactPatch(&morodbv1.KVPatchWrite{Keyspace: "a", Key: "b", Ops: []*morodbv1.PatchOp{{Path: "a"}}}), "type must be set"},
 
 		{"watch no keyspace", watch(&morodbv1.WatchKVsRequest{Target: &morodbv1.WatchKVsRequest_Keyspace{}}), "invalid keyspace"},
 		{"watch no keys", watchKeys(nil), "keys must not be empty"},

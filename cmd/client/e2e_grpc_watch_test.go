@@ -161,7 +161,7 @@ func TestGrpc_Watch_ExpiresAt(t *testing.T) {
 	w := newGrpcWatch(t, client, watchKeyspaceRequest(t))
 
 	version := grpcSet(t, client, &morodbv1.KVSet{
-		Key: "key", Value: []byte(`{"n":1}`), Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600},
+		Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 3600},
 	})
 	change := w.take(t, 1)["key"]
 	requireGrpcChange(t, change, version, `{"n":1}`)
@@ -173,7 +173,7 @@ func TestGrpc_Watch_KeyExpires(t *testing.T) {
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
 	version := grpcSet(t, second, &morodbv1.KVSet{
-		Key: "key", Value: []byte(`{"n":1}`), Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5},
+		Key: "key", Change: &morodbv1.KVSet_Value{Value: []byte(`{"n":1}`)}, Expires: &morodbv1.KVSet_TtlSeconds{TtlSeconds: 5},
 	})
 
 	// expires without being changed after the watch has started

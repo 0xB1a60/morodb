@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/avast/retry-go/v5"
+	"github.com/samber/lo"
 
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/primitive"
@@ -117,7 +119,7 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		return nil, userErr(err)
 	}
 
-	version, err := d.setConditionally(ctx, values, expected)
+	stored, err := d.setConditionally(ctx, values, nil, expected)
 	if err != nil {
 		if errors.Is(err, changelog.ErrConflict) {
 			return nil, retriesExhaustedErr()
@@ -127,46 +129,81 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 	}
 
 	d.changeWatcherClient.NotifyChange()
-	return &SetResult{Version: version}, nil
+	return &SetResult{Version: stored.version}, nil
 }
 
-// setConditionally writes the values only if the preconditions hold for the version right before the new one, so
-// nothing can be written between the check and the write. Fails with changelog.ErrConflict when retries are exhausted.
-func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSet, expected preconditions) (uint64, error) {
-	keys := expected.keys()
+// storedSet is what a write has stored
+type storedSet struct {
+	version uint64
+	values  []types.KVSet
+}
 
-	return retry.NewWithData[uint64](d.setRetryOpts...).Do(func() (uint64, error) {
+// keysToRead returns the keys of the preconditions and of the patches, each of them once
+func keysToRead(expected preconditions, patches []patch) []types.KVGet {
+	keys := expected.keys()
+	if len(patches) == 0 {
+		return keys
+	}
+
+	for _, p := range patches {
+		keys = append(keys, p.key())
+	}
+	return lo.Uniq(keys)
+}
+
+// setConditionally writes the values and the results of the patches, only if the preconditions hold for the version
+// right before the new one. The patches are applied to that version as well, so nothing can be written between the read
+// and the write. Fails with changelog.ErrConflict when retries are exhausted.
+func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSet, patches []patch, expected preconditions) (*storedSet, error) {
+	keys := keysToRead(expected, patches)
+
+	valuesSize := 0
+	for _, value := range values {
+		valuesSize += len(value.Keyspace) + len(value.Key) + len(value.Value)
+	}
+
+	return retry.NewWithData[*storedSet](d.setRetryOpts...).Do(func() (*storedSet, error) {
 		sm, err := d.changelogClient.Sync()
 		if err != nil {
-			return 0, fmt.Errorf("syncing changelog: %w", err)
+			return nil, fmt.Errorf("syncing changelog: %w", err)
 		}
 
 		kvs, err := d.getAt(ctx, keys, sm)
 		if err != nil {
 			if errors.Is(err, changelog.ErrConflict) {
-				return 0, err
+				return nil, err
 			}
-			return 0, retry.Unrecoverable(err)
+			return nil, retry.Unrecoverable(err)
 		}
 
 		// detect staleness, before a mismatch is reported because of it
 		if d.changelogClient.GetLatestKnownVersion() != sm.Version {
-			return 0, changelog.ErrConflict
+			return nil, changelog.ErrConflict
 		}
 
 		if err = expected.check(kvs, jqf.EvalContext{Now: d.objectStorageClient.ServerTime()}); err != nil {
-			return 0, retry.Unrecoverable(err)
+			return nil, retry.Unrecoverable(err)
+		}
+
+		// built again by every attempt, as the current values can be different
+		changes := values
+		if len(patches) != 0 {
+			patched, patchErr := applyPatches(ctx, patches, kvs, valuesSize)
+			if patchErr != nil {
+				return nil, retry.Unrecoverable(patchErr)
+			}
+			changes = slices.Concat(values, patched)
 		}
 
 		version, err := d.changelogClient.Set(ctx, sm.Settings.Compression, &sm.Version,
-			values, nil, nil, false)
+			changes, nil, nil, false)
 		if err != nil {
 			if errors.Is(err, changelog.ErrConflict) {
-				return 0, err
+				return nil, err
 			}
-			return 0, retry.Unrecoverable(err)
+			return nil, retry.Unrecoverable(err)
 		}
-		return version, nil
+		return &storedSet{version: version, values: changes}, nil
 	})
 }
 

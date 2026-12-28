@@ -12,13 +12,14 @@ option go_package = "github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1;morodbv1
 //   INVALID_ARGUMENT  the request is not valid, or it cannot be applied (e.g. compaction is running for SetSettings
 //                     and ListKVs with SNAPSHOT_MODE_FREEZE)
 //   OUT_OF_RANGE      a compaction went past the snapshot, start the listing again, or watch with include_initial
-//   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, or a check of TransactKVs
-//                     does not hold, nothing was written
+//   FAILED_PRECONDITION  a key does not match its expected_version or expected_precondition, a check of TransactKVs
+//                     does not hold, or a patch does not fit the current value, nothing was written
 //   UNAVAILABLE       retries are exhausted, a watch was closed or the server is shutting down, the request may be retried
 //   INTERNAL          anything else
 //
 // A single value can be up to 16 MiB, while most gRPC clients accept responses of up to 4 MiB by default.
-// Raise the maximum receive size of the client when storing large values.
+// Raise the maximum receive size of the client when storing large values, also before patching them or using return_values: a response
+// that is too large fails in the client with RESOURCE_EXHAUSTED, although the write is stored.
 service MoroDB {
   // ListKeyspaces returns all keyspaces, ordered by name.
   rpc ListKeyspaces(ListKeyspacesRequest) returns (ListKeyspacesResponse);
@@ -35,8 +36,14 @@ service MoroDB {
   // SetKVs creates, overwrites or deletes keys. All changes are applied atomically, under a single version.
   rpc SetKVs(SetKVsRequest) returns (SetKVsResponse);
 
-  // TransactKVs applies all writes atomically, under a single version, only if every check holds. The checks can be
-  // about any key, also ones that are not written. Fails with FAILED_PRECONDITION when one does not hold,
+  // PatchKVs changes parts of the current values, without sending them as a whole. All patches are applied atomically,
+  // under a single version. A key that does not exist starts from {}. Fails with FAILED_PRECONDITION when a patch does
+  // not fit the current value, such as an increment of a string, and nothing is written.
+  // Sending it again after an INTERNAL error can apply it twice.
+  rpc PatchKVs(PatchKVsRequest) returns (PatchKVsResponse);
+
+  // TransactKVs applies all writes and patches atomically, under a single version, only if every check holds. The checks
+  // can be about any key, also ones that are not written. Fails with FAILED_PRECONDITION when one does not hold,
   // and nothing is written.
   rpc TransactKVs(TransactKVsRequest) returns (TransactKVsResponse);
 
@@ -168,11 +175,15 @@ message SetKVsRequest {
 message KVSet {
   string keyspace = 1;
   string key = 2;
-  // JSON object of at most 16 MiB, must be empty when is_deleted is true.
-  // An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-  // is replaced by the time of the write, as an RFC3339 string in UTC
-  bytes value = 3;
-  bool is_deleted = 4;
+  // Required
+  oneof change {
+    // JSON object of at most 16 MiB.
+    // An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
+    // is replaced by the time of the write, as an RFC3339 string in UTC
+    bytes value = 3;
+    // Must be true
+    bool is_deleted = 4;
+  }
   // Nothing is written if any key does not match, at most 10240 values in a single request can have one
   oneof expected {
     // Only write if this is the current version of the key, 0 means that the key must not exist
@@ -193,15 +204,68 @@ message SetKVsResponse {
   uint64 version = 1;
 }
 
+message PatchKVsRequest {
+  // Between 1 and 10240, without duplicate keys
+  repeated KVPatch patches = 1;
+}
+
+message PatchKVsResponse {
+  uint64 version = 1;
+  // The new documents as they were stored, in the order of the patches. Empty when the time of the write is needed for
+  // them and could not be read. The patches are stored in that case as well
+  repeated KV values = 2;
+}
+
+message PatchOp {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    // Sets a field or an array element, with any missing parents. A parent of another type is replaced
+    TYPE_SET = 1;
+    // Removes a field or an array element, and does nothing when it is missing
+    TYPE_REMOVE = 2;
+    // Adds to a number. A missing one is created with the amount, any other type fails
+    TYPE_INCREMENT = 3;
+  }
+  Type type = 1;
+  // jqf path without fan-out, such as orders[0].price
+  string path = 2;
+  // Any JSON value, not used by TYPE_REMOVE. It can have write timestamps, as in KVSet
+  bytes value = 3;
+}
+
+// KVPatch cannot change the expiry: an existing key keeps the one it has, and a new key never expires
+message KVPatch {
+  string keyspace = 1;
+  string key = 2;
+  // Between 1 and 1024, applied in order. They start from {} when the key does not exist
+  repeated PatchOp ops = 3;
+  // Checked against the value before the patch, nothing is written if any key does not match
+  oneof expected {
+    // 0 means that the key must not exist
+    uint64 expected_version = 4;
+    // jqf expression, a key that does not exist never matches
+    string expected_precondition = 5;
+  }
+}
+
 message TransactKVsRequest {
   // Between 1 and 10240, without duplicate keys
   repeated KVCheck checks = 1;
-  // At least one, without duplicate keys and at most 512 MiB in total. Can include keys that are also in checks
+  // Without duplicate keys and at most 512 MiB in total. Can include keys that are also in checks.
+  // At least one write or patch is required
   repeated KVWrite writes = 2;
+  // Without duplicate keys, and without keys that are also in writes. Can include keys that are also in checks, which
+  // then see the value before the patch. At most 10240 different keys can be checked or patched
+  repeated KVPatchWrite patches = 3;
+  // Return the documents that were written or patched, as they were stored
+  bool return_values = 4;
 }
 
 message TransactKVsResponse {
   uint64 version = 1;
+  // Those of the writes that are not deletes, then those of the patches. Only with return_values, and even then empty
+  // when the time of the write could not be read. The transaction is stored in that case as well
+  repeated KV values = 2;
 }
 
 message KVCheck {
@@ -238,6 +302,14 @@ message KVWrite {
     // Seconds from the time of the write, must be greater than 0
     uint64 ttl_seconds = 6;
   }
+}
+
+// KVPatchWrite is a KVPatch without conditions, those are given as KVCheck
+message KVPatchWrite {
+  string keyspace = 1;
+  string key = 2;
+  // Between 1 and 1024, applied in order. They start from {} when the key does not exist
+  repeated PatchOp ops = 3;
 }
 
 message WatchKVsRequest {

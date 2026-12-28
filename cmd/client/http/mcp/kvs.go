@@ -108,15 +108,7 @@ func (t *tools) getKVs(ctx context.Context, in KeysInput) (*GetKVsOutput, error)
 	}
 
 	return &GetKVsOutput{
-		Values: lo.Map(kvs, func(item types.KV, _ int) KV {
-			return KV{
-				Keyspace:  item.Keyspace,
-				Key:       item.Key,
-				Value:     sonic.NoCopyRawMessage(item.Value),
-				Version:   item.Version,
-				ExpiresAt: item.ExpiresAt,
-			}
-		}),
+		Values: toKVs(kvs),
 	}, nil
 }
 
@@ -320,11 +312,13 @@ type KVWrite struct {
 }
 
 type TransactKVsInput struct {
-	Checks []KVCheck `json:"checks" jsonschema:"conditions that must all hold, between 1 and 10240 and without duplicate keys. Each must have exactly one of expected_version, expected_precondition and must_exist"`
-	Writes []KVWrite `json:"writes" jsonschema:"changes to apply, at least one and without duplicate keys. Can include keys that are also in checks"`
+	Checks       []KVCheck      `json:"checks" jsonschema:"conditions that must all hold, between 1 and 10240 and without duplicate keys. Each must have exactly one of expected_version, expected_precondition and must_exist"`
+	Writes       []KVWrite      `json:"writes,omitempty" jsonschema:"keys to write as a whole or to delete, without duplicate keys. Can include keys that are also in checks. At least one write or patch is required"`
+	Patches      []KVPatchWrite `json:"patches,omitempty" jsonschema:"keys to change in part, with the operations of patch_kvs. Without duplicate keys, and without keys that are also in writes. Can include keys that are also in checks, which see the value before the patch. A patched key keeps its expiry, and a new one never expires"`
+	ReturnValues bool           `json:"return_values,omitempty" jsonschema:"also return the new documents of the writes and patches. They are returned as a whole, which can be large"`
 }
 
-func (t *tools) transactKVs(ctx context.Context, in TransactKVsInput) (*VersionOutput, error) {
+func (t *tools) transactKVs(ctx context.Context, in TransactKVsInput) (*VersionWithValuesOutput, error) {
 	checks := make([]types.KVCheck, 0, len(in.Checks))
 	for _, item := range in.Checks {
 		var expectedPrecondition *jqf.Filter
@@ -361,11 +355,24 @@ func (t *tools) transactKVs(ctx context.Context, in TransactKVsInput) (*VersionO
 		})
 	}
 
-	res, err := t.db.TransactKVs(ctx, checks, writes)
+	patches := lo.Map(in.Patches, func(item KVPatchWrite, _ int) types.KVPatchWrite {
+		return types.KVPatchWrite{
+			Keyspace: item.Keyspace,
+			Key:      item.Key,
+			Ops:      toPatchOps(item.Ops),
+		}
+	})
+
+	var opts []morodb.TransactOption
+	if in.ReturnValues {
+		opts = append(opts, morodb.WithTransactReturnValues())
+	}
+
+	res, err := t.db.TransactKVs(ctx, checks, writes, patches, opts...)
 	if err != nil {
 		return nil, err
 	}
-	return &VersionOutput{Version: res.Version}, nil
+	return &VersionWithValuesOutput{Version: res.Version, Values: toKVs(res.Values)}, nil
 }
 
 type ExplainFilterKVsInput struct {

@@ -9,6 +9,7 @@ import (
 	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -31,11 +32,28 @@ func (s *Service) TransactKVs(ctx context.Context, req *morodbv1.TransactKVsRequ
 		writes = append(writes, write)
 	}
 
-	res, err := s.db.TransactKVs(ctx, checks, writes)
+	patches := make([]types.KVPatchWrite, 0, len(req.GetPatches()))
+	for _, item := range req.GetPatches() {
+		patch, err := toKVPatchWrite(item)
+		if err != nil {
+			return nil, err
+		}
+		patches = append(patches, patch)
+	}
+
+	var opts []morodb.TransactOption
+	if req.GetReturnValues() {
+		opts = append(opts, morodb.WithTransactReturnValues())
+	}
+
+	res, err := s.db.TransactKVs(ctx, checks, writes, patches, opts...)
 	if err != nil {
 		return nil, err
 	}
-	return &morodbv1.TransactKVsResponse{Version: res.Version}, nil
+	return &morodbv1.TransactKVsResponse{
+		Version: res.Version,
+		Values:  toKVs(res.Values),
+	}, nil
 }
 
 func toKVCheck(item *morodbv1.KVCheck) (types.KVCheck, error) {
@@ -82,10 +100,11 @@ func toKVWrite(item *morodbv1.KVWrite) (types.KVWrite, error) {
 
 	switch expires := item.GetExpires().(type) {
 	case *morodbv1.KVWrite_ExpiresAt:
-		if err := expires.ExpiresAt.CheckValid(); err != nil {
-			return types.KVWrite{}, status.Errorf(codes.InvalidArgument, "invalid expires_at for key: %s: %v", item.GetKey(), err)
+		expiresAt, err := toExpireTime(item.GetKey(), expires.ExpiresAt)
+		if err != nil {
+			return types.KVWrite{}, err
 		}
-		write.ExpiresAt = &expiremarker.ExpireMarker{Time: new(expires.ExpiresAt.AsTime())}
+		write.ExpiresAt = expiresAt
 	case *morodbv1.KVWrite_TtlSeconds:
 		write.ExpiresAt = &expiremarker.ExpireMarker{TTL: &expires.TtlSeconds}
 	}
