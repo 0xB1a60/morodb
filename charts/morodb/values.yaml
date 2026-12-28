@@ -1,0 +1,135 @@
+# Instances never talk to each other, they only share the bucket, so any number of them can run
+replicaCount: 1
+
+image:
+  repository: ghcr.io/0xb1a60/morodb
+  # the appVersion of the chart when empty
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+objectStorage:
+  # generic or s3
+  type: generic
+  # required
+  endpoint: ""
+  # required
+  region: ""
+  # required
+  bucketName: ""
+  usePathStyle: false
+
+  # stored in a Secret created by the chart, ignored with existingSecret
+  accessKeyId: ""
+  secretAccessKey: ""
+
+  # name of a Secret that has the credentials, the pods have to be restarted when it changes
+  existingSecret: ""
+  existingSecretKeys:
+    accessKeyId: access-key-id
+    secretAccessKey: secret-access-key
+
+# HTTP API, at least one of http and grpc must be enabled
+http:
+  enabled: true
+  port: 8080
+  swaggerDocsEnabled: true
+  # MCP server at /mcp
+  mcpEnabled: true
+  # web UI at /ui
+  uiEnabled: true
+
+grpc:
+  enabled: true
+  port: 50051
+
+# Any other setting of cmd/client/config.go, without the MORODB_ prefix
+config: {}
+  # LOG_LEVEL: debug
+  # SET_BATCH_INTERVAL: 1s
+  # MAINTENANCE_ENABLED: false
+
+# Additional environment variables, such as the ones of OpenTelemetry
+extraEnv: []
+  # - name: OTEL_EXPORTER_OTLP_ENDPOINT
+  #   value: http://otel-collector:4318
+
+# The local copy of the data, an emptyDir when disabled. It can always be rebuilt from the bucket,
+# a volume only saves downloading it again after a restart
+persistence:
+  enabled: true
+  size: 10Gi
+  # the default storage class of the cluster when empty, "-" to only use volumes that already exist
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  # picks volumes that already exist by their labels, every instance needs one of its own.
+  # Set retentionPolicy to Retain too, otherwise their claims are removed along with the instances
+  selector: {}
+    # matchLabels:
+    #   app: morodb
+  # of the volume claims
+  labels: {}
+  annotations: {}
+  # the volumes hold nothing that is not in the bucket, so they are removed along with their instances
+  retentionPolicy:
+    whenDeleted: Delete
+    whenScaled: Delete
+
+# only reachable from inside the cluster, as the APIs have no authentication
+service:
+  annotations: {}
+
+serviceAccount:
+  create: true
+  # generated from the release name when empty
+  name: ""
+  annotations: {}
+
+# The servers start once the local copy has caught up with the bucket, a large one needs more time.
+# 5s * 120 = 10 minutes
+startupProbe:
+  periodSeconds: 5
+  failureThreshold: 120
+livenessProbe:
+  periodSeconds: 10
+readinessProbe:
+  periodSeconds: 5
+
+# running requests, the database and the telemetry have up to 45 seconds in total to finish
+terminationGracePeriodSeconds: 60
+
+resources: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Limits how many instances a node drain or a cluster upgrade can stop at the same time
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+nodeSelector: {}
+tolerations: []
+# when empty, the instances of a release prefer to run on different nodes
+affinity: {}
+topologySpreadConstraints: []

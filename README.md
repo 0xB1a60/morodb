@@ -130,6 +130,60 @@ curl -G localhost:8080/kvs/list/users --data-urlencode 'filter=age >= 30'
 
 Then open <http://localhost:8080/ui> to browse your data.
 
+### With Helm
+
+The chart is published as an OCI artifact with every release, with the same version as morodb:
+
+```bash
+helm install morodb oci://ghcr.io/0xb1a60/charts/morodb \
+  --set objectStorage.type=s3 \
+  --set objectStorage.endpoint=https://s3.us-east-1.amazonaws.com \
+  --set objectStorage.region=us-east-1 \
+  --set objectStorage.bucketName=morodb \
+  --set objectStorage.existingSecret=morodb-credentials
+```
+
+`morodb-credentials` is a Secret with the keys `access-key-id` and `secret-access-key`. Every option is in [`values.yaml`](charts/morodb/values.yaml).
+
+#### A separate instance for compaction
+
+Compaction can be kept away from the instances that serve requests, by installing the chart twice with the same bucket. For example, 3 instances for reads and writes and 1 that does all of the compaction:
+
+```yaml
+# shared.yaml
+objectStorage:
+  type: s3
+  endpoint: https://s3.us-east-1.amazonaws.com
+  region: us-east-1
+  bucketName: morodb
+  existingSecret: morodb-credentials
+```
+
+```yaml
+# read-write.yaml
+replicaCount: 3
+config:
+  # never compacts or collects garbage, morodb-compaction does
+  MAINTENANCE_ENABLED: false
+```
+
+```yaml
+# compaction.yaml
+replicaCount: 1
+persistence:
+  # compaction needs temporary disk space, depending on the size of the data
+  size: 50Gi
+```
+
+```bash
+helm install morodb oci://ghcr.io/0xb1a60/charts/morodb -f shared.yaml -f read-write.yaml
+helm install morodb-compaction oci://ghcr.io/0xb1a60/charts/morodb -f shared.yaml -f compaction.yaml
+```
+
+- Every release has its own Service. Send requests to `morodb`, so that `morodb-compaction` gets none.
+- Only one instance compacts at a time, so more replicas of `morodb-compaction` do not make it faster.
+- Nothing is compacted or garbage collected while `morodb-compaction` is down. Reads and writes go on, and it catches up once it is back.
+
 ### As a Go library
 
 ```bash

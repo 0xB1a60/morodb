@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# a new push cancels the jobs of the previous one, other pull requests are not affected
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Lint
@@ -48,6 +53,28 @@ jobs:
 
       - name: Run Lint
         run: task lint
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+
+      - name: Lint
+        run: helm lint --strict charts/morodb --values charts/morodb/ci/test-values.yaml
+
+      - name: Render
+        run: helm template morodb charts/morodb --values charts/morodb/ci/test-values.yaml
+
+      - name: Package
+        run: helm package charts/morodb --version 0.0.1 --app-version 0.0.1 --destination release
 
   test:
     name: Tests (${{ matrix.name }})

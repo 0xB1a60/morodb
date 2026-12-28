@@ -1,0 +1,14 @@
+# everything turned on, used by the pull request check
+replicaCount: 2
+
+objectStorage:
+  endpoint: http://silo:9000
+  region: us-east-1
+  bucketName: morodb
+  usePathStyle: true
+  accessKeyId: minioadmin
+  secretAccessKey: minioadmin
+
+config:
+  LOG_LEVEL: debug
+  MAINTENANCE_BLOCK_SIZE: 1073741824

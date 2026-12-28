@@ -1,0 +1,15 @@
+morodb {{ .Chart.AppVersion }} is starting, it is ready once it has caught up with the bucket:
+
+  kubectl --namespace {{ .Release.Namespace }} rollout status statefulset/{{ include "morodb.fullname" . }}
+{{- if .Values.http.enabled }}
+
+The HTTP API{{ if .Values.http.uiEnabled }}, with the web UI at http://localhost:{{ .Values.http.port }}/ui{{ end }}:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "morodb.fullname" . }} {{ .Values.http.port }}
+{{- end }}
+{{- if .Values.grpc.enabled }}
+
+The gRPC API:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "morodb.fullname" . }} {{ .Values.grpc.port }}
+{{- end }}

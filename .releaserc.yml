@@ -76,3 +76,13 @@ plugins:
         - "{{major}}-latest"
       dockerArgs:
         APP_VERSION: "{{next.version}}"
+  # the chart of Kubernetes, last so that it is only published once the image it uses is.
+  # charts/ keeps it apart from the image, which has the same name and versions
+  - - "@semantic-release/exec"
+    - verifyConditionsCmd: >-
+        printf '%s' "$DOCKER_REGISTRY_PASSWORD" |
+        helm registry login ghcr.io --username "$DOCKER_REGISTRY_USER" --password-stdin
+      prepareCmd: >-
+        helm package charts/morodb --version ${nextRelease.version} --app-version ${nextRelease.version} --destination release
+      publishCmd: >-
+        helm push release/morodb-${nextRelease.version}.tgz oci://ghcr.io/0xb1a60/charts
