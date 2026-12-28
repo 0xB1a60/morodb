@@ -25,7 +25,7 @@ morodb sits in between:
 
 - **Your bucket is the database.** Every write is stored in object storage before it is acknowledged, so the bucket's durability is your durability.
 - **Many writers, no coordination service.** Instances never talk to each other. Conditional requests on the bucket settle concurrent writes (first write wins), and no clock synchronization is needed.
-- **Reads stay local.** Each instance keeps a local copy on disk, so reads do not cost a network round trip.
+- **Data is read locally.** Each instance keeps a local copy on disk. A read only makes a small request to the bucket to check for newer changes, and downloads just those.
 - **Little to operate.** A new instance rebuilds its state from the bucket. Losing a node's disk loses nothing.
 
 ## Features
