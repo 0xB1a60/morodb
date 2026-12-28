@@ -1,0 +1,183 @@
+{{- if not (or .Values.http.enabled .Values.grpc.enabled) }}
+{{- fail "at least one of http.enabled and grpc.enabled must be true" }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "morodb.fullname" . }}
+  labels:
+    {{- include "morodb.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceName: {{ include "morodb.headlessName" . }}
+  # the instances do not depend on each other
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "morodb.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # restarts the pods when the credentials change
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "morodb.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "morodb.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      # otherwise Kubernetes adds variables such as MORODB_PORT, which clash with the ones of morodb
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: morodb
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: MORODB_DATA_DIR
+              value: /app/data
+            - name: MORODB_OBJECT_STORAGE_TYPE
+              value: {{ .Values.objectStorage.type | quote }}
+            - name: MORODB_OBJECT_STORAGE_ENDPOINT
+              value: {{ required "objectStorage.endpoint is required" .Values.objectStorage.endpoint | quote }}
+            - name: MORODB_OBJECT_STORAGE_REGION
+              value: {{ required "objectStorage.region is required" .Values.objectStorage.region | quote }}
+            - name: MORODB_OBJECT_STORAGE_BUCKET_NAME
+              value: {{ required "objectStorage.bucketName is required" .Values.objectStorage.bucketName | quote }}
+            - name: MORODB_OBJECT_STORAGE_USE_PATH_STYLE
+              value: {{ .Values.objectStorage.usePathStyle | quote }}
+            - name: MORODB_OBJECT_STORAGE_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morodb.secretName" . }}
+                  key: {{ .Values.objectStorage.existingSecretKeys.accessKeyId }}
+            - name: MORODB_OBJECT_STORAGE_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morodb.secretName" . }}
+                  key: {{ .Values.objectStorage.existingSecretKeys.secretAccessKey }}
+            - name: MORODB_HTTP_ENABLED
+              value: {{ .Values.http.enabled | quote }}
+            - name: MORODB_HTTP_PORT
+              value: {{ .Values.http.port | quote }}
+            - name: MORODB_HTTP_SWAGGER_DOCS_ENABLED
+              value: {{ .Values.http.swaggerDocsEnabled | quote }}
+            - name: MORODB_HTTP_MCP_ENABLED
+              value: {{ .Values.http.mcpEnabled | quote }}
+            - name: MORODB_HTTP_UI_ENABLED
+              value: {{ .Values.http.uiEnabled | quote }}
+            - name: MORODB_GRPC_ENABLED
+              value: {{ .Values.grpc.enabled | quote }}
+            - name: MORODB_GRPC_PORT
+              value: {{ .Values.grpc.port | quote }}
+            {{- /* numbers of a values file are floats, which are printed as 1.073741824e+09 */}}
+            {{- range $name, $value := .Values.config }}
+            - name: MORODB_{{ $name }}
+              value: {{ if kindIs "float64" $value }}{{ $value | int64 | quote }}{{ else }}{{ $value | quote }}{{ end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            {{- if .Values.http.enabled }}
+            - name: http
+              containerPort: {{ .Values.http.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
+              protocol: TCP
+            {{- end }}
+          startupProbe:
+            {{- include "morodb.probe" (dict "root" . "path" "/healthz") | nindent 12 }}
+            {{- toYaml .Values.startupProbe | nindent 12 }}
+          livenessProbe:
+            {{- include "morodb.probe" (dict "root" . "path" "/healthz") | nindent 12 }}
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- include "morodb.probe" (dict "root" . "path" "/readyz") | nindent 12 }}
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            # temporary files of SQLite, the root file system is read-only
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        {{- with .Values.affinity }}
+        {{- toYaml . | nindent 8 }}
+        {{- else }}
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "morodb.selectorLabels" . | nindent 20 }}
+        {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.persistence.enabled }}
+  persistentVolumeClaimRetentionPolicy:
+    {{- toYaml .Values.persistence.retentionPolicy | nindent 4 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        {{- with .Values.persistence.labels }}
+        labels:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.persistence.accessModes | nindent 10 }}
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ ternary "" . (eq . "-") | quote }}
+        {{- end }}
+        {{- with .Values.persistence.selector }}
+        selector:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

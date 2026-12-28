@@ -1,0 +1,17 @@
+apiVersion: v2
+name: morodb
+description: A JSON document database that lives in your object storage bucket
+type: application
+# both are replaced with the released version by semantic-release, see .releaserc.yml
+version: 0.0.0
+appVersion: latest
+# persistentVolumeClaimRetentionPolicy of the StatefulSet
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/0xB1a60/morodb
+sources:
+  - https://github.com/0xB1a60/morodb
+keywords:
+  - database
+  - json
+  - object-storage
+  - s3

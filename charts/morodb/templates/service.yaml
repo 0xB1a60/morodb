@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "morodb.fullname" . }}
+  labels:
+    {{- include "morodb.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "morodb.selectorLabels" . | nindent 4 }}
+  ports:
+    {{- include "morodb.servicePorts" . | trim | nindent 4 }}
+---
+# to reach a specific instance, such as the one a snapshot was frozen on
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "morodb.headlessName" . }}
+  labels:
+    {{- include "morodb.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "morodb.selectorLabels" . | nindent 4 }}
+  ports:
+    {{- include "morodb.servicePorts" . | trim | nindent 4 }}
