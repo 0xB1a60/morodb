@@ -95,3 +95,46 @@ func requireGarbageCollect(t testing.TB, db *DatabaseTestImpl) *maintenance.Garb
 	require.NoError(t, err)
 	return res
 }
+
+func TestGarbageCollect_DoesNotRequestEveryLog(t *testing.T) {
+	t.Parallel()
+
+	storage := NewMemoryObjectStorage(false)
+	db := openWithMaintenance(t, storage, MaintenanceConfig{Enabled: false})
+
+	const logCount = 100
+	writeLogs := func() {
+		for range logCount {
+			_, err := db.SetKVs(t.Context(), []types.KVSet{
+				{Keyspace: "default", Key: uuid.NewString(), Value: toJson(t, map[string]any{"a": "b"})},
+			})
+			require.NoError(t, err)
+		}
+	}
+
+	collect := func() *maintenance.GarbageCollectionResult {
+		statsBefore := storage.statObjectCounter.Load()
+
+		res, err := db.maintenanceClient.GarbageCollect(t.Context(), true)
+		require.NoError(t, err)
+
+		// only the syncs check for a next log
+		require.LessOrEqual(t, storage.statObjectCounter.Load()-statsBefore, uint64(2))
+		return res
+	}
+
+	writeLogs()
+	require.True(t, collect().Skipped, "nothing is compacted yet")
+
+	compacted, err := db.maintenanceClient.Compact(t.Context(), defaultCompactionConfig)
+	require.NoError(t, err)
+	require.False(t, compacted.Skipped)
+
+	// newer than the compaction, they must be kept
+	writeLogs()
+
+	// the written logs and the first one, created with the database
+	require.EqualValues(t, logCount+1, collect().LogCount)
+	// the compaction log and the ones after it
+	require.Equal(t, logCount+1, countLogs(t, storage))
+}

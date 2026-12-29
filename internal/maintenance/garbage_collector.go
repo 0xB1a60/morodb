@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/samber/lo"
@@ -97,7 +96,7 @@ func (c *Client) gatherUnlinkedRemoteObjects(ctx context.Context) (*unlinkedRemo
 		return nil, fmt.Errorf("syncing changelog: %w", err)
 	}
 
-	removableLogs, err := c.gatherRemovableChangelogs(ctx)
+	removableLogs, err := c.gatherRemovableChangelogs(ctx, sm.LowVersion)
 	if err != nil {
 		return nil, fmt.Errorf("gathering removable changelogs: %w", err)
 	}
@@ -110,52 +109,32 @@ func (c *Client) gatherUnlinkedRemoteObjects(ctx context.Context) (*unlinkedRemo
 	}, nil
 }
 
-func (c *Client) gatherRemovableChangelogs(ctx context.Context) ([]string, error) {
-	changelogFiles, err := c.changelogClient.FetchChangelogs(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("fetching changelogs: %w", err)
+// gatherRemovableChangelogs returns the changelogs a compaction already covers: every one up to the low version, older
+// compaction changelogs included
+func (c *Client) gatherRemovableChangelogs(ctx context.Context, lowVersion uint64) ([]string, error) {
+	// no compaction has run yet
+	if lowVersion == 0 {
+		return nil, nil
 	}
 
-	removableChangelogs := selectRemovableChangelogs(changelogFiles)
-
-	return lo.Map(removableChangelogs, func(item changelog.ChangelogObject, index int) string {
-		return changelog.LogPath(item.Version)
-	}), nil
-}
-
-// selectRemovableChangelogs returns the changelogs a compaction already covers: every changelog at or below the
-// highest LowVersion of the compaction changelogs, older compaction changelogs included.
-// changelogFiles must be sorted by version.
-func selectRemovableChangelogs(changelogFiles []changelog.ChangelogObject) []changelog.ChangelogObject {
-	var (
-		maxLow uint64
-		found  bool
-	)
-
-	for _, o := range changelogFiles {
-		m := o.Metadata
-		if m.CompactionType == nil {
-			continue
-		}
-		if !found || *m.LowVersion > maxLow {
-			maxLow = *m.LowVersion
-			found = true
-		}
-	}
-
-	if !found {
-		return nil
-	}
-
-	// Input is version-sorted, so everything <= maxLow is a prefix.
-	end := sort.Search(len(changelogFiles), func(i int) bool {
-		return changelogFiles[i].Version > maxLow
+	objects := c.objectStorageClient.ListObjects(ctx, objectstorage.ListObjectsOptions{
+		Prefix: new(changelog.Dir + "/"),
 	})
 
-	if end == 0 {
-		return nil
+	// the versions are zero-padded, so the paths compare in version order
+	lastRemovable := changelog.LogPath(lowVersion)
+
+	var removable []string
+	for object, err := range objects {
+		if err != nil {
+			return nil, fmt.Errorf("listing changelogs: %w", err)
+		}
+
+		if object.Key <= lastRemovable {
+			removable = append(removable, object.Key)
+		}
 	}
-	return changelogFiles[:end]
+	return removable, nil
 }
 
 // removeReferencedBlocks deletes from blockObjects the block and index objects of blocks
