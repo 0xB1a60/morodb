@@ -107,25 +107,26 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 	}
 	settings = resolveTargetSettings(sm)
 
-	changelogFiles, err := c.changelogClient.FetchChangelogs(ctx, &sm.LowVersion)
-	if err != nil {
-		return nil, primitive.ReportSpan(span,
-			fmt.Errorf("fetching changelog files: %w", err))
-	}
+	// the logs to merge are the ones after the low version up to this one: the versions have no gaps
+	highestVersion := findHighestCompactableVersion(sm, lockerState)
+	logCount := highestVersion - sm.LowVersion
 
-	logFilesForCompaction := determineCompactableChangelogs(sm, lockerState, changelogFiles)
-
-	if len(logFilesForCompaction) == 0 && !settings.changed() {
+	if logCount == 0 && !settings.changed() {
 		slog.DebugContext(ctx, "nothing to compact, skipping compaction")
 		return &CompactionResult{Skipped: true}, nil
 	}
 
-	onlyPreviousCompaction := len(logFilesForCompaction) == 1 && logFilesForCompaction[0].Metadata.CompactionType != nil &&
-		*logFilesForCompaction[0].Metadata.CompactionType == changelog.BlockCompactionType
+	// a single log can be the one the previous compaction wrote
+	if logCount == 1 && !settings.changed() {
+		isCompaction, statErr := c.isCompactionLog(ctx, highestVersion)
+		if statErr != nil {
+			return nil, primitive.ReportSpan(span, statErr)
+		}
 
-	if onlyPreviousCompaction && !settings.changed() {
-		slog.DebugContext(ctx, "no changes, skipping compaction")
-		return &CompactionResult{Skipped: true}, nil
+		if isCompaction {
+			slog.DebugContext(ctx, "no changes, skipping compaction")
+			return &CompactionResult{Skipped: true}, nil
+		}
 	}
 
 	if err = c.blockClient.Sync(ctx, sm); err != nil {
@@ -139,13 +140,13 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 	}
 
 	span.AddEvent("merge",
-		trace.WithAttributes(attribute.Int("count", len(logFilesForCompaction))))
+		trace.WithAttributes(attribute.Int64("count", int64(logCount))))
 	slog.DebugContext(ctx, "compact block: merge",
-		"count", len(logFilesForCompaction))
+		"count", logCount)
 
 	expiredBefore := expiredBeforeForFreezes(lockerState, c.objectStorageClient.ServerTime())
 
-	ml, err := mergelog.Build(ctx, c.tracer, c.vfsClient, c.changelogClient, compactionDir, logFilesForCompaction, expiredBefore)
+	ml, err := mergelog.Build(ctx, c.tracer, c.vfsClient, c.changelogClient, compactionDir, sm.LowVersion, highestVersion, expiredBefore)
 	if err != nil {
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("building merge log: %w", err))
@@ -199,13 +200,7 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 	newBlocks := slices.Concat(unchangedBlocks, distributedBlocks)
 	slices.SortFunc(newBlocks, compareBlockFiles)
 
-	// without logs (only a settings change) the low version is kept, it must never move back
-	highestLogFileVersion := sm.LowVersion
-	for _, compactableFile := range logFilesForCompaction {
-		highestLogFileVersion = max(highestLogFileVersion, compactableFile.Version)
-	}
-
-	if err = c.commit(ctx, sm, settings, highestLogFileVersion, expiredBefore, newBlocks); err != nil {
+	if err = c.commit(ctx, sm, settings, highestVersion, expiredBefore, newBlocks); err != nil {
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("committing compaction: %w", err))
 	}
@@ -221,7 +216,7 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 	}
 
 	return &CompactionResult{
-		LogCount:   uint64(len(logFilesForCompaction)),
+		LogCount:   logCount,
 		BlockCount: uint64(len(newBlocks)),
 	}, nil
 }
@@ -620,44 +615,27 @@ func expiredBeforeForFreezes(l *locker.Locker, now time.Time) time.Time {
 	return expiredBefore
 }
 
-// determineCompactableChangelogs returns the changelogs the compaction merges: the ones up to the lowest version a
-// snapshot freeze or watcher still reads from. A compaction changelog replaces the changelogs at or below its
-// LowVersion, so the ones before it that it covers are dropped.
-func determineCompactableChangelogs(sm changelog.StorageMetadata, l *locker.Locker, changelogFiles []changelog.ChangelogObject) []changelog.ChangelogObject {
-	compactUntilVersion := findLowestEligibleVersionForCompaction(sm, l)
+// isCompactionLog reports whether the log of the given version was written by a compaction
+func (c *Client) isCompactionLog(ctx context.Context, version uint64) (bool, error) {
+	logPath := changelog.LogPath(version)
 
-	compactableFiles := make([]changelog.ChangelogObject, 0, len(changelogFiles))
-	for _, changelogFile := range changelogFiles {
-		if changelogFile.Version > compactUntilVersion {
-			continue
-		}
-
-		if changelogFile.Metadata.CompactionType != nil {
-			coveredUntil := *changelogFile.Metadata.LowVersion
-			compactableFiles = slices.DeleteFunc(compactableFiles, func(f changelog.ChangelogObject) bool {
-				return f.Version <= coveredUntil
-			})
-		}
-
-		compactableFiles = append(compactableFiles, changelogFile)
+	object, err := c.objectStorageClient.StatObject(ctx, logPath)
+	if err != nil {
+		return false, fmt.Errorf("getting stat of %s: %w", logPath, err)
 	}
-
-	return compactableFiles
+	return changelog.ParseObjectMetadata(object.Metadata).CompactionType != nil, nil
 }
 
-// findLowestEligibleVersionForCompaction returns the highest version whose changelog may be compacted: the lowest
-// version a snapshot freeze or watcher still reads from, or the latest version when none is held
-func findLowestEligibleVersionForCompaction(sm changelog.StorageMetadata, l *locker.Locker) uint64 {
-	heldVersions := make([]uint64, 0, len(l.SnapshotFreezes)+len(l.Watchers))
+// findHighestCompactableVersion returns the highest version whose changelog may be compacted: the lowest version a
+// snapshot freeze or watcher still reads from, or the latest version when none is held. It is never below the low
+// version, which must not move back: a held version can be older than the last compaction
+func findHighestCompactableVersion(sm changelog.StorageMetadata, l *locker.Locker) uint64 {
+	highestVersion := sm.Version
 	for _, freeze := range l.SnapshotFreezes {
-		heldVersions = append(heldVersions, freeze.Version)
+		highestVersion = min(highestVersion, freeze.Version)
 	}
 	for _, watcher := range l.Watchers {
-		heldVersions = append(heldVersions, watcher.Version)
+		highestVersion = min(highestVersion, watcher.Version)
 	}
-
-	if len(heldVersions) == 0 {
-		return sm.Version
-	}
-	return slices.Min(heldVersions)
+	return max(highestVersion, sm.LowVersion)
 }

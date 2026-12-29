@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"math"
 	"path"
 	"time"
 
@@ -51,9 +50,10 @@ type MergeLog struct {
 }
 
 // Build builds the merge log in dir from a copy of the replay log: after the sync it holds every log up to the synced
-// version, which is at least the highest version being compacted, so the logs do not have to be downloaded again
+// version, which is at least the highest version being compacted, so the logs do not have to be downloaded again.
+// The versions being compacted are the ones after lowVersion up to highestVersion, none when they are equal
 func Build(ctx context.Context, tracer trace.Tracer, vfsClient vfs.Client, changelogClient *changelog.Client, dir string,
-	currentLogs []changelog.ChangelogObject, expiredBefore time.Time) (*MergeLog, error) {
+	lowVersion uint64, highestVersion uint64, expiredBefore time.Time) (*MergeLog, error) {
 	ctx, span := tracer.Start(ctx, "MergeLog")
 	defer span.End()
 
@@ -74,7 +74,7 @@ func Build(ctx context.Context, tracer trace.Tracer, vfsClient vfs.Client, chang
 		return nil, fmt.Errorf("opening merge log %s: %w", ml.path, err)
 	}
 
-	if err := ml.build(ctx, db, currentLogs, expiredBefore); err != nil {
+	if err := ml.build(ctx, db, lowVersion, highestVersion, expiredBefore); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			slog.ErrorContext(ctx, "err closing merge log",
 				"err", closeErr)
@@ -88,7 +88,7 @@ func Build(ctx context.Context, tracer trace.Tracer, vfsClient vfs.Client, chang
 	return ml, nil
 }
 
-func (ml *MergeLog) build(ctx context.Context, db *sql.DB, currentLogs []changelog.ChangelogObject, expiredBefore time.Time) error {
+func (ml *MergeLog) build(ctx context.Context, db *sql.DB, lowVersion uint64, highestVersion uint64, expiredBefore time.Time) error {
 	pragmas := extendedsqlite.Pragmas().Build()
 	if _, err := db.ExecContext(ctx, pragmas); err != nil {
 		return fmt.Errorf("applying pragmas(%s): %w", pragmas, err)
@@ -103,7 +103,7 @@ func (ml *MergeLog) build(ctx context.Context, db *sql.DB, currentLogs []changel
 		return fmt.Errorf("dropping replay log tables: %w", err)
 	}
 
-	if err := ml.keepVersions(ctx, db, currentLogs); err != nil {
+	if err := ml.keepVersions(ctx, db, lowVersion, highestVersion); err != nil {
 		return err
 	}
 
@@ -182,25 +182,9 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 	return exists, nil
 }
 
-func (ml *MergeLog) keepVersions(ctx context.Context, db *sql.DB, currentLogs []changelog.ChangelogObject) error {
-	if len(currentLogs) == 0 {
-		// only a settings change, nothing of the replay log is compacted
-		if _, err := db.ExecContext(ctx, "DELETE FROM kvs"); err != nil {
-			return fmt.Errorf("removing versions not being compacted: %w", err)
-		}
-		return nil
-	}
-
-	// the versions being compacted have no gaps: the logs are sequential, only the ones up to the last compaction
-	// are left out and the compaction logs have no kvs
-	var low, high uint64 = math.MaxUint64, 0
-	for _, currentLog := range currentLogs {
-		low = min(low, currentLog.Version)
-		high = max(high, currentLog.Version)
-	}
-
+func (ml *MergeLog) keepVersions(ctx context.Context, db *sql.DB, lowVersion uint64, highestVersion uint64) error {
 	// the replay log also holds versions which are already compacted or are newer than the ones being compacted
-	if _, err := db.ExecContext(ctx, "DELETE FROM kvs WHERE version < ? OR version > ?", low, high); err != nil {
+	if _, err := db.ExecContext(ctx, "DELETE FROM kvs WHERE version <= ? OR version > ?", lowVersion, highestVersion); err != nil {
 		return fmt.Errorf("removing versions not being compacted: %w", err)
 	}
 	return nil
