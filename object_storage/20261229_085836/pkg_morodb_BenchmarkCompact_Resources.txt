@@ -1,0 +1,41 @@
+2026/12/29 09:02:10 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-0b02dee4/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-0b02dee4/docker.sock
+  Test SessionID: 3674005ba2a4003f64b38c1d23e2442037917f1a29bdeea7e4cabf992a0ee9fd
+  Test ProcessID: 9f42d6e1-2f9a-4167-8009-dc8bca7bca15
+2026/12/29 09:02:12 🐳 Creating container for image pgsty/silo
+2026/12/29 09:02:14 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/29 09:02:14 ✅ Container created: 3893ba10b4f6
+2026/12/29 09:02:14 🐳 Starting container: 3893ba10b4f6
+2026/12/29 09:02:14 ✅ Container started: 3893ba10b4f6
+2026/12/29 09:02:14 ⏳ Waiting for container id 3893ba10b4f6 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/29 09:02:15 Shell not found in container
+2026/12/29 09:02:15 🔔 Container is ready: 3893ba10b4f6
+2026/12/29 09:02:15 ✅ Container created: a4dd806ca699
+2026/12/29 09:02:15 🐳 Starting container: a4dd806ca699
+2026/12/29 09:02:15 ✅ Container started: a4dd806ca699
+2026/12/29 09:02:15 ⏳ Waiting for container id a4dd806ca699 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/29 09:02:15 🔔 Container is ready: a4dd806ca699
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkCompact_Resources/100B/first-4         	       1	3480058117 ns/op	         2.000 blocks	      3800 cpu-ms/op	        32.00 max-block-MB	       232.9 peak-disk-MB	       216.9 peak-rss-MB	      9376 read-MB/op	       562.3 written-MB/op	79593320 B/op	 2453038 allocs/op
+BenchmarkCompact_Resources/100B/update-4        	       1	1369014761 ns/op	         2.000 blocks	      1500 cpu-ms/op	        32.00 max-block-MB	       151.3 peak-disk-MB	       210.2 peak-rss-MB	      1181 read-MB/op	       287.4 written-MB/op	48853720 B/op	 1741628 allocs/op
+BenchmarkCompact_Resources/1400B/first-4        	       1	5463274044 ns/op	        11.00 blocks	      5840 cpu-ms/op	        32.00 max-block-MB	       637.3 peak-disk-MB	       202.9 peak-rss-MB	     21646 read-MB/op	      2799 written-MB/op	15948016 B/op	  484814 allocs/op
+BenchmarkCompact_Resources/1400B/update-4       	       2	 636297776 ns/op	        11.00 blocks	      1240 cpu-ms/op	        32.00 max-block-MB	       434.4 peak-disk-MB	       219.7 peak-rss-MB	      2568 read-MB/op	       553.7 written-MB/op	 6809876 B/op	  260698 allocs/op
+BenchmarkCompact_Resources/50B-2KB/first-4      	       1	3348528196 ns/op	         8.000 blocks	      3950 cpu-ms/op	        32.00 max-block-MB	       441.7 peak-disk-MB	       238.9 peak-rss-MB	     10996 read-MB/op	      1984 written-MB/op	18705656 B/op	  620946 allocs/op
+BenchmarkCompact_Resources/50B-2KB/update-4     	       2	 932496072 ns/op	         8.000 blocks	      1925 cpu-ms/op	        32.01 max-block-MB	       349.5 peak-disk-MB	       247.5 peak-rss-MB	      3045 read-MB/op	       973.4 written-MB/op	19497272 B/op	  616955 allocs/op
+BenchmarkCompact_Resources/100KB/first-4        	       2	 689427403 ns/op	         3.000 blocks	       840.0 cpu-ms/op	        31.98 max-block-MB	       154.6 peak-disk-MB	       192.3 peak-rss-MB	      2860 read-MB/op	       373.8 written-MB/op	 1284864 B/op	   12324 allocs/op
+BenchmarkCompact_Resources/100KB/update-4       	       6	 197136993 ns/op	         3.000 blocks	       276.7 cpu-ms/op	        31.98 max-block-MB	       158.3 peak-disk-MB	       197.6 peak-rss-MB	       689.4 read-MB/op	       230.1 written-MB/op	 1208792 B/op	    8822 allocs/op
+PASS
+2026/12/29 09:03:19 🐳 Stopping container: a4dd806ca699
+2026/12/29 09:03:19 ✅ Container stopped: a4dd806ca699
+2026/12/29 09:03:19 🐳 Terminating container: a4dd806ca699
+2026/12/29 09:03:19 🚫 Container terminated: a4dd806ca699
+ok  	github.com/0xB1a60/morodb/pkg/morodb	69.251s
