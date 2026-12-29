@@ -27,6 +27,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/ioconcurrency"
 	"github.com/0xB1a60/morodb/internal/locker"
 	"github.com/0xB1a60/morodb/internal/maintenance/distributor"
+	"github.com/0xB1a60/morodb/internal/maintenance/membudget"
 	"github.com/0xB1a60/morodb/internal/maintenance/mergelog"
 	"github.com/0xB1a60/morodb/internal/maintenance/writeblock"
 	"github.com/0xB1a60/morodb/internal/primitive"
@@ -36,6 +37,13 @@ import (
 
 // compactionDir holds the work of a compaction until it is committed
 const compactionDir = "compaction"
+
+// memoryBudget is shared by everything a compaction runs in parallel that needs a lot of memory
+const memoryBudget = 256 * 1024 * 1024
+
+// recompressCost is the memory for recompressing the values of a block one by one, all counted as large as a value can
+// be (16MB): 2 copies for reading it, 1 for the result and 2 in SQLite for writing it
+const recompressCost = 5 * 16 * 1024 * 1024
 
 type CompactionConfig struct {
 	MinSize   int64
@@ -175,11 +183,13 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 			fmt.Errorf("merging the log into blocks: %w", err))
 	}
 
+	budget := membudget.New(memoryBudget)
+
 	if settings.compressionChanged {
 		span.AddEvent("recompress")
 		slog.DebugContext(ctx, "compact block: recompress")
 
-		if err = recompress(ctx, blocksByKeyspace, settings.compression); err != nil {
+		if err = recompress(ctx, budget, blocksByKeyspace, settings.compression); err != nil {
 			return nil, primitive.ReportSpan(span,
 				fmt.Errorf("recompressing: %w", err))
 		}
@@ -188,7 +198,7 @@ func (c *Client) Compact(ctx context.Context, cfg CompactionConfig) (*Compaction
 	span.AddEvent("distribute")
 	slog.DebugContext(ctx, "compact block: distribute")
 
-	distributedBlocks, err := c.distribute(ctx, blocksByKeyspace, settings.blockIndex, cfg.BlockSize, takenBlockNames)
+	distributedBlocks, err := c.distribute(ctx, budget, blocksByKeyspace, settings.blockIndex, cfg.BlockSize, takenBlockNames)
 	if err != nil {
 		return nil, primitive.ReportSpan(span,
 			fmt.Errorf("distributing blocks: %w", err))
@@ -365,7 +375,8 @@ func mergeIntoBlocks(ctx context.Context, ml *mergelog.MergeLog, blocksByKeyspac
 	return nil
 }
 
-func recompress(ctx context.Context, blocksByKeyspace map[string][]*writeblock.Block, compression bool) error {
+func recompress(ctx context.Context, budget *membudget.Budget, blocksByKeyspace map[string][]*writeblock.Block,
+	compression bool) error {
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.NumCPU())
 	for _, blocks := range blocksByKeyspace {
@@ -374,7 +385,10 @@ func recompress(ctx context.Context, blocksByKeyspace map[string][]*writeblock.B
 				release := ioconcurrency.Limit()
 				defer release()
 
-				if err := wb.SetCompression(gCtx, compression); err != nil {
+				err := budget.Do(gCtx, recompressCost, func() error {
+					return wb.SetCompression(gCtx, compression)
+				})
+				if err != nil {
 					return fmt.Errorf("changing compression for block: %w", err)
 				}
 				return nil
@@ -385,14 +399,15 @@ func recompress(ctx context.Context, blocksByKeyspace map[string][]*writeblock.B
 }
 
 // distribute splits the blocks of each keyspace into blocks of the configured size and uploads them
-func (c *Client) distribute(ctx context.Context, blocksByKeyspace map[string][]*writeblock.Block, blockIndex bool, blockSize int64,
-	takenBlockNames *primitive.SyncMap[string, struct{}]) ([]storage.BlockFile, error) {
+func (c *Client) distribute(ctx context.Context, budget *membudget.Budget, blocksByKeyspace map[string][]*writeblock.Block,
+	blockIndex bool, blockSize int64, takenBlockNames *primitive.SyncMap[string, struct{}]) ([]storage.BlockFile, error) {
 	sg := slicegroup.New[storage.BlockFile](ctx, slicegroup.WithLimit(runtime.NumCPU()))
 	for keyspace, blocks := range blocksByKeyspace {
 		sg.GoMany(func(ctx context.Context) ([]storage.BlockFile, error) {
 			blockFiles, err := distributor.New(distributor.Config{
 				ObjectStorageClient: c.objectStorageClient,
 				VFSClient:           c.vfsClient,
+				Budget:              budget,
 				Tracer:              c.tracer,
 				Dir:                 compactionDir,
 				Keyspace:            keyspace,

@@ -17,15 +17,21 @@ import (
 	"github.com/0xB1a60/morodb/internal/block"
 	"github.com/0xB1a60/morodb/internal/checksum"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
+	"github.com/0xB1a60/morodb/internal/maintenance/membudget"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/vfs"
 )
+
+// buildCostPerKey is the memory for building a filter: up to 10 bytes for the hash of the key, as the slice of the
+// hashes grows by a quarter, and 26 for the filter and what xorfilter needs to build it
+const buildCostPerKey = 36
 
 // Builder builds the indexes of the blocks of a keyspace: a filter of the hashes of the keys of a block,
 // written next to the block and uploaded with it
 type Builder struct {
 	objectStorageClient objectstorage.Client
 	vfsClient           vfs.Client
+	budget              *membudget.Budget
 
 	tracer trace.Tracer
 
@@ -35,18 +41,25 @@ type Builder struct {
 	dir string
 }
 
-func New(tracer trace.Tracer, vfsClient vfs.Client, objectStorageClient objectstorage.Client, keyspace string, dir string) *Builder {
+func New(tracer trace.Tracer, vfsClient vfs.Client, objectStorageClient objectstorage.Client, budget *membudget.Budget,
+	keyspace string, dir string) *Builder {
 	return &Builder{
 		objectStorageClient: objectStorageClient,
 		vfsClient:           vfsClient,
+		budget:              budget,
 		tracer:              tracer,
 		keyspace:            keyspace,
 		dir:                 dir,
 	}
 }
 
-func (b *Builder) BuildUpload(ctx context.Context, name string) (*string, error) {
-	indexChecksum, err := b.build(ctx, name)
+func (b *Builder) BuildUpload(ctx context.Context, name string, keyCount uint64) (*string, error) {
+	var indexChecksum *string
+	err := b.budget.Do(ctx, int64(keyCount)*buildCostPerKey, func() error {
+		var buildErr error
+		indexChecksum, buildErr = b.build(ctx, name)
+		return buildErr
+	})
 	if err != nil {
 		return nil, fmt.Errorf("building block idx (%s/%s): %w", b.keyspace, name, err)
 	}
@@ -149,14 +162,16 @@ func (b *Builder) upload(ctx context.Context, name string, indexChecksum string)
 		return fmt.Errorf("opening reader for block %s: %w", name, err)
 	}
 
-	err = b.objectStorageClient.PutObject(ctx, block.BasePath(block.KeyspaceDir(b.keyspace), name)+block.IndexFileExtension,
-		reader, uint64(stat.Size()), objectstorage.PutObjectOptions{
-			UseMultipart: true,
-			UserMetadata: map[string]string{
-				"checksum": indexChecksum,
-			},
-			ContentType: "application/octet-stream",
-		})
+	err = b.budget.Do(ctx, membudget.UploadCost(stat.Size()), func() error {
+		return b.objectStorageClient.PutObject(ctx, block.BasePath(block.KeyspaceDir(b.keyspace), name)+block.IndexFileExtension,
+			reader, uint64(stat.Size()), objectstorage.PutObjectOptions{
+				UseMultipart: true,
+				UserMetadata: map[string]string{
+					"checksum": indexChecksum,
+				},
+				ContentType: "application/octet-stream",
+			})
+	})
 	if err != nil {
 		return fmt.Errorf("uploading block: %w", err)
 	}
