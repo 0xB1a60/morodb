@@ -18,6 +18,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/checksum"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 	"github.com/0xB1a60/morodb/internal/maintenance/blockidx"
+	"github.com/0xB1a60/morodb/internal/maintenance/membudget"
 	"github.com/0xB1a60/morodb/internal/maintenance/writeblock"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/primitive"
@@ -34,6 +35,7 @@ var addCurrentSQL string
 type Config struct {
 	ObjectStorageClient objectstorage.Client
 	VFSClient           vfs.Client
+	Budget              *membudget.Budget
 
 	Tracer trace.Tracer
 
@@ -79,7 +81,7 @@ func New(cfg Config, blocks []*writeblock.Block) *Distributor {
 	return &Distributor{
 		cfg:     cfg,
 		dir:     dir,
-		index:   blockidx.New(cfg.Tracer, cfg.VFSClient, cfg.ObjectStorageClient, cfg.Keyspace, dir),
+		index:   blockidx.New(cfg.Tracer, cfg.VFSClient, cfg.ObjectStorageClient, cfg.Budget, cfg.Keyspace, dir),
 		blocks:  byLocation,
 		touched: map[int]struct{}{},
 	}
@@ -351,7 +353,7 @@ func (d *Distributor) finishBlock(ctx context.Context, location int, wb *writebl
 	}
 
 	if unchanged {
-		blockFile, keepErr := d.keepBlock(ctx, wb)
+		blockFile, keepErr := d.keepBlock(ctx, wb, keyCount)
 		if keepErr != nil {
 			return nil, fmt.Errorf("keeping unchanged block (%d): %w", location, keepErr)
 		}
@@ -362,7 +364,7 @@ func (d *Distributor) finishBlock(ctx context.Context, location int, wb *writebl
 		return nil, fmt.Errorf("closing block (%d): %w", location, err)
 	}
 
-	blockFile, err := d.uploadBlock(ctx, wb)
+	blockFile, err := d.uploadBlock(ctx, wb, keyCount)
 	if err != nil {
 		return nil, fmt.Errorf("uploading block (%d): %w", location, err)
 	}
@@ -375,7 +377,7 @@ func (d *Distributor) finishBlock(ctx context.Context, location int, wb *writebl
 }
 
 // keepBlock keeps the block it was copied from, which is already uploaded, building its index if it has none
-func (d *Distributor) keepBlock(ctx context.Context, wb *writeblock.Block) (*storage.BlockFile, error) {
+func (d *Distributor) keepBlock(ctx context.Context, wb *writeblock.Block, keyCount uint64) (*storage.BlockFile, error) {
 	if err := wb.Close(ctx, false); err != nil {
 		return nil, fmt.Errorf("closing block: %w", err)
 	}
@@ -383,7 +385,7 @@ func (d *Distributor) keepBlock(ctx context.Context, wb *writeblock.Block) (*sto
 	previous := wb.Previous()
 
 	if d.cfg.BlockIndex && previous.IndexChecksum == nil {
-		indexChecksum, err := d.index.BuildUpload(ctx, wb.Name())
+		indexChecksum, err := d.index.BuildUpload(ctx, wb.Name(), keyCount)
 		if err != nil {
 			return nil, fmt.Errorf("building block index: %w", err)
 		}
@@ -400,7 +402,7 @@ func (d *Distributor) keepBlock(ctx context.Context, wb *writeblock.Block) (*sto
 }
 
 // uploadBlock uploads the closed block under a new name; the returned block file has no counts or low and high keys
-func (d *Distributor) uploadBlock(ctx context.Context, wb *writeblock.Block) (*storage.BlockFile, error) {
+func (d *Distributor) uploadBlock(ctx context.Context, wb *writeblock.Block, keyCount uint64) (*storage.BlockFile, error) {
 	vfsClient := d.cfg.VFSClient
 
 	name := writeblock.NewName(d.cfg.TakenBlockNames)
@@ -417,7 +419,7 @@ func (d *Distributor) uploadBlock(ctx context.Context, wb *writeblock.Block) (*s
 
 	var indexChecksum *string
 	if d.cfg.BlockIndex {
-		indexChecksum, err = d.index.BuildUpload(ctx, name)
+		indexChecksum, err = d.index.BuildUpload(ctx, name, keyCount)
 		if err != nil {
 			return nil, fmt.Errorf("building block index: %w", err)
 		}
@@ -435,14 +437,16 @@ func (d *Distributor) uploadBlock(ctx context.Context, wb *writeblock.Block) (*s
 
 	keyspacePath := block.KeyspaceDir(d.cfg.Keyspace)
 
-	err = d.cfg.ObjectStorageClient.PutObject(ctx, block.BasePath(keyspacePath, name)+block.FileExtension,
-		reader, uint64(stat.Size()), objectstorage.PutObjectOptions{
-			UseMultipart: true,
-			UserMetadata: map[string]string{
-				"checksum": *fileChecksum,
-			},
-			ContentType: "application/vnd.sqlite3",
-		})
+	err = d.cfg.Budget.Do(ctx, membudget.UploadCost(stat.Size()), func() error {
+		return d.cfg.ObjectStorageClient.PutObject(ctx, block.BasePath(keyspacePath, name)+block.FileExtension,
+			reader, uint64(stat.Size()), objectstorage.PutObjectOptions{
+				UseMultipart: true,
+				UserMetadata: map[string]string{
+					"checksum": *fileChecksum,
+				},
+				ContentType: "application/vnd.sqlite3",
+			})
+	})
 	if err != nil {
 		return nil, fmt.Errorf("uploading block: %w", err)
 	}
