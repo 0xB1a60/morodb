@@ -1,0 +1,62 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkListKeyspaces/1KB/log/compression:true-4         	   16736	     71403 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/1KB/log/compression:false-4        	   16699	     71940 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/1KB/block/compress:false,blockidx:false-4         	  121898	      9473 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1KB/block/compress:false,blockidx:true-4          	  122564	      9396 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1KB/block/compress:true,blockidx:false-4          	  124338	      9386 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1KB/block/compress:true,blockidx:true-4           	  111776	      9475 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/5KB/log/compression:true-4                        	   16738	     71176 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/5KB/log/compression:false-4                       	   16597	     71814 ns/op	    3639 B/op	      80 allocs/op
+BenchmarkListKeyspaces/5KB/block/compress:false,blockidx:false-4         	  122695	      9411 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/5KB/block/compress:false,blockidx:true-4          	  123636	      9420 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/5KB/block/compress:true,blockidx:false-4          	  120696	      9443 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/5KB/block/compress:true,blockidx:true-4           	  123936	      9403 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10KB/log/compression:true-4                       	   16670	     71593 ns/op	    3639 B/op	      80 allocs/op
+BenchmarkListKeyspaces/10KB/log/compression:false-4                      	   16544	     71685 ns/op	    3639 B/op	      80 allocs/op
+BenchmarkListKeyspaces/10KB/block/compress:false,blockidx:false-4        	  122778	      9412 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10KB/block/compress:false,blockidx:true-4         	  123530	      9427 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10KB/block/compress:true,blockidx:false-4         	  124432	      9566 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10KB/block/compress:true,blockidx:true-4          	  122907	      9374 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/100KB/log/compression:true-4                      	   16488	     72636 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/100KB/log/compression:false-4                     	   16510	     72729 ns/op	    3639 B/op	      80 allocs/op
+BenchmarkListKeyspaces/100KB/block/compress:false,blockidx:false-4       	  119335	      9380 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/100KB/block/compress:false,blockidx:true-4        	  118412	      9410 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/100KB/block/compress:true,blockidx:false-4        	  125869	      9457 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/100KB/block/compress:true,blockidx:true-4         	  125942	      9432 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1MB/log/compression:true-4                        	   16647	     71494 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/1MB/log/compression:false-4                       	   16858	     71635 ns/op	    3637 B/op	      80 allocs/op
+BenchmarkListKeyspaces/1MB/block/compress:false,blockidx:false-4         	  125803	      9580 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1MB/block/compress:false,blockidx:true-4          	  127161	      9514 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1MB/block/compress:true,blockidx:false-4          	  125431	      9422 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/1MB/block/compress:true,blockidx:true-4           	  124516	      9457 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10MB/log/compression:true-4                       	   16686	     71978 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/10MB/log/compression:false-4                      	   16363	     73741 ns/op	    3638 B/op	      80 allocs/op
+BenchmarkListKeyspaces/10MB/block/compress:false,blockidx:false-4        	  121486	      9400 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10MB/block/compress:false,blockidx:true-4         	  122712	      9537 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10MB/block/compress:true,blockidx:false-4         	  127545	      9688 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/10MB/block/compress:true,blockidx:true-4          	  125476	      9554 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/16MB/log/compression:true-4                       	   16461	     71952 ns/op	    3639 B/op	      80 allocs/op
+BenchmarkListKeyspaces/16MB/log/compression:false-4                      	   16406	     73965 ns/op	    3640 B/op	      80 allocs/op
+BenchmarkListKeyspaces/16MB/block/compress:false,blockidx:false-4        	  117273	      9765 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/16MB/block/compress:false,blockidx:true-4         	  115132	      9745 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/16MB/block/compress:true,blockidx:false-4         	  119863	      9714 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/16MB/block/compress:true,blockidx:true-4          	  124309	      9751 ns/op	    3128 B/op	      37 allocs/op
+BenchmarkListKeyspaces/state:log-expiring/keyspaces:10-4                 	    1911	    624488 ns/op	   15364 B/op	     340 allocs/op
+BenchmarkListKeyspaces/state:log-expiring/keyspaces:1000-4               	      19	  60397402 ns/op	 1257743 B/op	   29191 allocs/op
+BenchmarkListKeyspaces/state:block-expiring-in-log/keyspaces:10-4        	    6388	    182616 ns/op	   20136 B/op	     418 allocs/op
+BenchmarkListKeyspaces/state:block-expiring-in-log/keyspaces:1000-4      	      69	  16464977 ns/op	 1864482 B/op	   34191 allocs/op
+BenchmarkListKeyspaces/state:block-few-deleted-in-log/keyspaces:10-4     	   25798	     46534 ns/op	    5092 B/op	      84 allocs/op
+BenchmarkListKeyspaces/state:block-few-deleted-in-log/keyspaces:1000-4   	     273	   4342907 ns/op	  478872 B/op	    4102 allocs/op
+BenchmarkListKeyspaces/state:block-deleted-live-in-log/keyspaces:10-4    	    2644	    456162 ns/op	    8548 B/op	     169 allocs/op
+BenchmarkListKeyspaces/state:block-deleted-live-in-log/keyspaces:1000-4  	      24	  47614629 ns/op	  713024 B/op	    9160 allocs/op
+BenchmarkListKeyspaces/state:block-deleted-in-log/keyspaces:10-4         	     254	   4716163 ns/op	 1208436 B/op	   27612 allocs/op
+BenchmarkListKeyspaces/state:block-deleted-in-log/keyspaces:1000-4       	       2	 721485420 ns/op	136996156 B/op	 3135322 allocs/op
+BenchmarkListKeyspaces/state:block-expiring/keyspaces:10-4               	    4352	    273198 ns/op	   46890 B/op	     847 allocs/op
+BenchmarkListKeyspaces/state:block-expiring/keyspaces:1000-4             	      12	  95962010 ns/op	12255914 B/op	  219779 allocs/op
+BenchmarkListKeyspaces/state:block-expired/keyspaces:10-4                	    2646	    440709 ns/op	  132710 B/op	    6470 allocs/op
+BenchmarkListKeyspaces/state:block-expired/keyspaces:1000-4              	      12	  98770708 ns/op	20917033 B/op	  783736 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	438.052s

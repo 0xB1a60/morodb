@@ -1,0 +1,52 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkGet_Absent/1KB/log/compression:true-4         	   69866	     15250 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1KB/log/compression:false-4        	   77456	     15246 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1KB/block/compress:false,blockidx:false-4         	   19279	     65710 ns/op	    3830 B/op	      65 allocs/op
+BenchmarkGet_Absent/1KB/block/compress:false,blockidx:true-4          	   66723	     15298 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1KB/block/compress:true,blockidx:false-4          	   34135	     34902 ns/op	    3846 B/op	      65 allocs/op
+BenchmarkGet_Absent/1KB/block/compress:true,blockidx:true-4           	   74373	     15570 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/5KB/log/compression:true-4                        	   78124	     14952 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/5KB/log/compression:false-4                       	   73083	     14785 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/5KB/block/compress:false,blockidx:false-4         	   16272	     73461 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/5KB/block/compress:false,blockidx:true-4          	   79909	     14990 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/5KB/block/compress:true,blockidx:false-4          	   31671	     36733 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/5KB/block/compress:true,blockidx:true-4           	   78358	     15012 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10KB/log/compression:true-4                       	   79494	     14724 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10KB/log/compression:false-4                      	   75483	     14809 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10KB/block/compress:false,blockidx:false-4        	   13873	     85225 ns/op	    3832 B/op	      65 allocs/op
+BenchmarkGet_Absent/10KB/block/compress:false,blockidx:true-4         	   75234	     14970 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10KB/block/compress:true,blockidx:false-4         	   34030	     36002 ns/op	    3831 B/op	      65 allocs/op
+BenchmarkGet_Absent/10KB/block/compress:true,blockidx:true-4          	   76332	     14777 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/100KB/log/compression:true-4                      	   78344	     14381 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/100KB/log/compression:false-4                     	   78637	     14431 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/100KB/block/compress:false,blockidx:false-4       	    4473	    260696 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/100KB/block/compress:false,blockidx:true-4        	   77955	     14784 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/100KB/block/compress:true,blockidx:false-4        	   23749	     47922 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/100KB/block/compress:true,blockidx:true-4         	   77416	     14960 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1MB/log/compression:true-4                        	   76065	     14402 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1MB/log/compression:false-4                       	   83862	     14964 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1MB/block/compress:false,blockidx:false-4         	     489	   2449496 ns/op	    3851 B/op	      66 allocs/op
+BenchmarkGet_Absent/1MB/block/compress:false,blockidx:true-4          	   77683	     15194 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/1MB/block/compress:true,blockidx:false-4          	   10000	    126673 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/1MB/block/compress:true,blockidx:true-4           	   77538	     14767 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10MB/log/compression:true-4                       	   72733	     14754 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10MB/log/compression:false-4                      	   71847	     14299 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10MB/block/compress:false,blockidx:false-4        	      45	  27773997 ns/op	    3850 B/op	      66 allocs/op
+BenchmarkGet_Absent/10MB/block/compress:false,blockidx:true-4         	   78483	     15965 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/10MB/block/compress:true,blockidx:false-4         	     604	   2055432 ns/op	    3850 B/op	      66 allocs/op
+BenchmarkGet_Absent/10MB/block/compress:true,blockidx:true-4          	   76636	     14980 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/16MB/log/compression:true-4                       	   75268	     14919 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/16MB/log/compression:false-4                      	   83203	     16712 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/16MB/block/compress:false,blockidx:false-4        	      32	  39213838 ns/op	    3848 B/op	      66 allocs/op
+BenchmarkGet_Absent/16MB/block/compress:false,blockidx:true-4         	   83853	     15733 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/16MB/block/compress:true,blockidx:false-4         	     382	   3073553 ns/op	    3851 B/op	      66 allocs/op
+BenchmarkGet_Absent/16MB/block/compress:true,blockidx:true-4          	   76873	     14729 ns/op	    2464 B/op	      44 allocs/op
+BenchmarkGet_Absent/state:block-deleted-in-log/keys:1-4               	   60272	     20009 ns/op	    2109 B/op	      39 allocs/op
+BenchmarkGet_Absent/state:block-deleted-in-log/keys:100-4             	    3675	    324846 ns/op	   76824 B/op	     843 allocs/op
+BenchmarkGet_Absent/state:block-deleted-in-log/keys:1,reverify-4      	   51818	     21610 ns/op	    2563 B/op	      48 allocs/op
+BenchmarkGet_Absent/state:block-deleted-in-log/keys:1,parallel-4      	  155876	      7072 ns/op	    2082 B/op	      38 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	676.996s
