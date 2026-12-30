@@ -1,0 +1,37 @@
+2026/12/30 08:52:15 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-5f483461/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-5f483461/docker.sock
+  Test SessionID: 6decd1540486c0cadf5a26ac46c2d4f433c0798d63ba9321eb63dbe14e1fe850
+  Test ProcessID: bd583941-2710-4b3a-907c-7e76ca63a04b
+2026/12/30 08:52:18 🐳 Creating container for image pgsty/silo
+2026/12/30 08:52:19 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/30 08:52:19 ✅ Container created: c95117e80a41
+2026/12/30 08:52:19 🐳 Starting container: c95117e80a41
+2026/12/30 08:52:20 ✅ Container started: c95117e80a41
+2026/12/30 08:52:20 ⏳ Waiting for container id c95117e80a41 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/30 08:52:20 Shell not found in container
+2026/12/30 08:52:20 🔔 Container is ready: c95117e80a41
+2026/12/30 08:52:20 ✅ Container created: 70490a5f94dd
+2026/12/30 08:52:20 🐳 Starting container: 70490a5f94dd
+2026/12/30 08:52:20 ✅ Container started: 70490a5f94dd
+2026/12/30 08:52:20 ⏳ Waiting for container id 70490a5f94dd image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/30 08:52:20 🔔 Container is ready: 70490a5f94dd
+time=2026-12-30T08:52:20.956Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkGetSettings-4   	time=2026-12-30T08:52:20.981Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:21.064Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    1929	    574721 ns/op	   16654 B/op	     211 allocs/op
+PASS
+2026/12/30 08:52:22 🐳 Stopping container: 70490a5f94dd
+2026/12/30 08:52:22 ✅ Container stopped: 70490a5f94dd
+2026/12/30 08:52:22 🐳 Terminating container: 70490a5f94dd
+2026/12/30 08:52:22 🚫 Container terminated: 70490a5f94dd
+ok  	github.com/0xB1a60/morodb/pkg/morodb	6.498s

@@ -1,0 +1,229 @@
+2026/12/30 08:51:59 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-200ba419/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-200ba419/docker.sock
+  Test SessionID: 19cfaa32bb330612a629c8de97f192add50c0f55355700297e746b5d5c4691e6
+  Test ProcessID: c89ebb12-b99d-4693-b033-9b95495c12c3
+2026/12/30 08:52:01 🐳 Creating container for image pgsty/silo
+2026/12/30 08:52:05 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/30 08:52:05 ✅ Container created: 98a9b9a791d5
+2026/12/30 08:52:05 🐳 Starting container: 98a9b9a791d5
+2026/12/30 08:52:05 ✅ Container started: 98a9b9a791d5
+2026/12/30 08:52:05 ⏳ Waiting for container id 98a9b9a791d5 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/30 08:52:05 Shell not found in container
+2026/12/30 08:52:05 🔔 Container is ready: 98a9b9a791d5
+2026/12/30 08:52:05 ✅ Container created: c53a5b2025dc
+2026/12/30 08:52:05 🐳 Starting container: c53a5b2025dc
+2026/12/30 08:52:05 ✅ Container started: c53a5b2025dc
+2026/12/30 08:52:05 ⏳ Waiting for container id c53a5b2025dc image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/30 08:52:06 🔔 Container is ready: c53a5b2025dc
+time=2026-12-30T08:52:06.491Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkListKeyspaces/1KB/log/compression:true-4         	time=2026-12-30T08:52:06.952Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:07.800Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2194	    519760 ns/op	   19498 B/op	     279 allocs/op
+time=2026-12-30T08:52:09.362Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1KB/log/compression:false-4        	time=2026-12-30T08:52:09.752Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:10.199Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2248	    527887 ns/op	   19548 B/op	     279 allocs/op
+time=2026-12-30T08:52:11.949Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1KB/block/compress:false,blockidx:false-4         	time=2026-12-30T08:52:12.551Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:13.138Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2898	    427877 ns/op	   18968 B/op	     235 allocs/op
+time=2026-12-30T08:52:14.874Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1KB/block/compress:false,blockidx:true-4          	time=2026-12-30T08:52:15.719Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:16.218Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2806	    430784 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:52:18.233Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1KB/block/compress:true,blockidx:false-4          	time=2026-12-30T08:52:19.046Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:19.597Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2823	    430074 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:52:21.459Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1KB/block/compress:true,blockidx:true-4           	time=2026-12-30T08:52:21.866Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:22.553Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2835	    428510 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:52:24.838Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/log/compression:true-4                        	time=2026-12-30T08:52:25.178Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:25.625Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2280	    513329 ns/op	   19504 B/op	     279 allocs/op
+time=2026-12-30T08:52:27.546Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/log/compression:false-4                       	time=2026-12-30T08:52:27.950Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:28.547Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2271	    517205 ns/op	   19521 B/op	     279 allocs/op
+time=2026-12-30T08:52:30.088Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/block/compress:false,blockidx:false-4         	time=2026-12-30T08:52:30.724Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:32.223Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2830	    428263 ns/op	   18969 B/op	     235 allocs/op
+time=2026-12-30T08:52:34.584Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/block/compress:false,blockidx:true-4          	time=2026-12-30T08:52:35.388Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:36.155Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2820	    427760 ns/op	   18972 B/op	     235 allocs/op
+time=2026-12-30T08:52:38.291Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/block/compress:true,blockidx:false-4          	time=2026-12-30T08:52:38.902Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:39.556Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2817	    429773 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:52:41.634Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/5KB/block/compress:true,blockidx:true-4           	time=2026-12-30T08:52:42.463Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:43.707Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2804	    445264 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:52:46.268Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/log/compression:true-4                       	time=2026-12-30T08:52:46.659Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:47.477Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2229	    520787 ns/op	   19506 B/op	     279 allocs/op
+time=2026-12-30T08:52:49.291Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/log/compression:false-4                      	time=2026-12-30T08:52:50.550Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:51.546Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2266	    521637 ns/op	   19492 B/op	     279 allocs/op
+time=2026-12-30T08:52:53.260Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/block/compress:false,blockidx:false-4        	time=2026-12-30T08:52:53.673Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:54.362Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2875	    429750 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:52:56.473Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/block/compress:false,blockidx:true-4         	time=2026-12-30T08:52:57.072Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:52:57.528Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2846	    426672 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:52:59.184Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/block/compress:true,blockidx:false-4         	time=2026-12-30T08:52:59.607Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:00.057Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2808	    431888 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:53:02.131Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10KB/block/compress:true,blockidx:true-4          	time=2026-12-30T08:53:02.550Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:03.431Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2841	    429799 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:53:05.070Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/log/compression:true-4                      	time=2026-12-30T08:53:05.811Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:06.482Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2314	    521506 ns/op	   19491 B/op	     279 allocs/op
+time=2026-12-30T08:53:08.371Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/log/compression:false-4                     	time=2026-12-30T08:53:09.452Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:10.164Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2342	    518498 ns/op	   19509 B/op	     279 allocs/op
+time=2026-12-30T08:53:11.969Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/block/compress:false,blockidx:false-4       	time=2026-12-30T08:53:13.016Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:13.584Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2834	    424028 ns/op	   18968 B/op	     235 allocs/op
+time=2026-12-30T08:53:15.405Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/block/compress:false,blockidx:true-4        	time=2026-12-30T08:53:16.089Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:16.855Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2833	    428044 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:53:18.583Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/block/compress:true,blockidx:false-4        	time=2026-12-30T08:53:19.319Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:21.037Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2648	    428951 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:53:23.016Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/100KB/block/compress:true,blockidx:true-4         	time=2026-12-30T08:53:24.249Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:25.347Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2823	    448550 ns/op	   18974 B/op	     235 allocs/op
+time=2026-12-30T08:53:27.875Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/log/compression:true-4                        	time=2026-12-30T08:53:29.343Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:31.306Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2240	    524928 ns/op	   19498 B/op	     279 allocs/op
+time=2026-12-30T08:53:33.140Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/log/compression:false-4                       	time=2026-12-30T08:53:35.741Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:38.776Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2299	    516454 ns/op	   19514 B/op	     279 allocs/op
+time=2026-12-30T08:53:42.469Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/block/compress:false,blockidx:false-4         	time=2026-12-30T08:53:44.054Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:46.035Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2768	    430211 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:53:49.628Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/block/compress:false,blockidx:true-4          	time=2026-12-30T08:53:52.391Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:53:55.224Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2842	    432831 ns/op	   18969 B/op	     235 allocs/op
+time=2026-12-30T08:53:59.465Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/block/compress:true,blockidx:false-4          	time=2026-12-30T08:54:00.553Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:54:01.357Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2812	    429497 ns/op	   18968 B/op	     235 allocs/op
+time=2026-12-30T08:54:03.672Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/1MB/block/compress:true,blockidx:true-4           	time=2026-12-30T08:54:04.602Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:54:07.371Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2774	    429302 ns/op	   18972 B/op	     235 allocs/op
+time=2026-12-30T08:54:09.283Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/log/compression:true-4                       	time=2026-12-30T08:54:14.128Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:54:19.836Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2274	    532046 ns/op	   19520 B/op	     279 allocs/op
+time=2026-12-30T08:54:25.802Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/log/compression:false-4                      	time=2026-12-30T08:54:50.352Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:55:13.842Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2305	    514977 ns/op	   19491 B/op	     279 allocs/op
+time=2026-12-30T08:55:35.784Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/block/compress:false,blockidx:false-4        	time=2026-12-30T08:55:52.113Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:56:08.722Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2779	    436008 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T08:56:25.223Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/block/compress:false,blockidx:true-4         	time=2026-12-30T08:56:41.108Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:56:56.739Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2824	    441730 ns/op	   18972 B/op	     235 allocs/op
+time=2026-12-30T08:57:12.492Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/block/compress:true,blockidx:false-4         	time=2026-12-30T08:57:20.540Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:57:26.785Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2716	    447450 ns/op	   18969 B/op	     235 allocs/op
+time=2026-12-30T08:57:33.311Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/10MB/block/compress:true,blockidx:true-4          	time=2026-12-30T08:57:39.325Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:57:44.296Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2796	    432598 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T08:57:50.558Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/log/compression:true-4                       	time=2026-12-30T08:57:55.917Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:58:01.653Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2268	    562194 ns/op	   19504 B/op	     279 allocs/op
+time=2026-12-30T08:58:07.972Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/log/compression:false-4                      	time=2026-12-30T08:58:42.872Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T08:59:19.790Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2302	    539454 ns/op	   19496 B/op	     279 allocs/op
+time=2026-12-30T08:59:54.809Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/block/compress:false,blockidx:false-4        	time=2026-12-30T09:00:20.470Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T09:00:46.756Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2762	    434943 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T09:01:15.759Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/block/compress:false,blockidx:true-4         	time=2026-12-30T09:01:41.112Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T09:02:09.074Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2829	    427231 ns/op	   18972 B/op	     235 allocs/op
+time=2026-12-30T09:02:34.402Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/block/compress:true,blockidx:false-4         	time=2026-12-30T09:02:41.975Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T09:02:49.335Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2828	    430059 ns/op	   18970 B/op	     235 allocs/op
+time=2026-12-30T09:02:58.358Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/16MB/block/compress:true,blockidx:true-4          	time=2026-12-30T09:03:06.763Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-30T09:03:15.487Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+    2848	    429824 ns/op	   18971 B/op	     235 allocs/op
+time=2026-12-30T09:03:24.371Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:log-expiring/keyspaces:10-4                 	    1054	   1154336 ns/op	   31504 B/op	     539 allocs/op
+time=2026-12-30T09:03:25.617Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:log-expiring/keyspaces:1000-4               	      16	  72728660 ns/op	 1287276 B/op	   29345 allocs/op
+time=2026-12-30T09:03:27.504Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expiring-in-log/keyspaces:10-4        	    1742	    704518 ns/op	   36118 B/op	     617 allocs/op
+time=2026-12-30T09:03:28.832Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expiring-in-log/keyspaces:1000-4      	      56	  20167560 ns/op	 1865218 B/op	   33490 allocs/op
+time=2026-12-30T09:03:36.583Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-few-deleted-in-log/keyspaces:10-4     	    2328	    493444 ns/op	   20985 B/op	     282 allocs/op
+time=2026-12-30T09:03:37.844Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-few-deleted-in-log/keyspaces:1000-4   	     174	   6854116 ns/op	  503539 B/op	    4303 allocs/op
+time=2026-12-30T09:03:45.927Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-deleted-live-in-log/keyspaces:10-4    	    1152	   1026215 ns/op	   24422 B/op	     367 allocs/op
+time=2026-12-30T09:03:47.254Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-deleted-live-in-log/keyspaces:1000-4  	      18	  63416994 ns/op	  731063 B/op	    9358 allocs/op
+time=2026-12-30T09:03:56.128Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-deleted-in-log/keyspaces:10-4         	     236	   5024751 ns/op	 1219236 B/op	   27486 allocs/op
+time=2026-12-30T09:03:57.422Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-deleted-in-log/keyspaces:1000-4       	       2	 696811513 ns/op	131304628 B/op	 3003475 allocs/op
+time=2026-12-30T09:04:08.749Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expiring/keyspaces:10-4               	    1443	    804288 ns/op	   62724 B/op	    1046 allocs/op
+time=2026-12-30T09:04:10.106Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expiring/keyspaces:1000-4             	      10	 111723425 ns/op	12322532 B/op	  220156 allocs/op
+time=2026-12-30T09:04:24.465Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expired/keyspaces:10-4                	    1162	    996627 ns/op	  148809 B/op	    6668 allocs/op
+time=2026-12-30T09:04:31.190Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkListKeyspaces/state:block-expired/keyspaces:1000-4              	       9	 121119138 ns/op	20966504 B/op	  783545 allocs/op
+PASS
+2026/12/30 09:04:46 🐳 Stopping container: c53a5b2025dc
+2026/12/30 09:04:47 ✅ Container stopped: c53a5b2025dc
+2026/12/30 09:04:47 🐳 Terminating container: c53a5b2025dc
+2026/12/30 09:04:47 🚫 Container terminated: c53a5b2025dc
+ok  	github.com/0xB1a60/morodb/pkg/morodb	767.254s

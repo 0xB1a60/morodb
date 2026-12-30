@@ -1,0 +1,65 @@
+2026/12/30 08:51:57 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-e34bacf0/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-e34bacf0/docker.sock
+  Test SessionID: c979a72e31e822084f5bc9380f973c9b9ed46be1e3e5886416454d30af73c16d
+  Test ProcessID: 0bea4a5a-b338-462e-98be-e9e12f9b1891
+2026/12/30 08:51:58 🐳 Creating container for image pgsty/silo
+2026/12/30 08:52:02 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/30 08:52:02 ✅ Container created: b390e6806ffc
+2026/12/30 08:52:02 🐳 Starting container: b390e6806ffc
+2026/12/30 08:52:02 ✅ Container started: b390e6806ffc
+2026/12/30 08:52:02 ⏳ Waiting for container id b390e6806ffc image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/30 08:52:02 Shell not found in container
+2026/12/30 08:52:02 🔔 Container is ready: b390e6806ffc
+2026/12/30 08:52:02 ✅ Container created: d9c176248594
+2026/12/30 08:52:02 🐳 Starting container: d9c176248594
+2026/12/30 08:52:02 ✅ Container started: d9c176248594
+2026/12/30 08:52:02 ⏳ Waiting for container id d9c176248594 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/30 08:52:03 🔔 Container is ready: d9c176248594
+time=2026-12-30T08:52:03.542Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkCompact_ChangeCompression/512B/compression:true-4         	       3	 432818099 ns/op	36677096 B/op	  451140 allocs/op
+time=2026-12-30T08:52:05.992Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/512B/compression:false-4        	      12	  94392658 ns/op	 3562136 B/op	   52165 allocs/op
+time=2026-12-30T08:52:13.595Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/1KB/compression:true-4          	       2	 848901230 ns/op	33320888 B/op	  339525 allocs/op
+time=2026-12-30T08:52:19.076Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/1KB/compression:false-4         	       1	1083785837 ns/op	24937824 B/op	  364592 allocs/op
+time=2026-12-30T08:52:21.373Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/5KB/compression:true-4          	       5	 238382452 ns/op	24688952 B/op	   74714 allocs/op
+time=2026-12-30T08:52:24.867Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/5KB/compression:false-4         	       3	 337369365 ns/op	 9015018 B/op	   84080 allocs/op
+time=2026-12-30T08:52:26.752Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/10KB/compression:true-4         	       7	 175201475 ns/op	23502542 B/op	   40515 allocs/op
+time=2026-12-30T08:52:30.092Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/10KB/compression:false-4        	       5	 243268352 ns/op	 7436083 B/op	   47429 allocs/op
+time=2026-12-30T08:52:32.281Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/100KB/compression:true-4        	      15	  73880433 ns/op	22469998 B/op	    9040 allocs/op
+time=2026-12-30T08:52:35.982Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/100KB/compression:false-4       	       8	 141097257 ns/op	 5599060 B/op	   14932 allocs/op
+time=2026-12-30T08:52:37.947Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/1MB/compression:true-4          	      21	  54062641 ns/op	32216287 B/op	    5842 allocs/op
+time=2026-12-30T08:52:42.273Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/1MB/compression:false-4         	       9	 123466439 ns/op	15009492 B/op	   11769 allocs/op
+time=2026-12-30T08:52:44.025Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/10MB/compression:true-4         	      16	  66527750 ns/op	35009627 B/op	    5933 allocs/op
+time=2026-12-30T08:52:48.179Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/10MB/compression:false-4        	       8	 145570514 ns/op	16552111 B/op	   12970 allocs/op
+time=2026-12-30T08:52:50.050Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/16MB/compression:true-4         	      10	 104943332 ns/op	53890561 B/op	    6351 allocs/op
+time=2026-12-30T08:52:53.879Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+BenchmarkCompact_ChangeCompression/16MB/compression:false-4        	       4	 253548156 ns/op	24583276 B/op	   18470 allocs/op
+PASS
+2026/12/30 08:52:55 🐳 Stopping container: d9c176248594
+2026/12/30 08:52:55 ✅ Container stopped: d9c176248594
+2026/12/30 08:52:55 🐳 Terminating container: d9c176248594
+2026/12/30 08:52:55 🚫 Container terminated: d9c176248594
+ok  	github.com/0xB1a60/morodb/pkg/morodb	58.199s
