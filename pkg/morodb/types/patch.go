@@ -3,6 +3,8 @@ package types
 import (
 	"fmt"
 
+	"github.com/samber/lo"
+
 	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 )
@@ -71,10 +73,9 @@ func ValidatePatches(patches []KVPatch) error {
 		return fmt.Errorf("request size must not exceed %d (got %d)", MaxSetRequestSize, size)
 	}
 
-	keys := make([]KVGet, 0, len(patches))
-	for _, patch := range patches {
-		keys = append(keys, KVGet{Keyspace: patch.Keyspace, Key: patch.Key})
-	}
+	keys := lo.Map(patches, func(item KVPatch, _ int) KVGet {
+		return KVGet{Keyspace: item.Keyspace, Key: item.Key}
+	})
 	if err := ValidateKeys(keys); err != nil {
 		return err
 	}

@@ -149,13 +149,12 @@ func (e *Endpoints) explainFilter(c *echo.Context, keys []types.KVGet, singleKey
 		return c.JSON(http.StatusNotFound, keyNotFoundBody)
 	}
 
-	traces := make(map[jqf.DocKey]jqf.Trace, len(kvs))
-	for _, kv := range kvs {
-		traces[jqf.DocKey{
-			Keyspace: kv.Keyspace,
-			Key:      kv.Key,
-		}] = kv.Trace
-	}
+	traces := lo.SliceToMap(kvs, func(item types.TracedKV) (jqf.DocKey, jqf.Trace) {
+		return jqf.DocKey{
+			Keyspace: item.Keyspace,
+			Key:      item.Key,
+		}, item.Trace
+	})
 
 	if pretty {
 		return c.HTML(http.StatusOK, jqf.RenderTracesHTML(traces))

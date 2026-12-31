@@ -478,18 +478,13 @@ func (c *Client) cleanLocalUnlinked(sm changelog.StorageMetadata) error {
 		return fmt.Errorf("listing blocks directory: %w", err)
 	}
 
-	fileIdx := make(map[string]struct{}, len(files))
-	for file := range files {
-		fileIdx[file] = struct{}{}
-	}
-
 	for _, blockFile := range sm.Blocks {
 		basePath := BasePath(blockFile.KeyspacePath, blockFile.Name)
-		delete(fileIdx, basePath+FileExtension)
-		delete(fileIdx, basePath+IndexFileExtension)
+		delete(files, basePath+FileExtension)
+		delete(files, basePath+IndexFileExtension)
 	}
 
-	for file := range fileIdx {
+	for file := range files {
 		slog.Debug("cleaning unlinked",
 			"file", file)
 		if err = c.vfsClient.Remove(file); err != nil {

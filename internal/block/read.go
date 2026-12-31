@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/FastFilter/xorfilter"
+	"github.com/samber/lo"
 
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/compression"
@@ -211,11 +212,7 @@ func (rb *ReadBlock) Exist(ctx context.Context, keys []string) ([]KeyVersioned, 
 
 // whereKeyIn appends a filter on the keys to the query and returns the query with its arguments
 func whereKeyIn(query string, keys []string) (string, []any) {
-	args := make([]any, 0, len(keys))
-	for _, k := range keys {
-		args = append(args, k)
-	}
-	return query + " WHERE key IN (?" + strings.Repeat(",?", len(keys)-1) + ")", args
+	return query + " WHERE key IN (?" + strings.Repeat(",?", len(keys)-1) + ")", lo.ToAnySlice(keys)
 }
 
 func (rb *ReadBlock) DB(ctx context.Context) (*sql.DB, func(), error) {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/samber/lo"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -14,31 +15,25 @@ import (
 )
 
 func (s *Service) TransactKVs(ctx context.Context, req *morodbv1.TransactKVsRequest) (*morodbv1.TransactKVsResponse, error) {
-	checks := make([]types.KVCheck, 0, len(req.GetChecks()))
-	for _, item := range req.GetChecks() {
-		check, err := toKVCheck(item)
-		if err != nil {
-			return nil, err
-		}
-		checks = append(checks, check)
+	checks, err := lo.MapErr(req.GetChecks(), func(item *morodbv1.KVCheck, _ int) (types.KVCheck, error) {
+		return toKVCheck(item)
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	writes := make([]types.KVWrite, 0, len(req.GetWrites()))
-	for _, item := range req.GetWrites() {
-		write, err := toKVWrite(item)
-		if err != nil {
-			return nil, err
-		}
-		writes = append(writes, write)
+	writes, err := lo.MapErr(req.GetWrites(), func(item *morodbv1.KVWrite, _ int) (types.KVWrite, error) {
+		return toKVWrite(item)
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	patches := make([]types.KVPatchWrite, 0, len(req.GetPatches()))
-	for _, item := range req.GetPatches() {
-		patch, err := toKVPatchWrite(item)
-		if err != nil {
-			return nil, err
-		}
-		patches = append(patches, patch)
+	patches, err := lo.MapErr(req.GetPatches(), func(item *morodbv1.KVPatchWrite, _ int) (types.KVPatchWrite, error) {
+		return toKVPatchWrite(item)
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	var opts []morodb.TransactOption
