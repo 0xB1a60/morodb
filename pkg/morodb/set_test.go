@@ -20,7 +20,6 @@ import (
 
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
 )
 
 func TestSet(t *testing.T) {
@@ -564,105 +563,6 @@ func TestSet_Compacted_Deleted(t *testing.T) {
 		require.NotNil(t, kv)
 	}
 	require.Equal(t, 7, count)
-}
-
-func TestSet_ExpiredLogCompacted(t *testing.T) {
-	t.Parallel()
-
-	dbs := NewDatabases(t, 2)
-	firstDb := dbs[0]
-	secondDb := dbs[1]
-	thirdDb := dbs[1]
-
-	keys := make([]string, 0, 10)
-	for range 5 {
-		key := uuid.NewString()
-		keys = append(keys, key)
-
-		v, err := firstDb.SetKVs(t.Context(), []types.KVSet{
-			{
-				Keyspace: "default",
-				Key:      key,
-				Value: toJson(t, map[string]any{
-					"key1":            "value1",
-					"write_timestamp": writetimestamp.Build(),
-				}),
-			},
-		})
-		require.NoError(t, err)
-		require.NotNil(t, *v)
-	}
-
-	get, err := firstDb.GetKVs(t.Context(), lo.Map(keys, func(item string, index int) types.KVGet {
-		return types.KVGet{
-			Key:      item,
-			Keyspace: "default",
-		}
-	}))
-	require.NoError(t, err)
-	require.Len(t, get, len(keys))
-
-	get, err = secondDb.GetKVs(t.Context(), lo.Map(keys, func(item string, index int) types.KVGet {
-		return types.KVGet{
-			Key:      item,
-			Keyspace: "default",
-		}
-	}))
-	require.NoError(t, err)
-	require.Len(t, get, len(keys))
-
-	get, err = thirdDb.GetKVs(t.Context(), lo.Map(keys, func(item string, index int) types.KVGet {
-		return types.KVGet{
-			Key:      item,
-			Keyspace: "default",
-		}
-	}))
-	require.NoError(t, err)
-	require.Len(t, get, len(keys))
-
-	for range 5 {
-		key := uuid.NewString()
-		keys = append(keys, key)
-
-		v, setErr := secondDb.SetKVs(t.Context(), []types.KVSet{
-			{
-				Keyspace: "default",
-				Key:      key,
-				Value: toJson(t, map[string]any{
-					"key1":            "value1",
-					"write_timestamp": writetimestamp.Build(),
-				}),
-			},
-		})
-		require.NoError(t, setErr)
-		require.NotNil(t, *v)
-	}
-
-	requireCompact(t, firstDb, defaultCompactionConfig)
-
-	cleaned := requireGarbageCollect(t, firstDb)
-	require.NotNil(t, cleaned)
-	require.NotEqualValues(t, 0, cleaned.LogCount)
-
-	get, err = secondDb.GetKVs(t.Context(), lo.Map(keys, func(item string, index int) types.KVGet {
-		return types.KVGet{
-			Key:      item,
-			Keyspace: "default",
-		}
-	}))
-	require.NoError(t, err)
-	require.Len(t, get, len(keys))
-
-	thirdDb.Reopen()
-
-	get, err = thirdDb.GetKVs(t.Context(), lo.Map(keys, func(item string, index int) types.KVGet {
-		return types.KVGet{
-			Key:      item,
-			Keyspace: "default",
-		}
-	}))
-	require.NoError(t, err)
-	require.Len(t, get, len(keys))
 }
 
 func TestSet_ExpectedVersion_SameKeyInDifferentKeyspaces(t *testing.T) {

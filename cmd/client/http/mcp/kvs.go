@@ -319,40 +319,44 @@ type TransactKVsInput struct {
 }
 
 func (t *tools) transactKVs(ctx context.Context, in TransactKVsInput) (*VersionWithValuesOutput, error) {
-	checks := make([]types.KVCheck, 0, len(in.Checks))
-	for _, item := range in.Checks {
+	checks, err := lo.MapErr(in.Checks, func(item KVCheck, _ int) (types.KVCheck, error) {
 		var expectedPrecondition *jqf.Filter
 		if item.ExpectedPrecondition != nil {
 			filter, err := jqf.Parse(*item.ExpectedPrecondition)
 			if err != nil {
-				return nil, invalidInput("invalid expected_precondition for key: %s: %w", item.Key, err)
+				return types.KVCheck{}, invalidInput("invalid expected_precondition for key: %s: %w", item.Key, err)
 			}
 			expectedPrecondition = filter
 		}
 
-		checks = append(checks, types.KVCheck{
+		return types.KVCheck{
 			Keyspace:             item.Keyspace,
 			Key:                  item.Key,
 			ExpectedVersion:      item.ExpectedVersion,
 			ExpectedPrecondition: expectedPrecondition,
 			MustExist:            item.MustExist,
-		})
+		}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	writes := make([]types.KVWrite, 0, len(in.Writes))
-	for _, item := range in.Writes {
-		expiresAt, err := toExpireMarker(item.Key, item.ExpiresAt)
-		if err != nil {
-			return nil, err
+	writes, err := lo.MapErr(in.Writes, func(item KVWrite, _ int) (types.KVWrite, error) {
+		expiresAt, markerErr := toExpireMarker(item.Key, item.ExpiresAt)
+		if markerErr != nil {
+			return types.KVWrite{}, markerErr
 		}
 
-		writes = append(writes, types.KVWrite{
+		return types.KVWrite{
 			Keyspace:  item.Keyspace,
 			Key:       item.Key,
 			Value:     types.JSON(item.Value),
 			IsDeleted: item.IsDeleted,
 			ExpiresAt: expiresAt,
-		})
+		}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	patches := lo.Map(in.Patches, func(item KVPatchWrite, _ int) types.KVPatchWrite {

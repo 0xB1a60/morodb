@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samber/lo"
+
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/primitive"
@@ -112,13 +114,12 @@ func (d *DatabaseImpl) getAt(ctx context.Context, keys []types.KVGet, sm changel
 		return blockKVs, nil
 	}
 
-	logFound := make(map[types.KVGet]storage.Change, len(logChanges))
-	for _, change := range logChanges {
-		logFound[types.KVGet{
-			Keyspace: change.Keyspace,
-			Key:      change.Key,
-		}] = change
-	}
+	logFound := lo.KeyBy(logChanges, func(item storage.Change) types.KVGet {
+		return types.KVGet{
+			Keyspace: item.Keyspace,
+			Key:      item.Key,
+		}
+	})
 
 	blockSearch := make([]types.KVGet, 0, len(keys)-len(logFound))
 	var kvs []types.KV

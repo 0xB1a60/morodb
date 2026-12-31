@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/samber/lo"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -12,13 +13,11 @@ import (
 )
 
 func (s *Service) PatchKVs(ctx context.Context, req *morodbv1.PatchKVsRequest) (*morodbv1.PatchKVsResponse, error) {
-	patches := make([]types.KVPatch, 0, len(req.GetPatches()))
-	for _, item := range req.GetPatches() {
-		patch, err := toKVPatch(item)
-		if err != nil {
-			return nil, err
-		}
-		patches = append(patches, patch)
+	patches, err := lo.MapErr(req.GetPatches(), func(item *morodbv1.KVPatch, _ int) (types.KVPatch, error) {
+		return toKVPatch(item)
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	res, err := s.db.PatchKVs(ctx, patches)

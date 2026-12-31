@@ -238,10 +238,7 @@ func (c *Client) prepareBlocks(ctx context.Context, blocks []storage.BlockFile, 
 	expiredBefore time.Time) (map[string][]*writeblock.Block, []storage.BlockFile, error) {
 	// keyspaces holding expiring keys are rewritten too, so their expired keys are dropped
 	// even when the log has no changes for them
-	changedKeyspaces := make(map[string]struct{}, len(ml.Keyspaces()))
-	for _, keyspace := range ml.Keyspaces() {
-		changedKeyspaces[keyspace] = struct{}{}
-	}
+	changedKeyspaces := lo.Keyify(ml.Keyspaces())
 	for _, blockFile := range blocks {
 		if blockFile.ExpiringCount > 0 {
 			changedKeyspaces[blockFile.Keyspace] = struct{}{}

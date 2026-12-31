@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/samber/lo"
 	"github.com/tidwall/gjson"
 
 	"github.com/0xB1a60/morodb/internal/primitive"
@@ -76,11 +77,9 @@ func checksOf(values []types.KVSet) []types.KVCheck {
 }
 
 func (p preconditions) keys() []types.KVGet {
-	keys := make([]types.KVGet, 0, len(p.checks))
-	for _, check := range p.checks {
-		keys = append(keys, types.KVGet{Keyspace: check.Keyspace, Key: check.Key})
-	}
-	return keys
+	return lo.Map(p.checks, func(item types.KVCheck, _ int) types.KVGet {
+		return types.KVGet{Keyspace: item.Keyspace, Key: item.Key}
+	})
 }
 
 // check returns an error of KindPreconditionFailed when a key does not match, current are the existing keys

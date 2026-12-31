@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/samber/lo"
 )
 
 type PragmasBuilder struct {
@@ -30,9 +31,8 @@ func (pb *PragmasBuilder) ReplayLog() *PragmasBuilder {
 }
 
 func (pb *PragmasBuilder) Build() string {
-	pragmas := make([]string, 0, len(pb.values))
-	for _, value := range pb.values {
-		pragmas = append(pragmas, fmt.Sprintf("PRAGMA %s", value))
-	}
+	pragmas := lo.Map(pb.values, func(item string, _ int) string {
+		return fmt.Sprintf("PRAGMA %s", item)
+	})
 	return strings.Join(pragmas, "; ")
 }
