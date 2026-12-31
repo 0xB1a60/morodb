@@ -1,0 +1,41 @@
+2026/12/31 08:55:15 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-8531b1c3/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-8531b1c3/docker.sock
+  Test SessionID: b3f013b717cc1fc1440c4af2f8543c61d753440c1cf08cd810c370b3764c1222
+  Test ProcessID: ee403509-53d4-4412-a86f-ce15336ae1f3
+2026/12/31 08:55:16 🐳 Creating container for image pgsty/silo
+2026/12/31 08:55:18 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/31 08:55:18 ✅ Container created: bdfc14e26058
+2026/12/31 08:55:18 🐳 Starting container: bdfc14e26058
+2026/12/31 08:55:19 ✅ Container started: bdfc14e26058
+2026/12/31 08:55:19 ⏳ Waiting for container id bdfc14e26058 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/31 08:55:19 Shell not found in container
+2026/12/31 08:55:19 🔔 Container is ready: bdfc14e26058
+2026/12/31 08:55:19 ✅ Container created: cca219acc3ab
+2026/12/31 08:55:19 🐳 Starting container: cca219acc3ab
+2026/12/31 08:55:19 ✅ Container started: cca219acc3ab
+2026/12/31 08:55:19 ⏳ Waiting for container id cca219acc3ab image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/31 08:55:19 🔔 Container is ready: cca219acc3ab
+time=2026-12-31T08:55:19.814Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-31T08:55:19.826Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-80622f69-920a-45c3-900b-441649cffa6c/locker.json\": context canceled"
+time=2026-12-31T08:55:19.826Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-80622f69-920a-45c3-900b-441649cffa6c/locker.json\": context canceled"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkFreezeSnapshot_Extend-4   	time=2026-12-31T08:55:19.860Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-31T08:55:19.908Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-efe85a3d-1b73-41eb-b6e9-66ead0927df4/locker.json\": context canceled"
+time=2026-12-31T08:55:19.914Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+time=2026-12-31T08:55:21.138Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-83724aae-8761-4de8-b351-b3401818a478/locker.json\": context canceled"
+    3174	    382338 ns/op	   16789 B/op	     209 allocs/op
+PASS
+2026/12/31 08:55:21 🐳 Stopping container: cca219acc3ab
+2026/12/31 08:55:21 ✅ Container stopped: cca219acc3ab
+2026/12/31 08:55:21 🐳 Terminating container: cca219acc3ab
+2026/12/31 08:55:21 🚫 Container terminated: cca219acc3ab
+ok  	github.com/0xB1a60/morodb/pkg/morodb	5.915s

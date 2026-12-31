@@ -1,0 +1,35 @@
+2026/12/31 08:54:22 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-021c74e7/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-021c74e7/docker.sock
+  Test SessionID: 34b91c2cbddb8d2adb184a58670447e7e15b20c8ebc6b3b7b93861c925c4efef
+  Test ProcessID: d3f83960-efbf-4505-afa0-4b9224160661
+2026/12/31 08:54:24 🐳 Creating container for image pgsty/silo
+2026/12/31 08:54:25 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2026/12/31 08:54:25 ✅ Container created: 45eff3c61eed
+2026/12/31 08:54:25 🐳 Starting container: 45eff3c61eed
+2026/12/31 08:54:25 ✅ Container started: 45eff3c61eed
+2026/12/31 08:54:25 ⏳ Waiting for container id 45eff3c61eed image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2026/12/31 08:54:25 Shell not found in container
+2026/12/31 08:54:25 🔔 Container is ready: 45eff3c61eed
+2026/12/31 08:54:25 ✅ Container created: 290b4311bd47
+2026/12/31 08:54:25 🐳 Starting container: 290b4311bd47
+2026/12/31 08:54:25 ✅ Container started: 290b4311bd47
+2026/12/31 08:54:25 ⏳ Waiting for container id 290b4311bd47 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2026/12/31 08:54:26 🔔 Container is ready: 290b4311bd47
+time=2026-12-31T08:54:26.205Z level=WARN msg="detected minio-family object storage, applying gap list mitigation"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkPatch-4   	     205	   5807485 ns/op	 2315095 B/op	    1523 allocs/op
+PASS
+2026/12/31 08:54:27 🐳 Stopping container: 290b4311bd47
+2026/12/31 08:54:27 ✅ Container stopped: 290b4311bd47
+2026/12/31 08:54:27 🐳 Terminating container: 290b4311bd47
+2026/12/31 08:54:27 🚫 Container terminated: 290b4311bd47
+ok  	github.com/0xB1a60/morodb/pkg/morodb	5.126s
