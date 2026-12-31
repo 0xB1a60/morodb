@@ -1,0 +1,22 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkCompact_ChangeCompression/512B/compression:true-4         	       6	 200260925 ns/op	36202489 B/op	  448985 allocs/op
+BenchmarkCompact_ChangeCompression/512B/compression:false-4        	      18	  62530776 ns/op	 3198000 B/op	   49877 allocs/op
+BenchmarkCompact_ChangeCompression/1KB/compression:true-4          	       3	 396772043 ns/op	40649962 B/op	  334427 allocs/op
+BenchmarkCompact_ChangeCompression/1KB/compression:false-4         	       3	 459307117 ns/op	101079845 B/op	  334383 allocs/op
+BenchmarkCompact_ChangeCompression/5KB/compression:true-4          	      10	 107425780 ns/op	25384834 B/op	   71009 allocs/op
+BenchmarkCompact_ChangeCompression/5KB/compression:false-4         	       8	 128155760 ns/op	41066633 B/op	   71008 allocs/op
+BenchmarkCompact_ChangeCompression/10KB/compression:true-4         	      15	  71928074 ns/op	23721220 B/op	   36996 allocs/op
+BenchmarkCompact_ChangeCompression/10KB/compression:false-4        	      14	  85491520 ns/op	28926689 B/op	   36984 allocs/op
+BenchmarkCompact_ChangeCompression/100KB/compression:true-4        	      31	  37438115 ns/op	21635400 B/op	    5875 allocs/op
+BenchmarkCompact_ChangeCompression/100KB/compression:false-4       	      28	  43211802 ns/op	20838328 B/op	    5867 allocs/op
+BenchmarkCompact_ChangeCompression/1MB/compression:true-4          	      40	  29952378 ns/op	29985797 B/op	    2701 allocs/op
+BenchmarkCompact_ChangeCompression/1MB/compression:false-4         	      30	  39796793 ns/op	29537505 B/op	    2697 allocs/op
+BenchmarkCompact_ChangeCompression/10MB/compression:true-4         	      34	  35837096 ns/op	36059047 B/op	    2367 allocs/op
+BenchmarkCompact_ChangeCompression/10MB/compression:false-4        	      26	  45617833 ns/op	38303957 B/op	    2372 allocs/op
+BenchmarkCompact_ChangeCompression/16MB/compression:true-4         	      21	  55288372 ns/op	56137506 B/op	    2372 allocs/op
+BenchmarkCompact_ChangeCompression/16MB/compression:false-4        	      16	  70493681 ns/op	58524621 B/op	    2379 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	43.078s

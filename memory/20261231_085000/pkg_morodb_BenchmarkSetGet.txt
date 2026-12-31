@@ -1,0 +1,13 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkSetGet/1KB-4         	     872	   1375852 ns/op	 2134257 B/op	     554 allocs/op
+BenchmarkSetGet/5KB-4         	     819	   1379170 ns/op	 2137343 B/op	     556 allocs/op
+BenchmarkSetGet/10KB-4        	     840	   1411904 ns/op	 2143160 B/op	     556 allocs/op
+BenchmarkSetGet/100KB-4       	     687	   1730784 ns/op	 2252860 B/op	     556 allocs/op
+BenchmarkSetGet/1MB-4         	     286	   4065700 ns/op	 4393241 B/op	     560 allocs/op
+BenchmarkSetGet/10MB-4        	      37	  31537990 ns/op	26100968 B/op	     568 allocs/op
+BenchmarkSetGet/16MB-4        	      22	  50216561 ns/op	40332918 B/op	     571 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	10.944s
