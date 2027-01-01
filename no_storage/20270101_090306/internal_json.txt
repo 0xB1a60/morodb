@@ -1,0 +1,17 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/internal/json
+cpu: AMD EPYC 7763 64-Core Processor                
+Benchmark_Analyze/not_included-4         	12695080	        96.02 ns/op	4363.69 MB/s	       0 B/op	       0 allocs/op
+Benchmark_Analyze/included-4             	  517140	      2405 ns/op	 201.25 MB/s	     176 B/op	      12 allocs/op
+BenchmarkApplyPatch/one_field/32KB-4     	    9262	    118453 ns/op	  144385 B/op	      17 allocs/op
+BenchmarkApplyPatch/fields/32KB-4        	    2151	    568850 ns/op	  463128 B/op	    2009 allocs/op
+BenchmarkApplyPatch/first_element/32KB-4 	    4886	    237898 ns/op	  206480 B/op	      28 allocs/op
+BenchmarkApplyPatch/fields/1024KB-4      	     766	   1596716 ns/op	 1478937 B/op	    2009 allocs/op
+BenchmarkApplyPatch/first_element/1024KB-4         	      67	  16159239 ns/op	 5400211 B/op	      41 allocs/op
+BenchmarkApplyPatch/one_field/1024KB-4             	    1140	   1063428 ns/op	 1160194 B/op	      17 allocs/op
+BenchmarkApplyPatch/one_field/16384KB-4            	      75	  13952455 ns/op	16888833 B/op	      17 allocs/op
+BenchmarkApplyPatch/fields/16384KB-4               	      86	  14227941 ns/op	17207576 B/op	    2009 allocs/op
+BenchmarkApplyPatch/first_element/16384KB-4        	       2	 820271858 ns/op	86951568 B/op	      53 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/internal/json	13.725s
