@@ -1,0 +1,35 @@
+2027/01/01 09:08:15 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-79d6841c/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-79d6841c/docker.sock
+  Test SessionID: c99519586d0bcc4e1bc58d6c4c4187e78b90a8eaca33bcea9caa7f6649e1cf31
+  Test ProcessID: c94b6588-0253-41e5-a41d-74e41a51fdc7
+2027/01/01 09:08:17 🐳 Creating container for image pgsty/silo
+2027/01/01 09:08:19 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/01 09:08:19 ✅ Container created: c1af576ef759
+2027/01/01 09:08:19 🐳 Starting container: c1af576ef759
+2027/01/01 09:08:20 ✅ Container started: c1af576ef759
+2027/01/01 09:08:20 ⏳ Waiting for container id c1af576ef759 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/01 09:08:20 Shell not found in container
+2027/01/01 09:08:20 🔔 Container is ready: c1af576ef759
+2027/01/01 09:08:20 ✅ Container created: 6115c9cfc7bd
+2027/01/01 09:08:20 🐳 Starting container: 6115c9cfc7bd
+2027/01/01 09:08:20 ✅ Container started: 6115c9cfc7bd
+2027/01/01 09:08:20 ⏳ Waiting for container id 6115c9cfc7bd image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/01 09:08:20 🔔 Container is ready: 6115c9cfc7bd
+time=2027-01-01T09:08:20.639Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkPatch-4   	     318	   3788457 ns/op	 2315078 B/op	    1525 allocs/op
+PASS
+2027/01/01 09:08:21 🐳 Stopping container: 6115c9cfc7bd
+2027/01/01 09:08:21 ✅ Container stopped: 6115c9cfc7bd
+2027/01/01 09:08:21 🐳 Terminating container: 6115c9cfc7bd
+2027/01/01 09:08:21 🚫 Container terminated: 6115c9cfc7bd
+ok  	github.com/0xB1a60/morodb/pkg/morodb	6.725s

@@ -1,0 +1,61 @@
+2027/01/01 09:04:39 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-e30ed58e/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-e30ed58e/docker.sock
+  Test SessionID: 2ad31c6090934fc07e683205afcc287dfb2a5e1b32221a6ebae52846460bc142
+  Test ProcessID: 10a0a5f3-25e0-4031-8f4f-ee734eae0af5
+2027/01/01 09:04:41 🐳 Creating container for image pgsty/silo
+2027/01/01 09:04:44 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/01 09:04:44 ✅ Container created: 2e03745a490a
+2027/01/01 09:04:44 🐳 Starting container: 2e03745a490a
+2027/01/01 09:04:44 ✅ Container started: 2e03745a490a
+2027/01/01 09:04:44 ⏳ Waiting for container id 2e03745a490a image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/01 09:04:44 Shell not found in container
+2027/01/01 09:04:44 🔔 Container is ready: 2e03745a490a
+2027/01/01 09:04:44 ✅ Container created: aa99a6a9e31d
+2027/01/01 09:04:44 🐳 Starting container: aa99a6a9e31d
+2027/01/01 09:04:44 ✅ Container started: aa99a6a9e31d
+2027/01/01 09:04:44 ⏳ Waiting for container id aa99a6a9e31d image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/01 09:04:45 🔔 Container is ready: aa99a6a9e31d
+time=2027-01-01T09:04:45.545Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkGetTransact/1KB-4         	time=2027-01-01T09:04:45.565Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:46.291Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:47.322Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     224	   4955285 ns/op	 2298672 B/op	    1724 allocs/op
+time=2027-01-01T09:04:48.516Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/5KB-4         	time=2027-01-01T09:04:48.546Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:49.058Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     255	   4857884 ns/op	 2358870 B/op	    1725 allocs/op
+time=2027-01-01T09:04:50.422Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/10KB-4        	time=2027-01-01T09:04:50.439Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:50.976Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     243	   6244005 ns/op	 2351386 B/op	    1725 allocs/op
+time=2027-01-01T09:04:52.606Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/100KB-4       	time=2027-01-01T09:04:52.627Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:53.201Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     237	   7401930 ns/op	 2512483 B/op	    1725 allocs/op
+time=2027-01-01T09:04:55.081Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/1MB-4         	time=2027-01-01T09:04:55.099Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:04:55.894Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     165	  12980762 ns/op	 4740382 B/op	    1725 allocs/op
+time=2027-01-01T09:04:58.611Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/10MB-4        	time=2027-01-01T09:04:58.650Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      49	  38890194 ns/op	13029922 B/op	    2385 allocs/op
+time=2027-01-01T09:05:00.914Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGetTransact/16MB-4        	time=2027-01-01T09:05:00.984Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-01T09:05:02.071Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      27	  40410338 ns/op	19333833 B/op	    2764 allocs/op
+PASS
+2027/01/01 09:05:03 🐳 Stopping container: aa99a6a9e31d
+2027/01/01 09:05:03 ✅ Container stopped: aa99a6a9e31d
+2027/01/01 09:05:03 🐳 Terminating container: aa99a6a9e31d
+2027/01/01 09:05:03 🚫 Container terminated: aa99a6a9e31d
+ok  	github.com/0xB1a60/morodb/pkg/morodb	24.075s
