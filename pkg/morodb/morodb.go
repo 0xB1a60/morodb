@@ -163,7 +163,7 @@ func Open(ctx context.Context, objectStorageCfg ObjectStorageConfig, opts ...Ope
 
 	if minioFamilyGapListMitigation {
 		slog.WarnContext(ctx,
-			"detected minio-family object storage, applying gap list mitigation")
+			"detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info")
 	}
 
 	vfsClient, err := vfs.New(*cfg.DataDirectory)
