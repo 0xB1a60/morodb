@@ -62,6 +62,7 @@ type ObjectWithBody struct {
 }
 
 type ServerInfo struct {
+	// related to issue https://github.com/pgsty/silo/issues/463
 	IsMinioFamily bool
 }
 
