@@ -1,0 +1,72 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExist/1KB/log/compression:true-4         	  151533	      7529 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/1KB/log/compression:false-4        	  143020	      8371 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/1KB/block/compress:false,blockidx:false-4         	   46233	     25238 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/1KB/block/compress:false,blockidx:true-4          	   45693	     25184 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/1KB/block/compress:true,blockidx:false-4          	   89058	     13071 ns/op	    3841 B/op	      69 allocs/op
+BenchmarkExist/1KB/block/compress:true,blockidx:true-4           	   90088	     12938 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/5KB/log/compression:true-4                        	  169834	      6690 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/5KB/log/compression:false-4                       	  129936	      8634 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/5KB/block/compress:false,blockidx:false-4         	   40044	     29286 ns/op	    3824 B/op	      69 allocs/op
+BenchmarkExist/5KB/block/compress:false,blockidx:true-4          	   39798	     29170 ns/op	    3824 B/op	      69 allocs/op
+BenchmarkExist/5KB/block/compress:true,blockidx:false-4          	   89312	     12833 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/5KB/block/compress:true,blockidx:true-4           	   88920	     12712 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/10KB/log/compression:true-4                       	  170257	      6697 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/10KB/log/compression:false-4                      	  141009	      8514 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/10KB/block/compress:false,blockidx:false-4        	   33532	     35126 ns/op	    3841 B/op	      69 allocs/op
+BenchmarkExist/10KB/block/compress:false,blockidx:true-4         	   34503	     34639 ns/op	    3841 B/op	      69 allocs/op
+BenchmarkExist/10KB/block/compress:true,blockidx:false-4         	   90710	     13001 ns/op	    3841 B/op	      69 allocs/op
+BenchmarkExist/10KB/block/compress:true,blockidx:true-4          	   89583	     13082 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/100KB/log/compression:true-4                      	  172831	      6496 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/100KB/log/compression:false-4                     	  166959	      6963 ns/op	    2026 B/op	      40 allocs/op
+BenchmarkExist/100KB/block/compress:false,blockidx:false-4       	    8811	    140009 ns/op	    3840 B/op	      69 allocs/op
+BenchmarkExist/100KB/block/compress:false,blockidx:true-4        	    8532	    140424 ns/op	    3824 B/op	      69 allocs/op
+BenchmarkExist/100KB/block/compress:true,blockidx:false-4        	   70717	     16760 ns/op	    3825 B/op	      69 allocs/op
+BenchmarkExist/100KB/block/compress:true,blockidx:true-4         	   70138	     16822 ns/op	    3841 B/op	      69 allocs/op
+BenchmarkExist/1MB/log/compression:true-4                        	  166984	      6666 ns/op	    2025 B/op	      40 allocs/op
+BenchmarkExist/1MB/log/compression:false-4                       	  108672	     11643 ns/op	    2025 B/op	      40 allocs/op
+BenchmarkExist/1MB/block/compress:false,blockidx:false-4         	     772	   1535661 ns/op	    3824 B/op	      69 allocs/op
+BenchmarkExist/1MB/block/compress:false,blockidx:true-4          	     758	   1558277 ns/op	    3824 B/op	      69 allocs/op
+BenchmarkExist/1MB/block/compress:true,blockidx:false-4          	   19548	     61352 ns/op	    3822 B/op	      69 allocs/op
+BenchmarkExist/1MB/block/compress:true,blockidx:true-4           	   19245	     62624 ns/op	    3822 B/op	      69 allocs/op
+BenchmarkExist/10MB/log/compression:true-4                       	  106048	     10572 ns/op	    2025 B/op	      40 allocs/op
+BenchmarkExist/10MB/log/compression:false-4                      	   24778	     49306 ns/op	    2024 B/op	      40 allocs/op
+BenchmarkExist/10MB/block/compress:false,blockidx:false-4        	      58	  17629869 ns/op	    3861 B/op	      69 allocs/op
+BenchmarkExist/10MB/block/compress:false,blockidx:true-4         	      64	  18457958 ns/op	    3878 B/op	      69 allocs/op
+BenchmarkExist/10MB/block/compress:true,blockidx:false-4         	     836	   1310270 ns/op	    3826 B/op	      69 allocs/op
+BenchmarkExist/10MB/block/compress:true,blockidx:true-4          	     920	   1342771 ns/op	    3827 B/op	      69 allocs/op
+BenchmarkExist/16MB/log/compression:true-4                       	   90219	     12764 ns/op	    2025 B/op	      40 allocs/op
+BenchmarkExist/16MB/log/compression:false-4                      	   15826	     77246 ns/op	    2025 B/op	      40 allocs/op
+BenchmarkExist/16MB/block/compress:false,blockidx:false-4        	      46	  24694318 ns/op	    3853 B/op	      69 allocs/op
+BenchmarkExist/16MB/block/compress:false,blockidx:true-4         	      48	  25920697 ns/op	    3871 B/op	      69 allocs/op
+BenchmarkExist/16MB/block/compress:true,blockidx:false-4         	     517	   2253541 ns/op	    3844 B/op	      69 allocs/op
+BenchmarkExist/16MB/block/compress:true,blockidx:true-4          	     517	   2326045 ns/op	    3844 B/op	      69 allocs/op
+BenchmarkExist/state:log/keys:1-4                                	  148437	      7940 ns/op	    2001 B/op	      39 allocs/op
+BenchmarkExist/state:log/keys:100-4                              	    5152	    227105 ns/op	   60532 B/op	     840 allocs/op
+BenchmarkExist/state:log/keys:1,reverify-4                       	  127159	      8816 ns/op	    2455 B/op	      48 allocs/op
+BenchmarkExist/state:log/keys:1,parallel-4                       	  249448	      4547 ns/op	    1993 B/op	      38 allocs/op
+BenchmarkExist/state:block/keys:1-4                              	   88411	     13428 ns/op	    3793 B/op	      68 allocs/op
+BenchmarkExist/state:block/keys:100-4                            	    3549	    338276 ns/op	   60927 B/op	     775 allocs/op
+BenchmarkExist/state:block/keys:1,reverify-4                     	   82800	     14281 ns/op	    4241 B/op	      77 allocs/op
+BenchmarkExist/state:block/keys:1,parallel-4                     	  141394	      8477 ns/op	    3812 B/op	      68 allocs/op
+BenchmarkExist/state:many-blocks/keys:1-4                        	   81147	     14370 ns/op	    3794 B/op	      68 allocs/op
+BenchmarkExist/state:many-blocks/keys:100-4                      	    2084	    572058 ns/op	  132907 B/op	    2138 allocs/op
+BenchmarkExist/state:many-blocks/keys:1,reverify-4               	   75862	     15408 ns/op	    4242 B/op	      77 allocs/op
+BenchmarkExist/state:many-blocks/keys:1,parallel-4               	  138958	      8379 ns/op	    3805 B/op	      68 allocs/op
+BenchmarkExist/state:mixed/keys:1-4                              	  106082	     10816 ns/op	    2899 B/op	      53 allocs/op
+BenchmarkExist/state:mixed/keys:100-4                            	    3943	    303439 ns/op	   67718 B/op	     836 allocs/op
+BenchmarkExist/state:mixed/keys:1,reverify-4                     	   98049	     11598 ns/op	    3348 B/op	      62 allocs/op
+BenchmarkExist/state:mixed/keys:1,parallel-4                     	  182044	      6484 ns/op	    2903 B/op	      53 allocs/op
+BenchmarkExist/state:log-expiring-ttl/keys:1-4                   	  135079	      8249 ns/op	    2073 B/op	      43 allocs/op
+BenchmarkExist/state:log-expiring-ttl/keys:100-4                 	    4921	    244339 ns/op	   67734 B/op	    1240 allocs/op
+BenchmarkExist/state:log-expiring-ttl/keys:1,reverify-4          	  118924	      9297 ns/op	    2524 B/op	      52 allocs/op
+BenchmarkExist/state:log-expiring-ttl/keys:1,parallel-4          	  238860	      4914 ns/op	    2067 B/op	      42 allocs/op
+BenchmarkExist/state:log-expiring-time/keys:1-4                  	  134551	      8256 ns/op	    2057 B/op	      42 allocs/op
+BenchmarkExist/state:log-expiring-time/keys:100-4                	    4939	    241947 ns/op	   66136 B/op	    1140 allocs/op
+BenchmarkExist/state:log-expiring-time/keys:1,reverify-4         	  134180	      9130 ns/op	    2505 B/op	      51 allocs/op
+BenchmarkExist/state:log-expiring-time/keys:1,parallel-4         	  239619	      4704 ns/op	    2049 B/op	      41 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	483.899s

@@ -1,0 +1,14 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V45 96-Core Processor                
+BenchmarkCompact_Resources/100B/first-4         	       1	4613380364 ns/op	         2.000 blocks	      4180 cpu-ms/op	        32.00 max-block-MB	       232.9 peak-disk-MB	       217.4 peak-rss-MB	      9376 read-MB/op	       562.3 written-MB/op	79904904 B/op	 2457478 allocs/op
+BenchmarkCompact_Resources/100B/update-4        	       1	1529924778 ns/op	         2.000 blocks	      1350 cpu-ms/op	        32.00 max-block-MB	       151.3 peak-disk-MB	       216.9 peak-rss-MB	      1182 read-MB/op	       287.6 written-MB/op	49184320 B/op	 1742627 allocs/op
+BenchmarkCompact_Resources/1400B/first-4        	       1	7938858163 ns/op	        11.00 blocks	      7200 cpu-ms/op	        32.00 max-block-MB	       636.3 peak-disk-MB	       206.0 peak-rss-MB	     21646 read-MB/op	      2800 written-MB/op	16916696 B/op	  497202 allocs/op
+BenchmarkCompact_Resources/1400B/update-4       	       2	 997124646 ns/op	        11.00 blocks	      1110 cpu-ms/op	        32.00 max-block-MB	       434.4 peak-disk-MB	       205.5 peak-rss-MB	      2568 read-MB/op	       553.7 written-MB/op	 7578820 B/op	  265886 allocs/op
+BenchmarkCompact_Resources/50B-2KB/first-4      	       1	5283540721 ns/op	         8.000 blocks	      4740 cpu-ms/op	        32.00 max-block-MB	       442.0 peak-disk-MB	       227.1 peak-rss-MB	     10996 read-MB/op	      1984 written-MB/op	19267536 B/op	  630226 allocs/op
+BenchmarkCompact_Resources/50B-2KB/update-4     	       1	2022335846 ns/op	         8.000 blocks	      1990 cpu-ms/op	        32.01 max-block-MB	       349.5 peak-disk-MB	       239.2 peak-rss-MB	      3046 read-MB/op	       973.3 written-MB/op	20682824 B/op	  629605 allocs/op
+BenchmarkCompact_Resources/100KB/first-4        	       1	1308227423 ns/op	         3.000 blocks	       970.0 cpu-ms/op	        31.98 max-block-MB	       154.6 peak-disk-MB	       181.4 peak-rss-MB	      2860 read-MB/op	       373.8 written-MB/op	 1316456 B/op	   14792 allocs/op
+BenchmarkCompact_Resources/100KB/update-4       	       2	 518210542 ns/op	         3.000 blocks	       325.0 cpu-ms/op	        31.98 max-block-MB	       158.3 peak-disk-MB	       185.7 peak-rss-MB	       689.4 read-MB/op	       230.1 written-MB/op	 1300776 B/op	   10927 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	75.148s

@@ -1,0 +1,13 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkGetTransact/1KB-4         	    1107	   1091681 ns/op	 2142396 B/op	     598 allocs/op
+BenchmarkGetTransact/5KB-4         	    1063	   1133933 ns/op	 2210329 B/op	     598 allocs/op
+BenchmarkGetTransact/10KB-4        	    1060	   1146922 ns/op	 2173945 B/op	     598 allocs/op
+BenchmarkGetTransact/100KB-4       	     886	   1415323 ns/op	 2406885 B/op	     597 allocs/op
+BenchmarkGetTransact/1MB-4         	     415	   3214046 ns/op	 5421555 B/op	     597 allocs/op
+BenchmarkGetTransact/10MB-4        	      66	  20127846 ns/op	14674324 B/op	     582 allocs/op
+BenchmarkGetTransact/16MB-4        	      44	  31926575 ns/op	22108714 B/op	     583 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	13.021s

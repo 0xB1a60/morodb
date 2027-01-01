@@ -1,0 +1,22 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkCompact_ChangeCompression/512B/compression:true-4         	       2	 520633304 ns/op	36353084 B/op	  449818 allocs/op
+BenchmarkCompact_ChangeCompression/512B/compression:false-4        	      10	 109819828 ns/op	 3153189 B/op	   49878 allocs/op
+BenchmarkCompact_ChangeCompression/1KB/compression:true-4          	       1	1106854300 ns/op	40725352 B/op	  334367 allocs/op
+BenchmarkCompact_ChangeCompression/1KB/compression:false-4         	       1	1200226550 ns/op	101798128 B/op	  334337 allocs/op
+BenchmarkCompact_ChangeCompression/5KB/compression:true-4          	       4	 282723027 ns/op	26542406 B/op	   71047 allocs/op
+BenchmarkCompact_ChangeCompression/5KB/compression:false-4         	       4	 317393496 ns/op	41689752 B/op	   71014 allocs/op
+BenchmarkCompact_ChangeCompression/10KB/compression:true-4         	       6	 180171287 ns/op	24055461 B/op	   37035 allocs/op
+BenchmarkCompact_ChangeCompression/10KB/compression:false-4        	       6	 209663834 ns/op	29223913 B/op	   36990 allocs/op
+BenchmarkCompact_ChangeCompression/100KB/compression:true-4        	      14	  76811231 ns/op	22035794 B/op	    5890 allocs/op
+BenchmarkCompact_ChangeCompression/100KB/compression:false-4       	      13	  90642608 ns/op	21146835 B/op	    5877 allocs/op
+BenchmarkCompact_ChangeCompression/1MB/compression:true-4          	      24	  49532361 ns/op	30367827 B/op	    2701 allocs/op
+BenchmarkCompact_ChangeCompression/1MB/compression:false-4         	      18	  76348486 ns/op	30019094 B/op	    2703 allocs/op
+BenchmarkCompact_ChangeCompression/10MB/compression:true-4         	      18	  58591448 ns/op	36074044 B/op	    2370 allocs/op
+BenchmarkCompact_ChangeCompression/10MB/compression:false-4        	      15	  79917353 ns/op	38406216 B/op	    2380 allocs/op
+BenchmarkCompact_ChangeCompression/16MB/compression:true-4         	      13	  92657262 ns/op	56169926 B/op	    2376 allocs/op
+BenchmarkCompact_ChangeCompression/16MB/compression:false-4        	       9	 133511908 ns/op	58576209 B/op	    2383 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	46.933s
