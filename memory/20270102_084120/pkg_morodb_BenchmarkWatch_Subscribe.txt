@@ -1,0 +1,10 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+BenchmarkWatch_Subscribe/all-4         	  224229	      5712 ns/op	    2273 B/op	      24 allocs/op
+BenchmarkWatch_Subscribe/value-filter-4         	  161397	      6957 ns/op	    2751 B/op	      34 allocs/op
+BenchmarkWatch_Subscribe/keys:100-4             	    4630	    243853 ns/op	   83065 B/op	     969 allocs/op
+BenchmarkWatch_Subscribe/keys:100,initial-4     	    2677	    417304 ns/op	  289006 B/op	    1382 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	5.165s

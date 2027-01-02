@@ -1,0 +1,32 @@
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 7763 64-Core Processor                
+BenchmarkTransact/1KB-4         	     788	   1507639 ns/op	 2141030 B/op	     549 allocs/op
+BenchmarkTransact/5KB-4         	     777	   1527027 ns/op	 2153622 B/op	     548 allocs/op
+BenchmarkTransact/10KB-4        	     777	   1556984 ns/op	 2151789 B/op	     548 allocs/op
+BenchmarkTransact/100KB-4       	     620	   1910948 ns/op	 2268429 B/op	     547 allocs/op
+BenchmarkTransact/1MB-4         	     252	   4647349 ns/op	 4692223 B/op	     548 allocs/op
+BenchmarkTransact/10MB-4        	      30	  36298363 ns/op	26131598 B/op	     560 allocs/op
+BenchmarkTransact/16MB-4        	      19	  58044050 ns/op	40374001 B/op	     565 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:1/log-4         	     796	   1483238 ns/op	 2137957 B/op	     549 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:1/block-4       	     796	   1482793 ns/op	 2147274 B/op	     565 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:100/log-4       	     639	   1894425 ns/op	 2427782 B/op	    1755 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:100/block-4     	     546	   2184190 ns/op	 2414388 B/op	    1669 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:1000/log-4      	     229	   5210945 ns/op	 5288482 B/op	   12561 allocs/op
+BenchmarkTransact/1KB/expected-version/checks:1000/block-4    	     135	   8789707 ns/op	 4949523 B/op	   11574 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:1/log-4    	     781	   1490113 ns/op	 2145425 B/op	     559 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:1/block-4  	     787	   1493746 ns/op	 2137128 B/op	     574 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:100/log-4  	     595	   1976843 ns/op	 2496365 B/op	    2665 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:100/block-4         	     513	   2261308 ns/op	 2482003 B/op	    2578 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:1000/log-4          	     199	   5984571 ns/op	 6210627 B/op	   21583 allocs/op
+BenchmarkTransact/1KB/expected-precondition/checks:1000/block-4        	     126	   9494911 ns/op	 5939182 B/op	   20597 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:1/log-4                        	     770	   1485422 ns/op	 2136950 B/op	     549 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:1/block-4                      	     804	   1491997 ns/op	 2146392 B/op	     565 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:100/log-4                      	     621	   1912920 ns/op	 2432657 B/op	    1755 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:100/block-4                    	     550	   2183440 ns/op	 2409052 B/op	    1669 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:1000/log-4                     	     228	   5276881 ns/op	 5249999 B/op	   12561 allocs/op
+BenchmarkTransact/1KB/must-exist/checks:1000/block-4                   	     134	   8884464 ns/op	 4989448 B/op	   11575 allocs/op
+BenchmarkTransact/1KB/failed-4                                         	   35242	     34424 ns/op	    6381 B/op	      66 allocs/op
+PASS
+ok  	github.com/0xB1a60/morodb/pkg/morodb	32.181s
