@@ -25,7 +25,7 @@ import (
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 func TestList_StartKey(t *testing.T) {
@@ -46,7 +46,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -55,7 +55,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -64,7 +64,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -73,7 +73,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -82,7 +82,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        3,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -91,7 +91,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        4,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -100,7 +100,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        5,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -109,7 +109,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        6,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -118,7 +118,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        7,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -127,7 +127,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        8,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -136,7 +136,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        9,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -145,7 +145,7 @@ func TestList_StartKey(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        10,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -187,7 +187,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -196,7 +196,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -205,7 +205,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -214,7 +214,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -223,7 +223,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        3,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -232,7 +232,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        4,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -241,7 +241,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        5,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -250,7 +250,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        6,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -259,7 +259,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        7,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -268,7 +268,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        8,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -277,7 +277,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        9,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -286,7 +286,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        10,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -307,7 +307,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -316,7 +316,7 @@ func TestList_Version(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -355,7 +355,7 @@ func TestList_JQF(t *testing.T) {
 				Value: toJson(t, map[string]any{
 					"count":           i,
 					"another-field":   uuid.NewString(),
-					"write_timestamp": writetimestamp.Build(),
+					"write_timestamp": writemarker.Timestamp(),
 				}),
 			},
 		})
@@ -421,7 +421,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -430,7 +430,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -439,7 +439,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -448,7 +448,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -457,7 +457,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        3,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -466,7 +466,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        4,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -475,7 +475,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        5,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -484,7 +484,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        6,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -493,7 +493,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        7,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -502,7 +502,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        8,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -511,7 +511,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        9,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -520,7 +520,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        10,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -545,7 +545,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -554,7 +554,7 @@ func TestList_AfterCompact(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"count":           2,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -966,7 +966,7 @@ func TestList_ValuesStayValidAfterIteration(t *testing.T) {
 							"n":       i,
 							"even":    i%2 == 0,
 							"text":    strings.Repeat(text, 100+i),
-							"written": writetimestamp.Build(),
+							"written": writemarker.Timestamp(),
 						}),
 					})
 				}
@@ -1410,7 +1410,7 @@ func TestList_ValueFilter_SeesWriteTimestamp(t *testing.T) {
 		_, err := db.SetKVs(t.Context(), []types.KVSet{{
 			Keyspace: "default",
 			Key:      key,
-			Value:    toJson(t, map[string]any{"at": writetimestamp.Build(), "text": strings.Repeat("a", size)}),
+			Value:    toJson(t, map[string]any{"at": writemarker.Timestamp(), "text": strings.Repeat("a", size)}),
 		}})
 		require.NoError(t, err)
 	}

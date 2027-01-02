@@ -219,7 +219,7 @@ func (d *DatabaseImpl) storedKVs(ctx context.Context, stored *storedSet) []types
 
 		kv, err := storedKV(value, stored.version, writeTimestamp)
 		if err != nil {
-			slog.ErrorContext(ctx, "err reading the time of a stored write, its values are not returned",
+			slog.ErrorContext(ctx, "err building the values of a stored write, they are not returned",
 				"version", stored.version,
 				"err", err)
 			return nil
@@ -237,12 +237,26 @@ func storedKV(value types.KVSet, version uint64, writeTimestamp func() (*time.Ti
 		Value:    value.Value,
 	}
 
-	if paths := json.Analyze(value.Value).WriteTimestampPaths; len(paths) != 0 {
+	analysis, err := json.Analyze(value.Value)
+	if err != nil {
+		return types.KV{}, err
+	}
+
+	kv.Value, err = json.SetWriteVersion(value.Value, analysis.WriteVersionPaths, version)
+	if err != nil {
+		return types.KV{}, err
+	}
+
+	if len(analysis.WriteTimestampPaths) != 0 {
 		t, err := writeTimestamp()
 		if err != nil {
 			return types.KV{}, err
 		}
-		kv.Value = json.ResolveWriteTimestamps(value.Value, paths, *t)
+
+		kv.Value, err = json.SetWriteTimestamp(kv.Value, analysis.WriteTimestampPaths, *t)
+		if err != nil {
+			return types.KV{}, err
+		}
 	}
 
 	if value.ExpiresAt != nil {

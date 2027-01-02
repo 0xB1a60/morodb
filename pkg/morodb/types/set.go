@@ -110,6 +110,10 @@ func ValidateKVSet(values []KVSet) error {
 			if err := validateValue(value.Value); err != nil {
 				return err
 			}
+
+			if _, err := json.Analyze(value.Value); err != nil {
+				return fmt.Errorf("invalid value for key: %s: %w", value.Key, err)
+			}
 		}
 
 		if value.ExpiresAt != nil {

@@ -6,10 +6,9 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"strings"
-
-	"github.com/fxamacker/cbor/v2"
 
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/compression"
@@ -126,16 +125,24 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 			continue
 		}
 
-		analysis := json.Analyze(change.Value)
+		analysis, analyzeErr := json.Analyze(change.Value)
+		if analyzeErr != nil {
+			log.Panicf("BUG: the markers in the value of %s/%s are not validated: %v", change.Keyspace, change.Key, analyzeErr)
+		}
+
+		value, versionErr := json.SetWriteVersion(change.Value, analysis.WriteVersionPaths, version)
+		if versionErr != nil {
+			log.Panicf("BUG: setting write version in the value of %s/%s: %v", change.Keyspace, change.Key, versionErr)
+		}
 
 		var metadataB []byte
 		if len(analysis.WriteTimestampPaths) != 0 {
 			metadata := storage.KVMetadata{
 				WriteTimestampPaths: analysis.WriteTimestampPaths,
 			}
-			metadataRaw, marshalErr := cbor.Marshal(metadata)
-			if marshalErr != nil {
-				return fmt.Errorf("marshaling metadata: %w", marshalErr)
+			metadataRaw, encodeErr := metadata.Encode()
+			if encodeErr != nil {
+				return encodeErr
 			}
 			metadataB = metadataRaw
 		}
@@ -145,10 +152,9 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 			expiresAt = new(expiremarker.ToStorage(*change.ExpiresAt))
 		}
 
-		value := change.Value
 		releaseValue := func() {}
-		if useCompression && compression.ShouldCompress(change.Value) {
-			compressed, compressErr := compression.Compress(change.Value)
+		if useCompression && compression.ShouldCompress(value) {
+			compressed, compressErr := compression.Compress(value)
 			if compressErr != nil {
 				return fmt.Errorf("compressing value: %w", compressErr)
 			}

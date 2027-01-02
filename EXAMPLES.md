@@ -299,15 +299,15 @@ _, err := db.SetKVs(ctx, []types.KVSet{
 }, morodb.WithSetBatch())
 ```
 
-### Write timestamp
+### Write timestamp and version
 
-An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value is replaced by the time of the write, as an RFC3339 string in UTC. `writetimestamp.Build()` returns it as a map. When it is the whole value, it is stored as it is. It works the same over HTTP, gRPC and MCP.
+An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value is replaced by the time of the write, as an RFC3339 string in UTC. `{"morodb_internal": true, "type": "write_version"}` is replaced by the version of the write, as a number. `writemarker.Timestamp()` and `writemarker.Version()` return them as a map. When one is the whole value, it is stored as it is. When the name of a field that leads to one is repeated in its object, the write is rejected. They work the same over HTTP, gRPC and MCP.
 
 ```go
 _, err := db.SetKVs(ctx, []types.KVSet{
-	{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","updated_at":{"morodb_internal":true,"type":"write_timestamp"}}`)},
+	{Keyspace: "users", Key: "alice", Value: types.JSON(`{"name":"Alice","updated_at":{"morodb_internal":true,"type":"write_timestamp"},"updated_in":{"morodb_internal":true,"type":"write_version"}}`)},
 })
-// stored as {"name":"Alice","updated_at":"2026-12-21T10:00:00Z"}
+// read as {"name":"Alice","updated_at":"2026-12-21T10:00:00Z","updated_in":42}
 ```
 
 ### Read, change and write

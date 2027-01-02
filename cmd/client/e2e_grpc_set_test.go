@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/0xB1a60/morodb/cmd/client/grpc/morodbv1"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 // grpcSetConcurrently sends all requests at the same time, alternating between the clients
@@ -251,7 +251,7 @@ func TestGrpc_Set_WriteTimestamp(t *testing.T) {
 	t.Parallel()
 
 	first, second := newGrpcClient(t, firstInstance), newGrpcClient(t, secondInstance)
-	grpcSetKey(t, first, "key", string(toJson(t, map[string]any{"at": writetimestamp.Build()})))
+	grpcSetKey(t, first, "key", string(toJson(t, map[string]any{"at": writemarker.Timestamp()})))
 
 	value := grpcGet(t, first, "key")[0].GetValue()
 	require.Equal(t, string(value), string(grpcGet(t, second, "key")[0].GetValue()))

@@ -11,7 +11,6 @@ import (
 	"path"
 	"time"
 
-	"github.com/fxamacker/cbor/v2"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/0xB1a60/morodb/internal/changelog"
@@ -272,9 +271,9 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 		}
 
 		if metadataRaw != nil {
-			var metadata storage.KVMetadata
-			if err := cbor.Unmarshal(metadataRaw, &metadata); err != nil {
-				return fmt.Errorf("unmarshaling metadata: %w", err)
+			metadata, err := storage.DecodeKVMetadata(metadataRaw)
+			if err != nil {
+				return fmt.Errorf("reading metadata of key %s: %w", key, err)
 			}
 
 			t, err := ml.changelogClient.GetWriteTimestampByVersion(ctx, version)
@@ -282,7 +281,10 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 				return fmt.Errorf("fetching server timestamps for version (%d): %w", version, err)
 			}
 
-			value = json.ResolveWriteTimestamps(value, metadata.WriteTimestampPaths, *t)
+			value, err = json.SetWriteTimestamp(value, metadata.WriteTimestampPaths, *t)
+			if err != nil {
+				return fmt.Errorf("setting write timestamps of key %s: %w", key, err)
+			}
 		}
 
 		var updatesExpireAt *string

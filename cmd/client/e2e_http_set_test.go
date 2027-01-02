@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xB1a60/morodb/cmd/client/http/endpoints"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 func TestSet_Conditional(t *testing.T) {
@@ -297,7 +297,7 @@ func TestSet_Expires(t *testing.T) {
 func TestSet_WriteTimestamp(t *testing.T) {
 	t.Parallel()
 
-	marker := writetimestamp.Build()
+	marker := writemarker.Timestamp()
 	setKV(t, firstInstance, "key", map[string]any{
 		"n":      1,
 		"at":     marker,
@@ -323,6 +323,22 @@ func TestSet_WriteTimestamp(t *testing.T) {
 	require.WithinDuration(t, time.Now(), first.At, 5*time.Minute)
 	require.Len(t, first.Nested.Items, 1)
 	require.Equal(t, first.At, first.Nested.Items[0].At)
+}
+
+func TestSet_WriteVersion(t *testing.T) {
+	t.Parallel()
+
+	setKV(t, firstInstance, "key", map[string]any{"v": writemarker.Version()})
+
+	res := newGetRequest(t, secondInstance, kvPath(t, "get", "key"))
+	requireStatus(t, res, http.StatusOK)
+	version := res.Header.Get("X-VERSION")
+	require.NotEmpty(t, version)
+	require.Equal(t, `{"v":`+version+`}`, dumpBody(t, res))
+
+	res = newPostRequest(t, firstInstance, kvPath(t, "set", "key"),
+		[]byte(`{"a":1,"a":{"morodb_internal":true,"type":"write_version"}}`))
+	requireError(t, res, http.StatusBadRequest, `the field name "a" is repeated`)
 }
 
 func TestSet_LargeValue(t *testing.T) {

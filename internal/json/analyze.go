@@ -2,110 +2,128 @@ package json
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tidwall/gjson"
 
 	"github.com/0xB1a60/morodb/internal/primitive"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
+// Analysis has the paths of the markers in a value, in the order of the value
 type Analysis struct {
-	WriteTimestampPaths []string
+	WriteTimestampPaths [][]jqf.PathSegment
+	WriteVersionPaths   [][]jqf.PathSegment
 }
 
-func Analyze(val []byte) Analysis {
-	// check whether the value contains writetimestamp.InternalMarkerField
+// Analyze finds the markers in a valid JSON value. It fails when a field name on the path to a marker is repeated in
+// its object, as the path is then not only of the marker.
+// A marker that is the whole value is not returned: it would become a string or a number, which is not a valid value
+func Analyze(val []byte) (Analysis, error) {
+	// check whether the value contains writemarker.InternalMarkerField
 	// when it does not, do not analyze the JSON value
 	asString := primitive.BytesToString(val)
-	if !strings.Contains(asString, writetimestamp.InternalMarkerField) {
-		return Analysis{}
+	if !strings.Contains(asString, writemarker.InternalMarkerField) {
+		return Analysis{}, nil
 	}
 
-	root := gjson.Parse(asString)
-	return Analysis{
-		WriteTimestampPaths: findWriteTimestampPaths(root, "", true),
+	var analysis Analysis
+	if _, err := analysis.collect(gjson.Parse(asString), nil); err != nil {
+		return Analysis{}, err
 	}
+	return analysis, nil
 }
 
-func findWriteTimestampPaths(json gjson.Result, path string, isRoot bool) []string {
-	if json.Type != gjson.JSON {
-		return nil
+// collect adds the markers in val, which is at the path, and reports whether there are any
+func (a *Analysis) collect(val gjson.Result, path []jqf.PathSegment) (bool, error) {
+	isObject := val.IsObject()
+	if !isObject && !val.IsArray() {
+		return false, nil
 	}
 
-	var matches []string
+	if isObject && len(path) != 0 {
+		switch markerType(val) {
+		case writemarker.TimestampType:
+			a.WriteTimestampPaths = append(a.WriteTimestampPaths, slices.Clone(path))
+			return true, nil
+		case writemarker.VersionType:
+			a.WriteVersionPaths = append(a.WriteVersionPaths, slices.Clone(path))
+			return true, nil
+		}
+	}
 
-	if json.IsObject() {
-		if isWriteTimestamp(json) {
-			// a top level write timestamp is not resolved and the value is stored as it is,
-			// as it would become a string, which is not a valid value
-			if isRoot {
-				return nil
-			}
-			return []string{path}
+	found := false
+	// the fields with markers, and how many times their names are in the object
+	var names map[string]int
+	var err error
+	val.ForEach(func(k, v gjson.Result) bool {
+		if v.Type != gjson.JSON {
+			return true
 		}
 
-		json.ForEach(func(k, v gjson.Result) bool {
-			kEscaped := escapeKey(k.String())
-			// isRoot, not path == "", as an empty field name also gives an empty path
-			nextPath := kEscaped
-			if !isRoot {
-				nextPath = path + "." + kEscaped
+		segment := jqf.PathSegment{Key: k.String()}
+		if !isObject {
+			segment = jqf.PathSegment{Index: new(int(k.Int()))}
+		}
+
+		var hasMarkers bool
+		hasMarkers, err = a.collect(v, append(path, segment))
+		if hasMarkers {
+			found = true
+			if isObject {
+				if names == nil {
+					names = make(map[string]int)
+				}
+				names[segment.Key] = 0
 			}
-			matches = append(matches, findWriteTimestampPaths(v, nextPath, false)...)
-			return true
-		})
-		return matches
+		}
+		return err == nil
+	})
+	if err != nil {
+		return false, err
 	}
 
-	if json.IsArray() {
-		json.ForEach(func(k, v gjson.Result) bool {
-			nextPath := fmt.Sprintf("%d", k.Int())
-			if !isRoot {
-				nextPath = path + "." + nextPath
-			}
-			matches = append(matches, findWriteTimestampPaths(v, nextPath, false)...)
-			return true
-		})
-		return matches
+	if len(names) == 0 {
+		return found, nil
 	}
-	return nil
+
+	val.ForEach(func(k, _ gjson.Result) bool {
+		name := k.String()
+		count, ok := names[name]
+		if !ok {
+			return true
+		}
+		names[name] = count + 1
+		if count != 0 {
+			err = fmt.Errorf("the field name %q is repeated, a marker under it cannot be replaced", name)
+		}
+		return err == nil
+	})
+	return found, err
 }
 
-// isWriteTimestamp reports whether obj is exactly {"morodb_internal":true,"type":"write_timestamp"}:
+// markerType returns the type when obj is exactly {"morodb_internal":true,"type":"<type>"}, otherwise an empty string:
 // an object with any other field is plain data
-func isWriteTimestamp(obj gjson.Result) bool {
+func markerType(obj gjson.Result) string {
 	fields := 0
 	hasMarker := false
-	hasType := false
+	result := ""
 	obj.ForEach(func(k, v gjson.Result) bool {
 		fields++
 		switch k.String() {
-		case writetimestamp.InternalMarkerField:
+		case writemarker.InternalMarkerField:
 			hasMarker = v.Raw == "true"
-		case writetimestamp.TypeField:
-			hasType = v.Type == gjson.String && v.Str == writetimestamp.TimestampType
+		case writemarker.TypeField:
+			if v.Type == gjson.String {
+				result = v.Str
+			}
 		}
 		return fields <= 2
 	})
-	return fields == 2 && hasMarker && hasType
-}
-
-// pathEscaper escapes all characters with a special meaning in the gjson paths
-var pathEscaper = strings.NewReplacer(
-	`\`, `\\`,
-	`.`, `\.`,
-	`*`, `\*`,
-	`?`, `\?`,
-	`|`, `\|`,
-	`#`, `\#`,
-	`@`, `\@`,
-	`!`, `\!`,
-	`:`, `\:`,
-	`{`, `\{`,
-	`[`, `\[`,
-)
-
-func escapeKey(val string) string {
-	return pathEscaper.Replace(val)
+	if fields != 2 || !hasMarker {
+		return ""
+	}
+	return result
 }

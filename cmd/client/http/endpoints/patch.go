@@ -21,7 +21,8 @@ type PatchOp struct {
 	Path string `json:"path" validate:"required"`
 
 	// Any JSON value, a number for increment. Required, except for remove, which ignores it.
-	// An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write.
+	// An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write,
+	// and {"morodb_internal": true, "type": "write_version"} by its version.
 	Value NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 }
 

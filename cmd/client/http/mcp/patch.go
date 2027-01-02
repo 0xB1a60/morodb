@@ -29,7 +29,7 @@ func (v *AnyValue) UnmarshalJSON(data []byte) error {
 type PatchOp struct {
 	Op    string   `json:"op" jsonschema:"set, remove or increment. set creates any missing parents, and replaces a parent of another type. remove does nothing when the target is missing. increment adds to a number, which can be negative, and creates it when it is missing"`
 	Path  string   `json:"path" jsonschema:"what to change, a path as in the filter of list_kvs but without []: address.city, orders[0].price or \"zip.code\" with the quotes for a name with special characters. The index can be the length of the array to add an element with set"`
-	Value AnyValue `json:"value,omitempty" jsonschema:"any JSON value for set, a number for increment, omitted for remove. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} is replaced by the time of the write, as an RFC3339 string in UTC"`
+	Value AnyValue `json:"value,omitempty" jsonschema:"any JSON value for set, a number for increment, omitted for remove. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} is replaced by the time of the write, as an RFC3339 string in UTC, and {\"morodb_internal\": true, \"type\": \"write_version\"} by the version of the write, as a number"`
 }
 
 type KVPatch struct {

@@ -226,7 +226,7 @@ type ExpiresAt struct {
 type KVSet struct {
 	Keyspace             string                 `json:"keyspace" jsonschema:"keyspace to write to, created if it does not exist"`
 	Key                  string                 `json:"key"`
-	Value                sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC"`
+	Value                sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC, and {\"morodb_internal\": true, \"type\": \"write_version\"} by the version of the write, as a number"`
 	IsDeleted            bool                   `json:"is_deleted,omitempty" jsonschema:"delete the key, value and expires_at must be omitted"`
 	ExpectedVersion      *uint64                `json:"expected_version,omitempty" jsonschema:"only write if this is the current version of the key, 0 means the key must not exist. If any key does not match nothing is written. At most 10240 values in a single call can have it or expected_precondition"`
 	ExpectedPrecondition *string                `json:"expected_precondition,omitempty" jsonschema:"jqf expression, see the filter of list_kvs. Only write if the current value of the key matches it, a key that does not exist never matches. Cannot be combined with expected_version. If any key does not match nothing is written"`
@@ -306,7 +306,7 @@ type KVCheck struct {
 type KVWrite struct {
 	Keyspace  string                 `json:"keyspace" jsonschema:"keyspace to write to, created if it does not exist"`
 	Key       string                 `json:"key"`
-	Value     sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC"`
+	Value     sonic.NoCopyRawMessage `json:"value,omitempty" jsonschema:"JSON object to store, required unless is_deleted is true. An object {\"morodb_internal\": true, \"type\": \"write_timestamp\"} inside it (not the whole value) is replaced by the time of the write, as an RFC3339 string in UTC, and {\"morodb_internal\": true, \"type\": \"write_version\"} by the version of the write, as a number"`
 	IsDeleted bool                   `json:"is_deleted,omitempty" jsonschema:"delete the key, value and expires_at must be omitted"`
 	ExpiresAt *ExpiresAt             `json:"expires_at,omitempty" jsonschema:"when the key expires, set either time or ttl. Without it the key never expires"`
 }

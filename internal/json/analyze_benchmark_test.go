@@ -55,7 +55,7 @@ func Benchmark_Analyze(b *testing.B) {
 		b.ReportAllocs()
 
 		for range b.N {
-			Analyze(notIncluded)
+			_, _ = Analyze(notIncluded)
 		}
 	})
 
@@ -65,7 +65,7 @@ func Benchmark_Analyze(b *testing.B) {
 		b.ReportAllocs()
 
 		for range b.N {
-			Analyze(included)
+			_, _ = Analyze(included)
 		}
 	})
 }

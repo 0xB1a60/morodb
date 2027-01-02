@@ -14,7 +14,7 @@ import (
 
 	"github.com/0xB1a60/morodb/cmd/client/http/endpoints"
 	lmcp "github.com/0xB1a60/morodb/cmd/client/http/mcp"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 func newMcpSession(t *testing.T, si serverInstance) *mcp.ClientSession {
@@ -320,7 +320,7 @@ func TestMcp_SetExpiresAtAndWriteTimestamp(t *testing.T) {
 	callTool[lmcp.VersionOutput](t, session, "set_kvs", lmcp.SetKVsInput{Values: []lmcp.KVSet{
 		{Keyspace: ks, Key: "past", Value: value, ExpiresAt: &lmcp.ExpiresAt{Time: new(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC))}},
 		{Keyspace: ks, Key: "time", Value: value, ExpiresAt: &lmcp.ExpiresAt{Time: &expiresAt}},
-		{Keyspace: ks, Key: "timestamp", Value: toJson(t, map[string]any{"at": writetimestamp.Build()})},
+		{Keyspace: ks, Key: "timestamp", Value: toJson(t, map[string]any{"at": writemarker.Timestamp()})},
 	}})
 
 	list := callTool[lmcp.ListKVsOutput](t, newMcpSession(t, secondInstance), "list_kvs", lmcp.ListKVsInput{Keyspace: ks})

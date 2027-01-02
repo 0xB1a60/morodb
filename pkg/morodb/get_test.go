@@ -14,7 +14,7 @@ import (
 
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 func TestGetExists_NotFound(t *testing.T) {
@@ -96,7 +96,7 @@ func TestBasicFlow(t *testing.T) {
 			Key:      "key3",
 			Value: toJson(t, map[string]any{
 				"embeded3":        3,
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 	})
@@ -146,7 +146,7 @@ func TestBasicFlow(t *testing.T) {
 			Value: toJson(t, map[string]any{
 				"embeded1":        1,
 				"another-field":   uuid.NewString(),
-				"write_timestamp": writetimestamp.Build(),
+				"write_timestamp": writemarker.Timestamp(),
 			}),
 		},
 		{
@@ -409,7 +409,7 @@ func TestGet_WriteTimestamp_SpecialFieldNames(t *testing.T) {
 			_, err := firstDb.SetKVs(t.Context(), []types.KVSet{{
 				Keyspace: key.Keyspace,
 				Key:      key.Key,
-				Value:    toJson(t, map[string]any{field: writetimestamp.Build(), "nested|field": map[string]any{field: writetimestamp.Build()}}),
+				Value:    toJson(t, map[string]any{field: writemarker.Timestamp(), "nested|field": map[string]any{field: writemarker.Timestamp()}}),
 			}})
 			require.NoError(t, err)
 
@@ -444,7 +444,7 @@ func TestGet_WriteTimestamp_InsideEmptyFieldName(t *testing.T) {
 	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{{
 		Keyspace: key.Keyspace,
 		Key:      key.Key,
-		Value:    toJson(t, map[string]any{"": map[string]any{"x": writetimestamp.Build()}, "x": "original"}),
+		Value:    toJson(t, map[string]any{"": map[string]any{"x": writemarker.Timestamp()}, "x": "original"}),
 	}})
 	require.NoError(t, err)
 
@@ -476,7 +476,7 @@ func TestGet_WriteTimestamp_SameAfterReopen(t *testing.T) {
 	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{{
 		Keyspace: key.Keyspace,
 		Key:      key.Key,
-		Value:    toJson(t, map[string]any{"written_at": writetimestamp.Build()}),
+		Value:    toJson(t, map[string]any{"written_at": writemarker.Timestamp()}),
 	}})
 	require.NoError(t, err)
 
