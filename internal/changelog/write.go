@@ -111,12 +111,12 @@ func fillLog(ctx context.Context, tx *sql.Tx, useCompression bool, version uint6
 
 func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uint64, kvSets []types.KVSet,
 	vectors *vectorInserter) error {
-	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, value, is_deleted, version, expires_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, value, is_deleted, version, expires_at, metadata) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`)
 	if err != nil {
 		return fmt.Errorf("creating insert statement: %w", err)
 	}
 
-	deleteStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES (?, ?, true, ?)`)
+	deleteStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, is_deleted, version) VALUES (?1, ?2, true, ?3)`)
 	if err != nil {
 		return fmt.Errorf("creating delete statement: %w", err)
 	}
@@ -213,7 +213,7 @@ func (v *vectorInserter) insert(ctx context.Context, keyspace, key string, vecto
 				return fmt.Errorf("creating vectors table: %w", err)
 			}
 
-			stmt, err := v.tx.PrepareContext(ctx, `INSERT INTO vectors (keyspace, key, version, path, vector) VALUES (?, ?, ?, ?, ?)`)
+			stmt, err := v.tx.PrepareContext(ctx, `INSERT INTO vectors (keyspace, key, version, path, vector) VALUES (?1, ?2, ?3, ?4, ?5)`)
 			if err != nil {
 				return fmt.Errorf("creating vector statement: %w", err)
 			}
@@ -244,7 +244,7 @@ func insertBlocks(ctx context.Context, tx *sql.Tx, blockSet *types.BlockSet) err
 		return fmt.Errorf("creating blocks table: %w", err)
 	}
 
-	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO blocks (keyspace, name, keyspace_path, checksum, index_checksum, count, expiring_count, low, high) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO blocks (keyspace, name, keyspace_path, checksum, index_checksum, count, expiring_count, low, high) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`)
 	if err != nil {
 		return fmt.Errorf("creating block statement: %w", err)
 	}
@@ -263,7 +263,7 @@ func insertBlocks(ctx context.Context, tx *sql.Tx, blockSet *types.BlockSet) err
 }
 
 func insertMetadata(ctx context.Context, tx *sql.Tx, version uint64, metadataChange MetadataChange) error {
-	metadataStmt, err := tx.PrepareContext(ctx, `INSERT INTO metadata (field, version, value) VALUES (?, ?, ?)`)
+	metadataStmt, err := tx.PrepareContext(ctx, `INSERT INTO metadata (field, version, value) VALUES (?1, ?2, ?3)`)
 	if err != nil {
 		return fmt.Errorf("creating insert statement: %w", err)
 	}

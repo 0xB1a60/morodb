@@ -48,7 +48,7 @@ func (l *LogPresence) HasLiveKey(ctx context.Context, keyspace string) (bool, er
 	rows, err := logStorage.DB().QueryContext(ctx, `SELECT version, expires_at
 FROM (SELECT MAX(version) AS version, expires_at, is_deleted
       FROM kvs
-      WHERE keyspace = ? AND version > ? AND version <= ?
+      WHERE keyspace = ?1 AND version > ?2 AND version <= ?3
       GROUP BY key)
 WHERE is_deleted = 0
 ORDER BY expires_at`, keyspace, l.md.LowVersion, l.md.Version)

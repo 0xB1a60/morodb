@@ -8,8 +8,8 @@ CREATE TEMP TABLE keys_to_move AS
 SELECT old.kvs.key AS key
 FROM dist.future_distribution AS fd
 JOIN old.kvs ON old.kvs.key = fd.key
-WHERE fd.old_location = ?
- AND fd.new_location = ?;
+WHERE fd.old_location = ?1
+ AND fd.new_location = ?2;
 
 -- Insert those rows into the destination table
 INSERT INTO kvs (key, value, version, expires_at)

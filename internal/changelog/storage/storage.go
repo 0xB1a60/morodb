@@ -126,7 +126,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		return nil, errors.Join(fmt.Errorf("preparing statements: %w", err), db.Close())
 	}
 
-	vectorsStmt, err := db.PrepareContext(ctx, "SELECT path, vector FROM vectors WHERE keyspace = ? AND key = ? AND version = ?")
+	vectorsStmt, err := db.PrepareContext(ctx, "SELECT path, vector FROM vectors WHERE keyspace = ?1 AND key = ?2 AND version = ?3")
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("preparing vectors statement: %w", err), db.Close())
 	}
@@ -253,7 +253,7 @@ func (s *Storage) MarkLoading(ctx context.Context) error {
 }
 
 func (s *Storage) MarkLoadedWithVersion(ctx context.Context, version uint64) error {
-	return s.execLocked(ctx, "UPDATE metadata SET value = false, version = ? WHERE field = ?", version, loadingField)
+	return s.execLocked(ctx, "UPDATE metadata SET value = false, version = ?1 WHERE field = ?2", version, loadingField)
 }
 
 func (s *Storage) MarkLoaded(ctx context.Context) error {

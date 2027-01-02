@@ -187,7 +187,7 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 
 func (ml *MergeLog) keepVersions(ctx context.Context, db *sql.DB, lowVersion uint64, highestVersion uint64) error {
 	// the replay log also holds versions which are already compacted or are newer than the ones being compacted
-	if _, err := db.ExecContext(ctx, "DELETE FROM kvs WHERE version <= ? OR version > ?", lowVersion, highestVersion); err != nil {
+	if _, err := db.ExecContext(ctx, "DELETE FROM kvs WHERE version <= ?1 OR version > ?2", lowVersion, highestVersion); err != nil {
 		return fmt.Errorf("removing versions not being compacted: %w", err)
 	}
 	return nil
@@ -231,7 +231,7 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 		}
 	}()
 
-	updateStmt, err := db.PrepareContext(ctx, `UPDATE kvs SET value = ?, metadata = null, expires_at = ? WHERE rowid = ?`)
+	updateStmt, err := db.PrepareContext(ctx, `UPDATE kvs SET value = ?1, metadata = null, expires_at = ?2 WHERE rowid = ?3`)
 	if err != nil {
 		return fmt.Errorf("preparing update statement: %w", err)
 	}
