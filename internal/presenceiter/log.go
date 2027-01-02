@@ -47,7 +47,7 @@ func openLogChecker(ctx context.Context, lowVersion uint64, highVersion uint64, 
 func createLatestChangeStatement(ctx context.Context, db *sql.DB) (*sql.Stmt, error) {
 	latestChangeQuery := `SELECT version, is_deleted, expires_at
 FROM kvs
-WHERE (version > ? AND version <= ?) AND keyspace = ? AND key = ?
+WHERE (version > ?1 AND version <= ?2) AND keyspace = ?3 AND key = ?4
 ORDER BY version DESC
 LIMIT 1`
 	return db.PrepareContext(ctx, latestChangeQuery)

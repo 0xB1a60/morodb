@@ -32,7 +32,7 @@ func (wb *Block) enableCompression(ctx context.Context) error {
 		}
 	}()
 
-	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ? WHERE key = ?`)
+	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ?1 WHERE key = ?2`)
 	if err != nil {
 		return fmt.Errorf("preparing update statement: %w", err)
 	}
@@ -98,7 +98,7 @@ func (wb *Block) disableCompression(ctx context.Context) error {
 		}
 	}()
 
-	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ? WHERE key = ?`)
+	updateStmt, err := wb.db.PrepareContext(ctx, `UPDATE kvs SET value = ?1 WHERE key = ?2`)
 	if err != nil {
 		return fmt.Errorf("preparing update statement: %w", err)
 	}

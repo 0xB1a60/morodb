@@ -160,7 +160,7 @@ func (s *Storage) GetVectors(ctx context.Context, key types.KVGet, version uint6
 }
 
 // changedKeysQuery is answered from the index alone, the values are not read
-const changedKeysQuery = "SELECT keyspace, key FROM kvs WHERE version > ? AND version <= ?"
+const changedKeysQuery = "SELECT keyspace, key FROM kvs WHERE version > ?1 AND version <= ?2"
 
 // ForEachChangedKey calls fn with the keys changed between the versions, a key changed more than once is repeated
 func (s *Storage) ForEachChangedKey(ctx context.Context, lowVersion, highVersion uint64, fn func(key types.KVGet)) error {

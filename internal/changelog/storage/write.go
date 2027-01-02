@@ -77,7 +77,7 @@ func (s *Storage) PersistWriteTimestamps(ctx context.Context, values map[uint64]
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
-	stmt, err := s.db.PrepareContext(ctx, `INSERT OR IGNORE INTO write_timestamps (version, value) VALUES (?, ?)`)
+	stmt, err := s.db.PrepareContext(ctx, `INSERT OR IGNORE INTO write_timestamps (version, value) VALUES (?1, ?2)`)
 	if err != nil {
 		return primitive.ReportSpan(span,
 			fmt.Errorf("preparing timestamp statement: %w", err))
