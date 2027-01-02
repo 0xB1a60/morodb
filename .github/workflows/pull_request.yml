@@ -32,6 +32,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # compiles the web UI
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
       - name: Install Task
         uses: go-task/setup-task@v2
 
@@ -111,6 +117,32 @@ jobs:
 
       - name: Run Tests
         run: ./scripts/test_fail_fast.sh -p 1 ${{ matrix.packages }}
+
+  test-ui:
+    name: Tests (web UI)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
+      - name: Run Tests
+        run: task test-ui -- --forbid-only
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-ui-test-report
+          path: cmd/client/http/ui/playwright-report
 
   # the builds do not wait for lint and test, as they take quite a lot of time
   build-linux:

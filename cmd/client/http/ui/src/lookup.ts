@@ -1,9 +1,9 @@
-import { existKVs, getKVs } from './api.js';
-import { button, checkbox, copyText, field, h, message, segmented, spacer, tag, toast, view } from './dom.js';
-import { expiresIn, preview } from './format.js';
-import { parseKeys, sameKey } from './keys.js';
-import { go, register } from './router.js';
-import { withRawValue } from './json.js';
+import { existKVs, getKVs } from './api.ts';
+import { button, checkbox, copyText, field, h, message, segmented, spacer, tag, toast, view } from './dom.ts';
+import { errorText, expiresIn, preview } from './format.ts';
+import { type KeyRef, parseKeys, sameKey } from './keys.ts';
+import { go, register } from './router.ts';
+import { type KV, withRawValue } from './json.ts';
 
 const keysInput = h('textarea', { className: 'wide', rows: 10, spellcheck: false, placeholder: 'orders/ord_10427\ncustomers/cus_0093' });
 const mode = segmented('Return', [['get', 'Values'], ['exist', 'Existence only']], 'get');
@@ -13,27 +13,27 @@ const results = h('div', { className: 'card', hidden: true });
 
 async function lookUp() {
   error.clear();
-  let keys;
-  let found;
+  let keys: KeyRef[];
+  let found: (Omit<KV, 'value'> & { value?: string })[];
   const withValues = mode.value === 'get';
   try {
     keys = parseKeys(keysInput.value);
     found = await (withValues ? getKVs : existKVs)(keys, verify.input.checked);
   } catch (err) {
-    error.show(err.message);
+    error.show(errorText(err));
     return;
   }
 
-  const columns = [
+  const columns: [string, string][] = [
     ['Result', 'c-s'],
     ['Keyspace', 'c-m'],
     ['Key', withValues ? 'c-l' : ''],
-    ...(withValues ? [['Value', '']] : []),
+    ...(withValues ? [['Value', ''] as [string, string]] : []),
     ['Version', 'c-s'],
     ['Expires', 'c-m'],
   ];
   const copy = button('Copy JSON', async () => {
-    await copyText(`[${found.map(({ value, ...rest }) => withRawValue(rest, value)).join(',\n')}]`);
+    await copyText(`[${found.map(({ value = '', ...rest }) => withRawValue(rest, value)).join(',\n')}]`);
     toast('Copied.');
   }, 'small');
 
@@ -49,7 +49,7 @@ async function lookUp() {
           h('td', null, kv ? tag('Found', 'ok') : tag('Missing', 'bad')),
           h('td', { title: key.keyspace }, key.keyspace),
           h('td', { className: 'mono', title: key.key }, kv ? h('button', { type: 'button', className: 'link mono', onclick: () => go('browse', { kv }) }, key.key) : key.key),
-          withValues && h('td', { className: 'mono muted' }, kv ? preview(kv.value) : ''),
+          withValues && h('td', { className: 'mono muted' }, kv ? preview(kv.value ?? '') : ''),
           h('td', { className: 'mono' }, kv?.version ?? ''),
           h('td', { className: 'muted', title: kv?.expires_at ?? '' }, kv ? expiresIn(kv.expires_at) : ''));
       }))));

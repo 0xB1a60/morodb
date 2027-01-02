@@ -1,10 +1,12 @@
-import { setKVs } from './api.js';
-import { button, checkbox, confirm, h, message, segmented, select, spacer, view } from './dom.js';
-import { editor, expiry } from './widgets.js';
-import { isPositiveInteger, plural } from './format.js';
-import { register } from './router.js';
+import { type KVWrite, setKVs } from './api.ts';
+import { button, checkbox, confirm, h, message, segmented, select, spacer, view } from './dom.ts';
+import { editor, expiry } from './widgets.ts';
+import { errorText, isPositiveInteger, plural } from './format.ts';
+import { register } from './router.ts';
 
 const cards = h('div', { className: 'stack' });
+// reads the change of every card
+const readers = new Map<Element, () => KVWrite>();
 const batch = checkbox('Batch with other writes');
 const result = message();
 
@@ -20,13 +22,13 @@ function addCard() {
   const action = segmented('Action', [['set', 'Set'], ['delete', 'Delete']], 'set', (next) => {
     value.hidden = expires.hidden = next === 'delete';
   });
-  const card = h('div', { className: 'card pad stack' },
+  const card: HTMLElement = h('div', { className: 'card pad stack' },
     h('div', { className: 'row' }, keyspace, key, action, spacer(), expires, condition, version,
-      button('Remove', () => { card.remove(); if (!cards.children.length) addCard(); }, 'small')),
+      button('Remove', () => { card.remove(); readers.delete(card); if (!cards.children.length) addCard(); }, 'small')),
     value);
-  card.read = () => {
+  readers.set(card, () => {
     if (!keyspace.value || !key.value) throw new Error('Enter a keyspace and a key for every change.');
-    const item = { keyspace: keyspace.value, key: key.value };
+    const item: KVWrite = { keyspace: keyspace.value, key: key.value };
     if (condition.value === 'new') item.expected_version = 0;
     if (condition.value === 'exact') {
       if (!isPositiveInteger(version.value)) throw new Error(`Enter the version that ${key.value} must have.`);
@@ -39,16 +41,16 @@ function addCard() {
     try {
       return { ...item, value: value.raw(), expires_at: expires.value() };
     } catch (err) {
-      throw new Error(`${key.value}: ${err.message}`);
+      throw new Error(`${key.value}: ${errorText(err)}`);
     }
-  };
+  });
   cards.append(card);
 }
 
 async function writeAll() {
   result.clear();
   try {
-    const values = [...cards.children].map((card) => card.read());
+    const values = readers.values().map((read) => read()).toArray();
     if (batch.input.checked && values.some((item) => item.expected_version !== undefined)) {
       throw new Error("Batching can't be combined with a version condition. Use any version, or turn off batching.");
     }
@@ -60,7 +62,7 @@ async function writeAll() {
     const version = await setKVs(values, batch.input.checked);
     result.show(`Written ${plural(values.length, 'change')} as version ${version}.`, 'ok');
   } catch (err) {
-    result.show(err.message);
+    result.show(errorText(err));
   }
 }
 

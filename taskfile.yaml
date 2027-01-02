@@ -18,6 +18,7 @@ tasks:
       - task: generate-grpc
       - task: generate-cksumvfs
       - task: generate-sqlitevec
+      - task: generate-ui
 
   generate-swagger:
     desc: Generate the HTTP API docs
@@ -44,6 +45,20 @@ tasks:
     cmds:
       - ./scripts/generate_sqlitevec.sh
 
+  generate-ui:
+    desc: Compile the TypeScript of the web UI to cmd/client/http/ui/static/app.js, needs Node
+    dir: cmd/client/http/ui
+    cmds:
+      - npm ci --ignore-scripts
+      - npm run build
+
+  test-ui:
+    desc: Run the browser tests of the web UI, needs Node, Docker and Chrome
+    dir: cmd/client/http/ui
+    cmds:
+      - npm ci --ignore-scripts
+      - npm test -- {{.CLI_ARGS}}
+
   generate-vectors:
     desc: Download small models and create the vectors for the tests, about 1 GB of downloads
     cmds:
@@ -56,9 +71,22 @@ tasks:
       - golangci-lint run ./...
 
   update:
+    desc: Update the Go modules and the npm packages of the web UI to their latest versions, needs Node
     cmds:
       - go get -u ./...
       - go mod tidy
+      - task: update-ui
+      # a new compiler can write the bundle differently
+      - task: generate-ui
+
+  update-ui:
+    internal: true
+    dir: cmd/client/http/ui
+    vars:
+      PACKAGES:
+        sh: node -p 'Object.keys(JSON.parse(fs.readFileSync("package.json")).devDependencies).map((name) => name + "@latest").join(" ")'
+    cmds:
+      - npm install --ignore-scripts --save-dev --save-exact {{.PACKAGES}}
 
   bench:
     desc: Run benchmarks and save the output to benchmarks/bench_<timestamp>.txt

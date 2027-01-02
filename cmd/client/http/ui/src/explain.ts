@@ -1,9 +1,10 @@
-import { explain } from './api.js';
-import { button, checkbox, field, h, message, tag, view } from './dom.js';
-import { highlight } from './widgets.js';
-import { formatKey, parseKeys, sameKey } from './keys.js';
-import { register } from './router.js';
-import { pretty } from './json.js';
+import { explain } from './api.ts';
+import { button, checkbox, field, h, message, tag, view } from './dom.ts';
+import { highlight } from './widgets.ts';
+import { formatKey, type KeyRef, parseKeys, sameKey } from './keys.ts';
+import { errorText } from './format.ts';
+import { register } from './router.ts';
+import { type KV, pretty, type Trace } from './json.ts';
 
 const filter = h('input', { className: 'mono wide', spellcheck: false, placeholder: '(status = "paid" OR status = "allocated") AND total > 100' });
 const keysInput = h('textarea', { className: 'wide', rows: 3, spellcheck: false, placeholder: 'orders/ord_10427\norders/ord_10431' });
@@ -14,9 +15,11 @@ const summary = h('h2', { className: 'pad' });
 const detail = h('div', { className: 'card pad stack' });
 const results = h('div', { className: 'side', hidden: true }, h('div', { className: 'card' }, summary, h('table', null, h('colgroup', null, h('col'), h('col', { className: 'c-s' })), list)), detail);
 
-const badge = (pass) => (pass ? tag('Pass', 'ok') : tag('Fail', 'bad'));
+const badge = (pass: boolean) => (pass ? tag('Pass', 'ok') : tag('Fail', 'bad'));
 
-function renderTrace(trace) {
+type Explained = KV & { trace: Trace };
+
+function renderTrace(trace: Trace): HTMLElement {
   return h('li', null,
     h('div', { className: 'row' }, badge(trace.pass), h('span', { className: 'mono' }, trace.label.replace(/^Filter: /, '')),
       // the first one repeats pass or fail
@@ -24,7 +27,7 @@ function renderTrace(trace) {
     trace.children?.length ? h('ul', { className: 'trace' }, trace.children.map(renderTrace)) : null);
 }
 
-function showResult(kv, row) {
+function showResult(kv: Explained, row: Element | undefined): void {
   for (const other of list.children) other.classList.toggle('on', other === row);
   const value = h('pre', { className: 'value', hidden: true, tabIndex: 0 });
   highlight(value, pretty(kv.value));
@@ -40,14 +43,14 @@ function showResult(kv, row) {
 
 async function run() {
   error.clear();
-  let keys;
-  let found;
+  let keys: KeyRef[];
+  let found: Explained[];
   try {
     if (!filter.value.trim()) throw new Error('Enter a filter.');
     keys = parseKeys(keysInput.value);
-    found = await explain(filter.value.trim(), keys, verify.input.checked);
+    found = await explain(filter.value.trim(), keys, verify.input.checked) as Explained[];
   } catch (err) {
-    error.show(err.message);
+    error.show(errorText(err));
     return;
   }
   summary.textContent = `${found.filter((kv) => kv.trace.pass).length} of ${keys.length} match`;
@@ -55,7 +58,7 @@ async function run() {
   list.replaceChildren(...keys.map((key) => {
     const kv = found.find((item) => sameKey(item, key));
     if (!kv) return h('tr', null, h('td', { className: 'mono', title: formatKey(key) }, formatKey(key)), h('td', null, tag('Missing')));
-    const row = h('tr', { className: 'pick', onclick: () => showResult(kv, row) },
+    const row: HTMLTableRowElement = h('tr', { className: 'pick', onclick: () => showResult(kv, row) },
       h('td', { title: formatKey(key) }, h('button', { type: 'button', className: 'link mono' }, formatKey(key))), h('td', null, badge(kv.trace.pass)));
     return row;
   }));
@@ -79,5 +82,6 @@ register('explain', {
     if (filter.value.trim()) return run();
     results.hidden = true;
     filter.focus();
+    return undefined;
   },
 });

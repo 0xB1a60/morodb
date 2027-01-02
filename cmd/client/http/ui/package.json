@@ -1,0 +1,15 @@
+{
+  "name": "morodb-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && esbuild src/main.ts --bundle --minify --format=esm --target=es2025 --charset=utf8 --outfile=static/app.js",
+    "test": "tsc -p tests && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
