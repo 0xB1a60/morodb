@@ -39,7 +39,7 @@ operator    = comparison-op value
 
 comparison-op = "=" | "!=" | ">" | "<" | ">=" | "<=" ;
 
-metric      = "cosine" | "euclidean" ;   (* not reserved *)
+metric      = "cosine" | "euclidean" ;
 limit       = ( "<" | "<=" | ">" | ">=" ) NUMBER ;
 vector      = "[" NUMBER { "," NUMBER } "]" ;
 
@@ -50,7 +50,7 @@ path        = segment { path-suffix } ;
 path-suffix = "." segment
             | "[" integer "]"
             | "[]" ;
-segment     = IDENT | STRING ;
+segment     = IDENT | STRING ;           (* IDENT is not AND or OR, see §3.1 *)
 
 value       = STRING | NUMBER | DATE | "true" | "false" ;
 
@@ -71,13 +71,14 @@ Whitespace is insignificant. An empty or all-whitespace expression is a parse er
 
 ### 3.1 Keywords
 
-Reserved (cannot be used as unquoted field names): `AND`, `OR`, `not`, `present`, `includes`, `starts`, `ends`,
-`contains`, `true`, `false`, `within`, `hours`, `minutes`, `seconds`.
+`AND` and `OR` are reserved: a field with one of these names needs quotes, `"AND" = 1`.
+
+All the others have their meaning only where the grammar expects them, and are field names in a path: `not`, `present`,
+`includes`, `starts`, `ends`, `contains`, `true`, `false`, `within`, `hours`, `minutes`, `seconds`, `cosine`,
+`euclidean`. So these need no quotes: `contains contains "a"`, `not not present`, `true = true`, `meta.hours > 8`,
+`cosine cosine(< 0.3) [0.12, -0.5]`.
 
 Keywords are case-sensitive — `and`, `NOT`, `TRUE`, etc. lex as plain identifiers, not keywords.
-
-`cosine` and `euclidean` are not reserved. They are a metric only where an operator is expected, so fields can have these
-names without quotes: `cosine = 1`, `cosine cosine(< 0.3) [0.12, -0.5]`.
 
 ### 3.2 Identifiers
 
@@ -86,8 +87,8 @@ Starts with a Unicode letter or `_`, continues with letters/digits/`_`. E.g. `ag
 ### 3.3 Strings
 
 Double-quoted. The only recognized escape is `\"`; all other backslash sequences pass through literally. A quoted string
-can be used as either a path segment or a value, which lets field names contain dots, spaces, or reserved keywords (e.g.
-`"zip.code"`, `"within"`).
+can be used as either a path segment or a value, which lets field names contain dots, spaces, or the reserved `AND` and `OR`
+(e.g. `"zip.code"`, `"AND"`).
 
 ### 3.4 Numbers
 

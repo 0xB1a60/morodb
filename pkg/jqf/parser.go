@@ -306,6 +306,11 @@ func (p *parser) parseCondition() (Condition, error) {
 		if t.typ == tokenIdent && isMetric(t.val) {
 			return p.parseVector(path, pathPos)
 		}
+		if p.pos > 0 && p.tokens[p.pos-1].typ == tokenNot {
+			return Condition{}, p.errAt(t.pos,
+				"expected an operator after the field \"not\", but found %s — to negate a condition, write \"not\" after the field path, like name not present",
+				describeToken(t))
+		}
 		return Condition{}, p.errAt(t.pos,
 			"expected an operator (such as =, >, present, includes, starts, ends, contains, within, cosine, or euclidean) after the field path, but found %s",
 			describeToken(t))
@@ -376,12 +381,19 @@ func (p *parser) parsePath() ([]PathSegment, error) {
 // parseSegment parses a single named-field segment: an unquoted identifier or a
 // double-quoted string. Quoted strings allow field names that contain dots,
 // spaces, or other characters not valid in identifiers.
+//
+// A keyword is a name here as well, as no other one can start or continue a
+// path. Only AND and OR stay reserved.
 func (p *parser) parseSegment() (PathSegment, error) {
 	t := p.peek()
 	switch t.typ {
-	case tokenIdent:
+	case tokenIdent, tokenNot, tokenPresent, tokenIncludes, tokenStarts, tokenEnds, tokenContains,
+		tokenTrue, tokenFalse, tokenWithin, tokenHours, tokenMinutes, tokenSeconds:
 		p.advance()
 		return PathSegment{Key: t.val}, nil
+	case tokenAnd, tokenOr:
+		return PathSegment{}, p.errAt(t.pos,
+			"expected a field name here, but found %s — a field with this name needs quotes, like \"%s\"", describeToken(t), t.val)
 	case tokenString:
 		p.advance()
 		return PathSegment{Key: t.val}, nil
