@@ -31,7 +31,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/vfs"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 // the maintenance lock is shared by the instances: while one holds it, the others cannot compact or collect
@@ -1019,7 +1019,7 @@ func TestCompact_WriteTimestampIsNotChanged(t *testing.T) {
 	_, err := firstDb.SetKVs(t.Context(), []types.KVSet{{
 		Keyspace: key.Keyspace,
 		Key:      key.Key,
-		Value:    toJson(t, map[string]any{"written_at": writetimestamp.Build()}),
+		Value:    toJson(t, map[string]any{"written_at": writemarker.Timestamp()}),
 	}})
 	require.NoError(t, err)
 

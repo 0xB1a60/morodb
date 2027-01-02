@@ -137,7 +137,8 @@ definitions:
         description: |-
           JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
           An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-          is replaced by the time of the write, as an RFC3339 string in UTC.
+          is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+          by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         type: object
     required:
     - key
@@ -200,7 +201,8 @@ definitions:
         description: |-
           JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
           An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-          is replaced by the time of the write, as an RFC3339 string in UTC.
+          is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+          by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         type: object
     required:
     - key
@@ -275,7 +277,8 @@ definitions:
       value:
         description: |-
           Any JSON value, a number for increment. Required, except for remove, which ignores it.
-          An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write.
+          An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write,
+          and {"morodb_internal": true, "type": "write_version"} by its version.
         type: object
     required:
     - op
@@ -1238,7 +1241,8 @@ paths:
         The request body is a JSON array; each item names a keyspace and key and carries its own value,
         deletion flag, expected version, expected precondition and expiry.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
-        is replaced by the time of the write, as an RFC3339 string in UTC.
+        is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+        by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
         At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
@@ -1301,7 +1305,8 @@ paths:
         The request body is a JSON array; each item names a keyspace and key and carries its own value,
         deletion flag, expected version, expected precondition and expiry.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
-        is replaced by the time of the write, as an RFC3339 string in UTC.
+        is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+        by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
         At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
@@ -1364,7 +1369,8 @@ paths:
         Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:
         a JSON object of at most 16 MiB, with no whitespace before the opening brace.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
-        is replaced by the time of the write, as an RFC3339 string in UTC.
+        is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+        by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
@@ -1461,7 +1467,8 @@ paths:
         Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:
         a JSON object of at most 16 MiB, with no whitespace before the opening brace.
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
-        is replaced by the time of the write, as an RFC3339 string in UTC.
+        is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+        by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.

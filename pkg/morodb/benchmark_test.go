@@ -20,7 +20,7 @@ import (
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 // benchmarkReadDataSize is the least data the read benchmarks write, 4x the 2MB SQLite page cache of the log,
@@ -246,7 +246,7 @@ var (
 		name: "log-write-timestamp",
 		setup: func(t testing.TB, db *DatabaseTestImpl) {
 			sets := benchmarkStateSets(t, nil, nil)
-			marker := append([]byte(`{"written_at":`), toJson(t, writetimestamp.Build())...)
+			marker := append([]byte(`{"written_at":`), toJson(t, writemarker.Timestamp())...)
 			value := slices.Concat(marker, []byte(`,`), sets[1].Value[1:])
 			for i := range sets {
 				sets[i].Value = value

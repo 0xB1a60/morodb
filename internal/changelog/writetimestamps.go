@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/fxamacker/cbor/v2"
-
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
@@ -76,9 +74,9 @@ func (c *Client) ApplyWriteTimestamps(ctx context.Context, change storage.Change
 		return change.Value, nil
 	}
 
-	var metadata storage.KVMetadata
-	if err := cbor.Unmarshal(change.Metadata, &metadata); err != nil {
-		return nil, fmt.Errorf("unmarshaling metadata: %w", err)
+	metadata, err := storage.DecodeKVMetadata(change.Metadata)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(metadata.WriteTimestampPaths) == 0 {
@@ -90,5 +88,9 @@ func (c *Client) ApplyWriteTimestamps(ctx context.Context, change storage.Change
 		return nil, fmt.Errorf("fetching server timestamps for version (%d): %w", change.Version, err)
 	}
 
-	return json.ResolveWriteTimestamps(change.Value, metadata.WriteTimestampPaths, *t), nil
+	value, err := json.SetWriteTimestamp(change.Value, metadata.WriteTimestampPaths, *t)
+	if err != nil {
+		return nil, fmt.Errorf("setting write timestamps of version (%d): %w", change.Version, err)
+	}
+	return value, nil
 }

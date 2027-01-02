@@ -54,10 +54,6 @@ type BlockFile struct {
 	High string
 }
 
-type KVMetadata struct {
-	WriteTimestampPaths []string `cbor:"1,keyasint"`
-}
-
 func (s *Storage) Get(ctx context.Context, lowVersion uint64, highVersion uint64, keys []types.KVGet) ([]Change, error) {
 	s.metrics.markRead(ctx)
 

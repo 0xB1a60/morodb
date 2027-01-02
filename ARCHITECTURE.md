@@ -208,6 +208,16 @@ Unlike client-generated timestamps, this uses object storage time as its referen
 - A write timestamp is requested by placing the object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value. It is replaced by the time of the write, as an RFC3339 string in UTC.
 - A write timestamp has a precision of seconds.
 - A write timestamp is only resolved inside a field. When it is the whole (top level) value, it is stored as it is.
+- The names of the fields that lead to it must not be repeated in their objects, such a write is rejected.
+
+### Write Version
+
+The `WriteVersion` feature places the version of a write, which is the number of its changelog, into the document.
+
+- A write version is requested by placing the object `{"morodb_internal": true, "type": "write_version"}` inside a value. It is replaced by the version of the write, as a number.
+- The version is known before the changelog is uploaded, so it is stored in the changelog itself. The time of a write is known only after that, so a write timestamp is resolved by the reads until a compaction stores it.
+- A later patch of other fields does not change it, unlike the version of the key.
+- It has the same rules for its place in the value as a write timestamp.
 
 ### Compression
 

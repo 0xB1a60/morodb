@@ -1023,7 +1023,8 @@ type isKVSet_Change interface {
 type KVSet_Value struct {
 	// JSON object of at most 16 MiB.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-	// is replaced by the time of the write, as an RFC3339 string in UTC
+	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects
 	Value []byte `protobuf:"bytes,3,opt,name=value,proto3,oneof"`
 }
 
@@ -1760,7 +1761,8 @@ type isKVWrite_Change interface {
 type KVWrite_Value struct {
 	// JSON object of at most 16 MiB.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-	// is replaced by the time of the write, as an RFC3339 string in UTC
+	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects
 	Value []byte `protobuf:"bytes,3,opt,name=value,proto3,oneof"`
 }
 

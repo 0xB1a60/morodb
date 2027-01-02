@@ -42,7 +42,8 @@ type KVSet struct {
 
 	// JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-	// is replaced by the time of the write, as an RFC3339 string in UTC.
+	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
 	Value     NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 	IsDeleted bool                `json:"is_deleted"`
 
@@ -74,7 +75,8 @@ type PreconditionFailure struct {
 //	@Description  Creates, updates or deletes one key in one keyspace. The request body is the raw value to store:
 //	@Description  a JSON object of at most 16 MiB, with no whitespace before the opening brace.
 //	@Description  An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
-//	@Description  is replaced by the time of the write, as an RFC3339 string in UTC.
+//	@Description  is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+//	@Description  by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
 //	@Description  Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
 //	@Description  Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
 //	@Description  An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
@@ -165,7 +167,8 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 //	@Description  The request body is a JSON array; each item names a keyspace and key and carries its own value,
 //	@Description  deletion flag, expected version, expected precondition and expiry.
 //	@Description  An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
-//	@Description  is replaced by the time of the write, as an RFC3339 string in UTC.
+//	@Description  is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
+//	@Description  by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
 //	@Description  At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
 //	@Description  At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
 //	@Description  With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.

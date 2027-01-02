@@ -40,7 +40,7 @@ morodb sits in between:
 | **Watch** | Subscribe to changes on everything, a keyspace, specific keys, or documents matching a filter. A watch of specific keys can be resumed without missing changes. |
 | **TTL** | Expire documents after a number of seconds or at a set time, judged by object storage time. |
 | **Consistent scans** | Snapshots, which can be frozen to hold compaction back, keep paginated listings on one state of the database. |
-| **Write timestamps** | Have the commit time of a write placed into the document. |
+| **Write timestamps and versions** | Have the commit time or the version of a write placed into the document. |
 | **Batching** | Group writes into fewer object storage requests. |
 | **Compression** | Large documents are compressed with MinLZ or S2. |
 | **Low memory** | Data is split into blocks that are loaded only when needed. |

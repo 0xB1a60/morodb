@@ -343,3 +343,20 @@ func TestValidateKVSet_ErrorsAreReportedForTheFirstInvalidEntry(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid key")
 }
+
+func TestValidateKVSet_MarkerUnderRepeatedName(t *testing.T) {
+	t.Parallel()
+
+	const marker = `{"morodb_internal":true,"type":"write_version"}`
+
+	err := ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k1", Value: JSON(`{"a":1,"a":` + marker + `}`)}})
+	require.EqualError(t, err, `invalid value for key: k1: the field name "a" is repeated, a marker under it cannot be replaced`)
+
+	require.NoError(t, ValidateKVSet([]KVSet{{Keyspace: "ks", Key: "k1", Value: JSON(`{"a":1,"a":2,"b":` + marker + `}`)}}))
+
+	patch := func(value string) error {
+		return ValidatePatches([]KVPatch{{Keyspace: "ks", Key: "k1", Ops: []PatchOp{{Op: PatchSet, Path: "x", Value: JSON(value)}}}})
+	}
+	require.ErrorContains(t, patch(`[{"a":1,"a":`+marker+`}]`), `the field name "a" is repeated`)
+	require.NoError(t, patch(marker))
+}

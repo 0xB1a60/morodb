@@ -146,6 +146,10 @@ func validatePatchOp(op PatchOp) error {
 		return fmt.Errorf("invalid value")
 	}
 
+	if _, err := json.Analyze(op.Value); err != nil {
+		return fmt.Errorf("invalid value: %w", err)
+	}
+
 	if op.Op == PatchIncrement {
 		if err := json.ValidateAmount(op.Value); err != nil {
 			return fmt.Errorf("invalid value: %w", err)

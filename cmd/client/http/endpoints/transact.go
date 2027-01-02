@@ -35,7 +35,8 @@ type KVWrite struct {
 
 	// JSON object of at most 16 MiB. Required unless is_deleted is true, in which case it must be omitted.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
-	// is replaced by the time of the write, as an RFC3339 string in UTC.
+	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
 	Value     NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 	IsDeleted bool                `json:"is_deleted"`
 

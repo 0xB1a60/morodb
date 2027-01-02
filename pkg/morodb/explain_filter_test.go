@@ -10,7 +10,7 @@ import (
 
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 func TestExplainFilter(t *testing.T) {
@@ -44,7 +44,7 @@ func TestExplainFilter(t *testing.T) {
 						},
 					},
 					"k2":              uuid.NewString(),
-					"write_timestamp": writetimestamp.Build(),
+					"write_timestamp": writemarker.Timestamp(),
 				}),
 			},
 		})

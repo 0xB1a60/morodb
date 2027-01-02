@@ -5,12 +5,39 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 
-	"github.com/0xB1a60/morodb/pkg/morodb/writetimestamp"
+	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
-const ts = `{"morodb_internal":true,"type":"write_timestamp"}`
+const (
+	ts      = `{"morodb_internal":true,"type":"write_timestamp"}`
+	version = `{"morodb_internal":true,"type":"write_version"}`
+)
+
+func requireAnalyze(t *testing.T, in string) Analysis {
+	t.Helper()
+
+	got, err := Analyze([]byte(in))
+	require.NoError(t, err)
+	return got
+}
+
+// timestampPaths returns the paths with a string for every name and an int for every index
+func timestampPaths(t *testing.T, in string) [][]any {
+	t.Helper()
+
+	return lo.Map(requireAnalyze(t, in).WriteTimestampPaths, func(path []jqf.PathSegment, _ int) []any {
+		return lo.Map(path, func(segment jqf.PathSegment, _ int) any {
+			if segment.Index != nil {
+				return *segment.Index
+			}
+			return segment.Key
+		})
+	})
+}
 
 func TestAnalyze_NoMarkerReturnsEmptyAnalysis(t *testing.T) {
 	t.Parallel()
@@ -24,9 +51,7 @@ func TestAnalyze_NoMarkerReturnsEmptyAnalysis(t *testing.T) {
 		``,
 	} {
 		t.Run(in, func(t *testing.T) {
-			got := Analyze([]byte(in))
-
-			require.Empty(t, got.WriteTimestampPaths)
+			require.Empty(t, requireAnalyze(t, in))
 		})
 	}
 }
@@ -35,18 +60,21 @@ func TestAnalyze_NilInput(t *testing.T) {
 	t.Parallel()
 
 	require.NotPanics(t, func() {
-		require.Empty(t, Analyze(nil).WriteTimestampPaths)
+		got, err := Analyze(nil)
+		require.NoError(t, err)
+		require.Empty(t, got)
 	})
 }
 
 func TestAnalyze_TimestampAtRoot(t *testing.T) {
 	t.Parallel()
 
-	// a top level write timestamp is not resolved
-	require.Empty(t, Analyze([]byte(ts)).WriteTimestampPaths)
+	// a top level marker is not resolved
+	require.Empty(t, requireAnalyze(t, ts))
+	require.Empty(t, requireAnalyze(t, version))
 
 	// only the top level is skipped, a field with an empty name is not
-	require.Equal(t, []string{""}, Analyze([]byte(`{"":`+ts+`}`)).WriteTimestampPaths)
+	require.Equal(t, [][]any{{""}}, timestampPaths(t, `{"":`+ts+`}`))
 }
 
 func TestAnalyze_NestedPaths(t *testing.T) {
@@ -55,32 +83,32 @@ func TestAnalyze_NestedPaths(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
-		want []string
+		want [][]any
 	}{
-		{"top level field", `{"created":` + ts + `}`, []string{"created"}},
-		{"two levels", `{"a":{"b":` + ts + `}}`, []string{"a.b"}},
-		{"three levels", `{"a":{"b":{"c":` + ts + `}}}`, []string{"a.b.c"}},
-		{"array element", `{"items":[` + ts + `]}`, []string{"items.0"}},
-		{"second array element", `{"items":[1,` + ts + `]}`, []string{"items.1"}},
-		{"object inside array", `{"items":[{"x":1},{"at":` + ts + `}]}`, []string{"items.1.at"}},
-		{"array inside array", `{"m":[[1,2],[3,` + ts + `]]}`, []string{"m.1.1"}},
-		{"array inside object inside array", `{"a":[{"b":[` + ts + `]}]}`, []string{"a.0.b.0"}},
+		{"top level field", `{"created":` + ts + `}`, [][]any{{"created"}}},
+		{"two levels", `{"a":{"b":` + ts + `}}`, [][]any{{"a", "b"}}},
+		{"three levels", `{"a":{"b":{"c":` + ts + `}}}`, [][]any{{"a", "b", "c"}}},
+		{"array element", `{"items":[` + ts + `]}`, [][]any{{"items", 0}}},
+		{"second array element", `{"items":[1,` + ts + `]}`, [][]any{{"items", 1}}},
+		{"object inside array", `{"items":[{"x":1},{"at":` + ts + `}]}`, [][]any{{"items", 1, "at"}}},
+		{"array inside array", `{"m":[[1,2],[3,` + ts + `]]}`, [][]any{{"m", 1, 1}}},
+		{"array inside object inside array", `{"a":[{"b":[` + ts + `]}]}`, [][]any{{"a", 0, "b", 0}}},
 		{
 			"several timestamps keep document order",
 			`{"a":` + ts + `,"b":{"c":` + ts + `},"d":[` + ts + `]}`,
-			[]string{"a", "b.c", "d.0"},
+			[][]any{{"a"}, {"b", "c"}, {"d", 0}},
 		},
 		{
 			// a top level write timestamp is not resolved, but the ones inside it are
 			"root timestamp is skipped, nested is found",
 			`{"morodb_internal":true,"type":"write_timestamp","inner":` + ts + `}`,
-			[]string{"inner"},
+			[][]any{{"inner"}},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, Analyze([]byte(tt.in)).WriteTimestampPaths)
+			require.Equal(t, tt.want, timestampPaths(t, tt.in))
 		})
 	}
 }
@@ -89,14 +117,16 @@ func TestAnalyze_BuildOutputIsRecognised(t *testing.T) {
 	t.Parallel()
 
 	raw, err := sonic.Marshal(map[string]any{
-		"created": writetimestamp.Build(),
+		"created": writemarker.Timestamp(),
+		"version": writemarker.Version(),
 		"name":    "x",
 	})
 	require.NoError(t, err)
 
-	got := Analyze(raw)
-
-	require.Equal(t, []string{"created"}, got.WriteTimestampPaths)
+	require.Equal(t, Analysis{
+		WriteTimestampPaths: [][]jqf.PathSegment{{{Key: "created"}}},
+		WriteVersionPaths:   [][]jqf.PathSegment{{{Key: "version"}}},
+	}, requireAnalyze(t, string(raw)))
 }
 
 func TestAnalyze_NotATimestamp(t *testing.T) {
@@ -121,7 +151,7 @@ func TestAnalyze_NotATimestamp(t *testing.T) {
 
 	for name, in := range tests {
 		t.Run(name, func(t *testing.T) {
-			require.Empty(t, Analyze([]byte(in)).WriteTimestampPaths)
+			require.Empty(t, requireAnalyze(t, in))
 		})
 	}
 }
@@ -136,7 +166,7 @@ func TestAnalyze_OnlyBooleanTrueMarkerCounts(t *testing.T) {
 		"string yes":  `{"a":{"morodb_internal":"1","type":"write_timestamp"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			require.Empty(t, Analyze([]byte(in)).WriteTimestampPaths)
+			require.Empty(t, requireAnalyze(t, in))
 		})
 	}
 }
@@ -152,7 +182,7 @@ func TestAnalyze_InvalidJSONDoesNotPanic(t *testing.T) {
 		`[morodb_internal`,
 	} {
 		t.Run(in, func(t *testing.T) {
-			require.NotPanics(t, func() { _ = Analyze([]byte(in)) })
+			require.NotPanics(t, func() { _, _ = Analyze([]byte(in)) })
 		})
 	}
 }
@@ -163,42 +193,23 @@ func TestAnalyze_DoesNotModifyInput(t *testing.T) {
 	in := []byte(`{"a":` + ts + `}`)
 	snapshot := append([]byte(nil), in...)
 
-	_ = Analyze(in)
+	_, err := Analyze(in)
+	require.NoError(t, err)
 
 	require.Equal(t, snapshot, in)
 }
 
-func TestAnalyze_EscapesSpecialCharactersInKeys(t *testing.T) {
+func TestAnalyze_SpecialCharactersInKeys(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name string
-		key  string
-		want string
-	}{
-		{"plain", "created", "created"},
-		{"dot", "a.b", `a\.b`},
-		{"star", "a*b", `a\*b`},
-		{"question mark", "a?b", `a\?b`},
-		{"backslash", `a\b`, `a\\b`},
-		{"all of them", `a.*?\b`, `a\.\*\?\\b`},
-		{"pipe", "a|b", `a\|b`},
-		{"escaped pipe", `a\|b`, `a\\\|b`},
-		{"hash", "a#b", `a\#b`},
-		{"modifier", "@pretty", `\@pretty`},
-		{"exclamation mark", "!a", `\!a`},
-		{"colon", ":1", `\:1`},
-		{"brackets", "{[", `\{\[`},
-		{"space", "a b", "a b"},
-		{"non ascii", "ключ", "ключ"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			raw, err := sonic.Marshal(map[string]any{tt.key: writetimestamp.Build()})
+	for _, key := range []string{
+		"a.b", "a*b", "a?b", `a\b`, `a\|b`, "a|b", "a#b", "@pretty", "!a", ":1", "{[", "a b", `a"b`, "0", "", "ключ",
+	} {
+		t.Run(key, func(t *testing.T) {
+			raw, err := sonic.Marshal(map[string]any{key: writemarker.Timestamp()})
 			require.NoError(t, err)
 
-			require.Equal(t, []string{tt.want}, Analyze(raw).WriteTimestampPaths)
+			require.Equal(t, [][]any{{key}}, timestampPaths(t, string(raw)))
 		})
 	}
 }
@@ -206,9 +217,9 @@ func TestAnalyze_EscapesSpecialCharactersInKeys(t *testing.T) {
 func TestAnalyze_ArrayPaths(t *testing.T) {
 	t.Parallel()
 
-	raw := []byte(fmt.Sprintf(`{"list":[1,{"at":%s},[%s]],"x":%s}`, ts, ts, ts))
+	raw := fmt.Sprintf(`{"list":[1,{"at":%s},[%s]],"x":%s}`, ts, ts, ts)
 
-	require.Equal(t, []string{"list.1.at", "list.2.0", "x"}, Analyze(raw).WriteTimestampPaths)
+	require.Equal(t, [][]any{{"list", 1, "at"}, {"list", 2, 0}, {"x"}}, timestampPaths(t, raw))
 }
 
 func TestAnalyze_LargeDocument(t *testing.T) {
@@ -216,16 +227,16 @@ func TestAnalyze_LargeDocument(t *testing.T) {
 
 	items := make([]any, 0, 2_000)
 	for i := range 2_000 {
-		items = append(items, map[string]any{"id": i, "at": writetimestamp.Build()})
+		items = append(items, map[string]any{"id": i, "at": writemarker.Timestamp()})
 	}
 	raw, err := sonic.Marshal(map[string]any{"items": items})
 	require.NoError(t, err)
 
-	got := Analyze(raw).WriteTimestampPaths
+	got := timestampPaths(t, string(raw))
 
 	require.Len(t, got, 2_000)
-	require.Equal(t, "items.0.at", got[0])
-	require.Equal(t, "items.1999.at", got[1999])
+	require.Equal(t, []any{"items", 0, "at"}, got[0])
+	require.Equal(t, []any{"items", 1999, "at"}, got[1999])
 }
 
 // a write timestamp is exactly {"morodb_internal":true,"type":"write_timestamp"}: an object with any other field is
@@ -234,8 +245,31 @@ func TestAnalyze_MarkerWithExtraFieldIsNotMarker(t *testing.T) {
 	t.Parallel()
 
 	doc := `{"a":{"morodb_internal":true,"type":"write_timestamp","x":` + ts + `}}`
-	require.Equal(t, []string{"a.x"}, Analyze([]byte(doc)).WriteTimestampPaths)
+	require.Equal(t, [][]any{{"a", "x"}}, timestampPaths(t, doc))
 
 	doc = `{"a":{"morodb_internal":true,"type":"write_timestamp","x":1}}`
-	require.Empty(t, Analyze([]byte(doc)).WriteTimestampPaths)
+	require.Empty(t, requireAnalyze(t, doc))
+}
+
+func TestAnalyze_RepeatedNames(t *testing.T) {
+	t.Parallel()
+
+	for _, in := range []string{
+		`{"a":` + version + `,"a":1}`,
+		`{"a":1,"a":` + version + `}`,
+		`{"a":` + ts + `,"a":` + ts + `}`,
+		`{"a":` + ts + `,"\u0061":1}`,
+		`{"a":1,"a":{"b":[` + ts + `]}}`,
+		`{"x":[{"a":{"b":` + ts + `},"a":1}]}`,
+		`[{"a":1,"a":` + ts + `}]`,
+	} {
+		t.Run(in, func(t *testing.T) {
+			_, err := Analyze([]byte(in))
+			require.ErrorContains(t, err, `the field name "a" is repeated`)
+		})
+	}
+
+	// only the names on the path to a marker matter
+	require.Equal(t, [][]any{{"b", "c"}}, timestampPaths(t, `{"a":1,"a":2,"b":{"a":1,"a":2,"c":`+ts+`}}`))
+	require.Empty(t, requireAnalyze(t, `{"a":1,"a":"morodb_internal"}`))
 }
