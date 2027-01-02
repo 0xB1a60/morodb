@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,7 @@ func TestFileSize_MatchesVacuumedBlock(t *testing.T) {
 		valueSize int
 		version   int64
 		expiring  bool
+		vectors   []vectorSize
 	}
 
 	fixed := func(r row) func(*rand.Rand) row {
@@ -47,7 +49,12 @@ func TestFileSize_MatchesVacuumedBlock(t *testing.T) {
 		"expiring":        {count: 20_000, row: fixed(row{keySize: 16, valueSize: 100, version: 100_000, expiring: true})},
 		"overflow limits": {count: 5_000, row: func(rnd *rand.Rand) row { return row{keySize: 16, valueSize: 960 + rnd.IntN(40), version: 100_000} }},
 		// the part kept in the page is the smallest or the largest one
-		"local limits": {count: 5_000, row: func(rnd *rand.Rand) row { return row{keySize: 16, valueSize: 5_060 + rnd.IntN(60), version: 100_000} }},
+		"local limits":         {count: 5_000, row: func(rnd *rand.Rand) row { return row{keySize: 16, valueSize: 5_060 + rnd.IntN(60), version: 100_000} }},
+		"vectors":              {count: 3_000, row: fixed(row{keySize: 16, valueSize: 300, version: 100_000, vectors: []vectorSize{{path: 10, vector: 768 * 4}}})},
+		"vectors small":        {count: 20_000, row: fixed(row{keySize: 16, valueSize: 300, version: 100_000, vectors: []vectorSize{{path: 10, vector: 64 * 4}}})},
+		"vectors large":        {count: 1_000, row: fixed(row{keySize: 16, valueSize: 300, version: 100_000, vectors: []vectorSize{{path: 10, vector: 4096 * 4}}})},
+		"vectors large keys":   {count: 1_000, row: fixed(row{keySize: 2_000, valueSize: 300, version: 100_000, vectors: []vectorSize{{path: 10, vector: 768 * 4}}})},
+		"vectors of two sizes": {count: 3_000, row: fixed(row{keySize: 16, valueSize: 300, version: 100_000, vectors: []vectorSize{{path: 1, vector: 1536 * 4}, {path: 20, vector: 384 * 4}}})},
 		"mixed": {count: 10_000, row: func(rnd *rand.Rand) row {
 			return row{
 				keySize:   10 + rnd.IntN(200),
@@ -78,7 +85,7 @@ func TestFileSize_MatchesVacuumedBlock(t *testing.T) {
 				r := tCase.row(rnd)
 
 				var expiresAt *string
-				rs := rowSize{key: r.keySize, value: r.valueSize, version: integerSize(r.version)}
+				rs := rowSize{key: r.keySize, value: r.valueSize, version: integerSize(r.version), vectors: r.vectors}
 				if r.expiring {
 					expiresAt = new("1800000000")
 					rs.expiresAt = len(*expiresAt)
@@ -86,9 +93,15 @@ func TestFileSize_MatchesVacuumedBlock(t *testing.T) {
 				size.add(rs)
 
 				// the number is first, so the rows are added in key order
+				key := fmt.Sprintf("%-*s", r.keySize, fmt.Sprintf("%08d", i))
 				_, err = tx.ExecContext(t.Context(), "INSERT INTO kvs (key, value, version, expires_at) VALUES (?, zeroblob(?), ?, ?)",
-					fmt.Sprintf("%-*s", r.keySize, fmt.Sprintf("%08d", i)), r.valueSize, r.version, expiresAt)
+					key, r.valueSize, r.version, expiresAt)
 				require.NoError(t, err)
+				for j, v := range r.vectors {
+					_, err = tx.ExecContext(t.Context(), "INSERT INTO vectors (path, key, vector) VALUES (?, ?, zeroblob(?))",
+						strings.Repeat(string(rune('a'+j)), v.path), key, v.vector)
+					require.NoError(t, err)
+				}
 			}
 			require.NoError(t, tx.Commit())
 			require.NoError(t, db.Close())
@@ -97,8 +110,13 @@ func TestFileSize_MatchesVacuumedBlock(t *testing.T) {
 			stat, err := os.Stat(filePath)
 			require.NoError(t, err)
 			if tCase.count == 0 {
-				// an empty table still has a page, such a block is not kept
-				require.EqualValues(t, 2*pageSize, stat.Size())
+				// an empty table or index still has a page, such a block is not kept
+				require.EqualValues(t, 5*pageSize, stat.Size())
+				return
+			}
+			if strings.HasPrefix(name, "vectors") {
+				// the parent pages are not calculated
+				require.InEpsilon(t, stat.Size(), size.bytes(), 0.01)
 				return
 			}
 			if name == "mixed" {

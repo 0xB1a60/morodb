@@ -396,7 +396,7 @@ func (c *Client) Sync() (StorageMetadata, error) {
 
 		filePath := LogPath(1)
 
-		if err = c.storage.Add(processChangesCtx, c.vfsClient.Resolve(filePath), false); err != nil {
+		if err = c.storage.Add(processChangesCtx, c.vfsClient.Resolve(filePath), false, false); err != nil {
 			return StorageMetadata{}, fmt.Errorf("adding first changelog: %w", err)
 		}
 
@@ -487,7 +487,7 @@ func (c *Client) processChanges(ctx context.Context, versionsToDownload <-chan u
 
 			applyBlocks := oc.mc.CompactionType != nil
 
-			if err := c.storage.Add(gCtx, fullFilePath, applyBlocks); err != nil {
+			if err := c.storage.Add(gCtx, fullFilePath, applyBlocks, oc.mc.HasVectors != nil); err != nil {
 				return fmt.Errorf("adding log(%d): %w", oc.version, err)
 			}
 
@@ -650,7 +650,8 @@ func (c *Client) Set(ctx context.Context, compression bool,
 		metadataChange.BlockVersion = &blockSet.Version
 	}
 
-	if err := writeLog(ctx, compression, fullPath, nextVersion, *metadataChange, kvSets, blockSet); err != nil {
+	vectorsSize, err := writeLog(ctx, compression, fullPath, nextVersion, *metadataChange, kvSets, blockSet)
+	if err != nil {
 		return 0, fmt.Errorf("writing log: %w", err)
 	}
 
@@ -662,7 +663,7 @@ func (c *Client) Set(ctx context.Context, compression bool,
 	mc := MetadataChange{
 		Checksum:                logChecksum,
 		CompactionType:          metadataChange.CompactionType,
-		ContentSize:             new(calculateContentSize(kvSets, blockSet)),
+		ContentSize:             new(calculateContentSize(kvSets, blockSet) + uint64(vectorsSize)),
 		LowVersion:              metadataChange.LowVersion,
 		BlockVersion:            metadataChange.BlockVersion,
 		ExpiredBefore:           metadataChange.ExpiredBefore,
@@ -670,6 +671,10 @@ func (c *Client) Set(ctx context.Context, compression bool,
 		SettingsBlockIndex:      metadataChange.SettingsBlockIndex,
 		NextSettingsCompression: metadataChange.NextSettingsCompression,
 		NextSettingsBlockIndex:  metadataChange.NextSettingsBlockIndex,
+	}
+
+	if vectorsSize != 0 {
+		mc.HasVectors = new(true)
 	}
 
 	putOpts := objectstorage.PutObjectOptions{

@@ -14,6 +14,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/json"
 	"github.com/0xB1a60/morodb/internal/primitive"
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -109,6 +110,12 @@ func parsePatches(items []types.KVPatch) ([]patch, error) {
 				return nil, fmt.Errorf("the path of operation %d has more than %d parts for key: %s", i, maxPathParts, item.Key)
 			}
 
+			if op.Op == types.PatchSet {
+				if _, err = json.AnalyzePart(op.Value, path); err != nil {
+					return nil, fmt.Errorf("invalid operation %d for key: %s: invalid value: %w", i, item.Key, err)
+				}
+			}
+
 			ops = append(ops, json.PatchOp{Type: toPatchType(op.Op), Path: path, Value: op.Value})
 		}
 		patches = append(patches, patch{KVPatch: item, ops: ops})
@@ -130,9 +137,10 @@ func toPatchType(op types.PatchOpType) json.PatchType {
 	}
 }
 
-// applyPatches returns the values to write, current are the existing keys. The size is that of the other values of the
+// applyPatches returns the values to write, current are the existing keys and vectors has theirs. A vector in them is a
+// marker again, also one that is not patched, so the write stores it like any other. The size is that of the other values of the
 // same write. Returns an error of KindPreconditionFailed with every patch that does not fit the current value.
-func applyPatches(ctx context.Context, patches []patch, current []types.KV, size int) ([]types.KVSet, error) {
+func applyPatches(ctx context.Context, patches []patch, current []types.KV, vectors vectorsByKey, size int) ([]types.KVSet, error) {
 	currentKVs := kvsByKey(current)
 
 	var failures []PreconditionFailure
@@ -148,11 +156,23 @@ func applyPatches(ctx context.Context, patches []patch, current []types.KV, size
 		document := kv.Value
 		if !exist {
 			document = types.JSON("{}")
+		} else if ofKey := vectors[p.key()]; len(ofKey) != 0 {
+			wrapped, err := json.WrapVectors(document, lo.Map(lo.Keys(ofKey), func(path string, _ int) []string {
+				return vector.ParsePath(path)
+			}))
+			if err != nil {
+				log.Panicf("BUG: the vectors of %s/%s at version %d are not in its value: %v", p.Keyspace, p.Key, kv.Version, err)
+			}
+			document = wrapped
 		}
 
 		result, err := json.ApplyPatch(document, p.ops)
 		if err == nil {
 			err = types.ValidateValueSize(result)
+		}
+		if err == nil {
+			// several operations together can build a marker that is not valid
+			_, err = json.Analyze(result)
 		}
 		if err != nil {
 			reason := err.Error()
@@ -246,6 +266,11 @@ func storedKV(value types.KVSet, version uint64, writeTimestamp func() (*time.Ti
 	kv.Value, err = json.SetWriteVersion(value.Value, analysis.WriteVersionPaths, version)
 	if err != nil {
 		log.Panicf("BUG: setting write version in the value of %s/%s: %v", value.Keyspace, value.Key, err)
+	}
+
+	kv.Value, err = json.SetVectors(kv.Value, analysis.Vectors)
+	if err != nil {
+		log.Panicf("BUG: setting vectors in the value of %s/%s: %v", value.Keyspace, value.Key, err)
 	}
 
 	if len(analysis.WriteTimestampPaths) != 0 {

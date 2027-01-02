@@ -11,6 +11,7 @@ import (
 
 	"github.com/0xB1a60/morodb/internal/primitive"
 	"github.com/0xB1a60/morodb/pkg/jqf"
+	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
 
 type PatchType int
@@ -22,6 +23,8 @@ const (
 	PatchRemove
 	// PatchIncrement adds to a number, and creates it when it is missing
 	PatchIncrement
+	// patchWrapVector puts a vector marker around an array, which must exist
+	patchWrapVector
 )
 
 type PatchOp struct {
@@ -55,6 +58,8 @@ var (
 	errNotNumber      = fmt.Errorf("the current value is not a number")
 	errNotInt64       = fmt.Errorf("the current whole number is outside the int64 range")
 	errOverflow       = fmt.Errorf("the result is outside the int64 range")
+	errPartOfVector   = fmt.Errorf("a part of a vector cannot be changed, only all of it")
+	errNotArray       = fmt.Errorf("the value is not an array")
 	errInfinite       = fmt.Errorf("the result is too large for a float64")
 )
 
@@ -127,12 +132,19 @@ func (n *patchNode) apply(op PatchOp, names map[string]struct{}) error {
 	for depth, segment := range op.Path {
 		isLast := depth == len(op.Path)-1
 
+		// the document itself is never a vector
+		if depth != 0 && current.isVector() {
+			return errPartOfVector
+		}
+
 		if !current.fits(segment) {
 			switch op.Type {
 			case PatchRemove:
 				return nil
 			case PatchIncrement:
 				return errParentType
+			case patchWrapVector:
+				return errNotArray
 			case PatchSet:
 			}
 
@@ -155,8 +167,12 @@ func (n *patchNode) apply(op PatchOp, names map[string]struct{}) error {
 		}
 
 		if !exist {
-			if op.Type == PatchRemove {
+			switch op.Type {
+			case PatchRemove:
 				return nil
+			case patchWrapVector:
+				return errNotArray
+			case PatchSet, PatchIncrement:
 			}
 
 			if segment.Index != nil {
@@ -191,16 +207,34 @@ func (n *patchNode) apply(op PatchOp, names map[string]struct{}) error {
 	}
 
 	value := trimSpace(op.Value)
-	if op.Type == PatchIncrement {
+	switch op.Type {
+	case PatchIncrement:
 		sum, err := increment(current.src, value)
 		if err != nil {
 			return err
 		}
 		value = sum
+	case patchWrapVector:
+		if current.src[0] != '[' {
+			return errNotArray
+		}
+		value = vectorMarkerStart + current.src + "}"
+	case PatchSet, PatchRemove:
 	}
 	current.replace(value)
 	changed()
 	return nil
+}
+
+const vectorMarkerStart = `{"` + writemarker.InternalMarkerField + `":true,"` + writemarker.TypeField + `":"` +
+	writemarker.VectorType + `","` + writemarker.ValueField + `":`
+
+// isVector reports whether the value is a vector marker. Nothing can go into one, so its src is never outdated
+func (n *patchNode) isVector() bool {
+	if n.isOpened || n.src[0] != '{' || !strings.Contains(n.src, writemarker.InternalMarkerField) {
+		return false
+	}
+	return isVectorMarker(gjson.Parse(n.src))
 }
 
 func (n *patchNode) replace(value string) {

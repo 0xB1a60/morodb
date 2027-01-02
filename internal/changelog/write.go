@@ -15,6 +15,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite/table"
 	"github.com/0xB1a60/morodb/internal/json"
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -25,15 +26,16 @@ var writeKVSQL string
 //go:embed write_metadata.sql
 var writeMetadataSQL string
 
+// writeLog returns the size of the vectors in the log
 func writeLog(ctx context.Context, useCompression bool, filePath string, version uint64,
 	metadataChange MetadataChange,
 	kvSets []types.KVSet,
-	blockSet *types.BlockSet) error {
+	blockSet *types.BlockSet) (int, error) {
 	db, err := sql.Open("sqlite3", extendedsqlite.ConnectionParameters(filePath).
 		WriteOnly().
 		Build())
 	if err != nil {
-		return fmt.Errorf("opening log %s: %w", filePath, err)
+		return 0, fmt.Errorf("opening log %s: %w", filePath, err)
 	}
 
 	closeDb := func() {
@@ -50,16 +52,17 @@ func writeLog(ctx context.Context, useCompression bool, filePath string, version
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		closeDb()
-		return fmt.Errorf("starting transaction: %w", err)
+		return 0, fmt.Errorf("starting transaction: %w", err)
 	}
 
-	if err = fillLog(ctx, tx, useCompression, version, metadataChange, kvSets, blockSet); err != nil {
+	vectorsSize, err := fillLog(ctx, tx, useCompression, version, metadataChange, kvSets, blockSet)
+	if err != nil {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 			slog.ErrorContext(ctx, "err rollbacking transaction",
 				"err", rollbackErr)
 		}
 		closeDb()
-		return err
+		return 0, err
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -69,43 +72,45 @@ func writeLog(ctx context.Context, useCompression bool, filePath string, version
 		if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, sql.ErrTxDone) {
 			err = ctxErr
 		}
-		return fmt.Errorf("committing transaction: %w", err)
+		return 0, fmt.Errorf("committing transaction: %w", err)
 	}
 
 	if err = db.Close(); err != nil {
-		return fmt.Errorf("closing log: %w", err)
+		return 0, fmt.Errorf("closing log: %w", err)
 	}
-	return nil
+	return vectorsSize, nil
 }
 
 func fillLog(ctx context.Context, tx *sql.Tx, useCompression bool, version uint64,
 	metadataChange MetadataChange,
 	kvSets []types.KVSet,
-	blockSet *types.BlockSet) error {
+	blockSet *types.BlockSet) (int, error) {
 	pragmas := extendedsqlite.Pragmas().Build()
 	if _, err := tx.ExecContext(ctx, pragmas); err != nil {
-		return fmt.Errorf("applying pragmas(%s): %w", pragmas, err)
+		return 0, fmt.Errorf("applying pragmas(%s): %w", pragmas, err)
 	}
 
 	if _, err := tx.ExecContext(ctx, strings.Join([]string{writeKVSQL, writeMetadataSQL}, "; ")); err != nil {
-		return fmt.Errorf("executing query while opening log: %w", err)
+		return 0, fmt.Errorf("executing query while opening log: %w", err)
 	}
 
+	vectors := &vectorInserter{tx: tx, version: version}
 	if len(kvSets) != 0 {
-		if err := insertKVs(ctx, tx, useCompression, version, kvSets); err != nil {
-			return err
+		if err := insertKVs(ctx, tx, useCompression, version, kvSets, vectors); err != nil {
+			return 0, err
 		}
 	}
 
 	if blockSet != nil {
 		if err := insertBlocks(ctx, tx, blockSet); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return insertMetadata(ctx, tx, version, metadataChange)
+	return vectors.size, insertMetadata(ctx, tx, version, metadataChange)
 }
 
-func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uint64, kvSets []types.KVSet) error {
+func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uint64, kvSets []types.KVSet,
+	vectors *vectorInserter) error {
 	insertStmt, err := tx.PrepareContext(ctx, `INSERT INTO kvs (keyspace, key, value, is_deleted, version, expires_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("creating insert statement: %w", err)
@@ -133,6 +138,11 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 		value, versionErr := json.SetWriteVersion(change.Value, analysis.WriteVersionPaths, version)
 		if versionErr != nil {
 			log.Panicf("BUG: setting write version in the value of %s/%s: %v", change.Keyspace, change.Key, versionErr)
+		}
+
+		value, vectorsErr := json.SetVectors(value, analysis.Vectors)
+		if vectorsErr != nil {
+			log.Panicf("BUG: setting vectors in the value of %s/%s: %v", change.Keyspace, change.Key, vectorsErr)
 		}
 
 		var metadataB []byte
@@ -167,6 +177,14 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 		if err != nil {
 			return fmt.Errorf("executing insert statement: %w", err)
 		}
+
+		if err = vectors.insert(ctx, change.Keyspace, change.Key, analysis.Vectors); err != nil {
+			return err
+		}
+	}
+
+	if err = vectors.close(); err != nil {
+		return err
 	}
 
 	if err = insertStmt.Close(); err != nil {
@@ -175,6 +193,48 @@ func insertKVs(ctx context.Context, tx *sql.Tx, useCompression bool, version uin
 
 	if err = deleteStmt.Close(); err != nil {
 		return fmt.Errorf("closing delete statement: %w", err)
+	}
+	return nil
+}
+
+// vectorInserter creates the table with the first vector, as most writes have none
+type vectorInserter struct {
+	tx      *sql.Tx
+	version uint64
+
+	stmt *sql.Stmt
+	size int
+}
+
+func (v *vectorInserter) insert(ctx context.Context, keyspace, key string, vectors []json.Vector) error {
+	for _, item := range vectors {
+		if v.stmt == nil {
+			if _, err := v.tx.ExecContext(ctx, table.Vectors); err != nil {
+				return fmt.Errorf("creating vectors table: %w", err)
+			}
+
+			stmt, err := v.tx.PrepareContext(ctx, `INSERT INTO vectors (keyspace, key, version, path, vector) VALUES (?, ?, ?, ?, ?)`)
+			if err != nil {
+				return fmt.Errorf("creating vector statement: %w", err)
+			}
+			v.stmt = stmt
+		}
+
+		vectorPath := vector.FormatPath(item.Path)
+		if _, err := v.stmt.ExecContext(ctx, keyspace, key, v.version, vectorPath, item.Encoded); err != nil {
+			return fmt.Errorf("executing vector statement: %w", err)
+		}
+		v.size += len(keyspace) + len(key) + len(vectorPath) + len(item.Encoded)
+	}
+	return nil
+}
+
+func (v *vectorInserter) close() error {
+	if v.stmt == nil {
+		return nil
+	}
+	if err := v.stmt.Close(); err != nil {
+		return fmt.Errorf("closing vector statement: %w", err)
 	}
 	return nil
 }

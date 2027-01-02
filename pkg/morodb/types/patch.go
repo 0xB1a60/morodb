@@ -59,7 +59,7 @@ const (
 // maxPatchOps is how many operations a single key can have
 const maxPatchOps = 1024
 
-// ValidatePatches does not validate the paths, they are validated when they are parsed
+// ValidatePatches does not validate the paths and the markers, they are validated when the paths are parsed
 func ValidatePatches(patches []KVPatch) error {
 	if len(patches) == 0 {
 		return fmt.Errorf("at least one patch must be specified")
@@ -144,10 +144,6 @@ func validatePatchOp(op PatchOp) error {
 
 	if !json.IsValidAny(op.Value) {
 		return fmt.Errorf("invalid value")
-	}
-
-	if _, err := json.Analyze(op.Value); err != nil {
-		return fmt.Errorf("invalid value: %w", err)
 	}
 
 	if op.Op == PatchIncrement {

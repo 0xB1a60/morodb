@@ -40,6 +40,7 @@ type Storage struct {
 	db *sql.DB
 
 	writeTimestampStmt *sql.Stmt
+	vectorsStmt        *sql.Stmt
 
 	// indexed by the number of keys, index 0 is unused
 	statements         [maxPreparedKeys + 1]*sql.Stmt
@@ -116,7 +117,7 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 	// nice buffer for when burst reads come
 	db.SetMaxIdleConns(20)
 
-	if _, err = db.ExecContext(ctx, strings.Join([]string{table.Metadata, table.Blocks, table.KVs, table.WriteTimestamps}, "; ")); err != nil {
+	if _, err = db.ExecContext(ctx, strings.Join([]string{table.Metadata, table.Blocks, table.KVs, table.Vectors, table.WriteTimestamps}, "; ")); err != nil {
 		return nil, errors.Join(fmt.Errorf("executing query while opening block: %w", err), db.Close())
 	}
 
@@ -125,12 +126,18 @@ func New(ctx context.Context, metricProvider metric.MeterProvider, vfsClient vfs
 		return nil, errors.Join(fmt.Errorf("preparing statements: %w", err), db.Close())
 	}
 
+	vectorsStmt, err := db.PrepareContext(ctx, "SELECT path, vector FROM vectors WHERE keyspace = ? AND key = ? AND version = ?")
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("preparing vectors statement: %w", err), db.Close())
+	}
+
 	store := &Storage{
 		tracker:            tracker,
 		tracer:             otel.Tracer("changelog"),
 		metrics:            m,
 		db:                 db,
 		writeTimestampStmt: writeTimestampStmt,
+		vectorsStmt:        vectorsStmt,
 		statements:         statements,
 		keysOnlyStatements: keysOnlyStatements,
 		stopCh:             make(chan struct{}),

@@ -420,6 +420,8 @@ func valueKey(value any) string {
 		return fmt.Sprintf("d:%d.%09d:%t", v.Time.Unix(), v.Time.Nanosecond(), v.DateOnly)
 	case WithinValue:
 		return fmt.Sprintf("w:%d", v.Duration)
+	case VectorValue:
+		return fmt.Sprintf("v:%s:%x", v.limitsString(","), v.encoded)
 	default:
 		return "nil"
 	}
@@ -491,6 +493,9 @@ func checkContradictions(conds []Condition) error {
 		return err
 	}
 	if err := checkWithinContradiction(conds); err != nil {
+		return err
+	}
+	if err := checkVectorLengths(conds); err != nil {
 		return err
 	}
 	if err := checkFixedValue(conds); err != nil {
@@ -1126,7 +1131,7 @@ func conditionKinds(c Condition) uint8 {
 			return kindDate
 		}
 		return kindNumber
-	case "includes", "not_includes":
+	case "includes", "not_includes", MetricCosine, MetricEuclidean:
 		return kindArray
 	case "starts", "ends", "contains", "not_starts", "not_ends", "not_contains":
 		return kindText

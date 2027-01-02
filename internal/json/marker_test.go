@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 )
 
@@ -53,4 +54,33 @@ func TestSetMarkers_MarkerWithSpaces(t *testing.T) {
 	got, err := SetWriteVersion([]byte(in), requireAnalyze(t, in).WriteVersionPaths, 7)
 	require.NoError(t, err)
 	require.Equal(t, `{"a": 7 }`, string(got))
+}
+
+func TestSetVectors(t *testing.T) {
+	t.Parallel()
+
+	in := `{"t": "a", "v": ` + vectorOf(`[1.0, -2e-1]`) + ` , "p":{"v":` + vectorOf(`[3]`) + `,"at":` + ts + `}}`
+	analysis := requireAnalyze(t, in)
+	got, err := SetVectors([]byte(in), analysis.Vectors)
+	require.NoError(t, err)
+	resolved := `{"t": "a", "v": [1.0, -2e-1] , "p":{"v":[3],"at":` + ts + `}}`
+	require.Equal(t, resolved, string(got))
+
+	// and back
+	got, err = WrapVectors(got, lo.Map(analysis.Vectors, func(item Vector, _ int) []string { return item.Path }))
+	require.NoError(t, err)
+	require.Equal(t, in, string(got))
+
+	got, err = SetVectors([]byte(`{"a":1}`), nil)
+	require.NoError(t, err)
+	require.Equal(t, `{"a":1}`, string(got))
+}
+
+func TestWrapVectors_NotAnArray(t *testing.T) {
+	t.Parallel()
+
+	for _, doc := range []string{`{}`, `{"v":1}`, `{"v":{"x":1}}`, `{"v":[1]}`} {
+		_, err := WrapVectors([]byte(doc), [][]string{{"v", "x"}})
+		require.Error(t, err)
+	}
 }

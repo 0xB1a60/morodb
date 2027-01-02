@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -26,6 +27,14 @@ func (c *Client) GetBetweenVersions(ctx context.Context, lowVersion uint64, high
 	defer c.syncMu.RUnlock()
 
 	return c.storage.GetBetweenVersions(ctx, lowVersion, highVersion, keyspace, keys)
+}
+
+// GetVectors returns the vectors of a document at the version it was written
+func (c *Client) GetVectors(ctx context.Context, key types.KVGet, version uint64) (vector.ByPath, error) {
+	c.syncMu.RLock()
+	defer c.syncMu.RUnlock()
+
+	return c.storage.GetVectors(ctx, key, version)
 }
 
 // ForEachChangedKey calls fn with the keys changed between the versions, a key changed more than once is repeated

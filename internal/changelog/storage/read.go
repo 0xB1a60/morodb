@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/0xB1a60/morodb/internal/compression"
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -126,6 +127,35 @@ func (s *Storage) GetBetweenVersions(ctx context.Context, lowVersion, highVersio
 		return nil, fmt.Errorf("closing rows: %w", err)
 	}
 
+	return result, nil
+}
+
+// GetVectors returns the vectors of a document at the version it was written
+func (s *Storage) GetVectors(ctx context.Context, key types.KVGet, version uint64) (vector.ByPath, error) {
+	s.metrics.markRead(ctx)
+
+	rows, err := s.vectorsStmt.QueryContext(ctx, key.Keyspace, key.Key, version)
+	if err != nil {
+		return nil, fmt.Errorf("querying vectors: %w", err)
+	}
+
+	result := make(vector.ByPath)
+	for rows.Next() {
+		var path string
+		var encoded []byte
+		if err := rows.Scan(&path, &encoded); err != nil {
+			return nil, errors.Join(fmt.Errorf("scanning vectors: %w", err), rows.Close())
+		}
+		result[path] = encoded
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating vectors: %w", err)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("closing vector rows: %w", err)
+	}
 	return result, nil
 }
 

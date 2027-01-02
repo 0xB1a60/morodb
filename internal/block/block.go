@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cespare/xxhash/v2"
+	"github.com/samber/lo"
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/sync/errgroup"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/ioconcurrency"
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/slicegroup"
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/internal/vfs"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
@@ -338,6 +340,31 @@ func (c *Client) Get(ctx context.Context, sm changelog.StorageMetadata, serverTi
 		}
 		return kvs, nil
 	})
+}
+
+// GetVectors returns the vectors of the documents that have any
+func (c *Client) GetVectors(ctx context.Context, sm changelog.StorageMetadata, searchKeys []types.KVGet) (map[types.KVGet]vector.ByPath, error) {
+	readBlocks, release, err := c.acquireBlocks(ctx, sm)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	locations := findKeysLocation(readBlocks, searchKeys)
+	entries, err := readLocations(ctx, locations, func(ctx context.Context, keyspace string, idx int, keys []string) ([]lo.Entry[types.KVGet, vector.ByPath], error) {
+		found, readErr := readBlocks[keyspace][idx].GetVectors(ctx, keys)
+		if readErr != nil {
+			return nil, fmt.Errorf("getting vectors of (%s): %w",
+				strings.Join(keys, ", "), readErr)
+		}
+		return lo.Entries(lo.MapKeys(found, func(_ vector.ByPath, key string) types.KVGet {
+			return types.KVGet{Keyspace: keyspace, Key: key}
+		})), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return lo.FromEntries(entries), nil
 }
 
 func (c *Client) Exist(ctx context.Context, sm changelog.StorageMetadata, serverTime time.Time, searchKeys []types.KVGet) ([]types.KeyVersioned, error) {

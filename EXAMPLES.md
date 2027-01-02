@@ -310,6 +310,22 @@ _, err := db.SetKVs(ctx, []types.KVSet{
 // read as {"name":"Alice","updated_at":"2026-12-21T10:00:00Z","updated_in":42}
 ```
 
+### Vectors
+
+An object `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` inside a value is replaced by the array, which filters can then search. `writemarker.Vector(numbers)` returns it as a map. A read returns only the array, so a document that is written back as a whole needs the object again. A patch keeps the vectors it does not change.
+
+```go
+_, err := db.SetKVs(ctx, []types.KVSet{
+	{Keyspace: "articles", Key: "refunds", Value: types.JSON(`{"title":"Refunds","embedding":{"morodb_internal":true,"type":"vector","value":[0.12,-0.5]}}`)},
+})
+
+// the query vector is made by the same model as the stored ones
+filter, err := jqf.Parse(`embedding cosine(< 0.3) ` + jqf.FormatVector([]float32{0.1, -0.4}))
+for kv, err := range db.ListKVs(ctx, "articles", morodb.WithListKVValueFilter(*filter)) {
+	// ...
+}
+```
+
 ### Read, change and write
 
 For a change that depends on the current value and is more than a [patch](#patch), read the key and write it back only if it still has the version that was read:
@@ -804,6 +820,12 @@ Only the values that match a filter (URL-encoded):
 curl -G localhost:8080/kvs/list/users --data-urlencode 'filter=age >= 30 AND name starts "A"'
 ```
 
+A filter that is too long for a URL, such as one with a vector, can be sent in a body with the method `QUERY`. Watches of a keyspace and explain accept it too:
+
+```bash
+curl -X QUERY -H 'Content-Type: application/json' localhost:8080/kvs/list/articles -d '{"filter": "embedding cosine(< 0.3) [0.12, -0.5]"}'
+```
+
 Consistent pages: `snapshot=read` pins the listing to one state, `snapshot=freeze` also holds compaction back until the last page is read. Pass a `snapshot` with every continuation token, `freeze` with a token from a `read` listing freezes the same snapshot.
 
 ```bash
@@ -828,6 +850,16 @@ curl 'localhost:8080/kvs/explain/age%20%3E%3D%2030?users=alice&users=bob'
 
 ```bash
 curl -X POST -H 'Content-Type: application/json' localhost:8080/kvs/explain/age%20%3E%3D%2030 -d '[{"keyspace": "users", "key": "bob"}]'
+```
+
+With a long filter in the body, which is then not in the path:
+
+```bash
+curl -X QUERY -H 'Content-Type: application/json' localhost:8080/kvs/explain/users/bob -d '{"filter": "age >= 30"}'
+```
+
+```bash
+curl -X QUERY -H 'Content-Type: application/json' 'localhost:8080/kvs/explain?users=alice&users=bob' -d '{"filter": "age >= 30"}'
 ```
 
 `X-PRETTY: true` returns the traces as HTML.

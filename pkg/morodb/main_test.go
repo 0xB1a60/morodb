@@ -544,7 +544,7 @@ func toJson(t testing.TB, v any) []byte {
 	return b
 }
 
-func fromJson[T any](t *testing.T, v []byte) T {
+func fromJson[T any](t testing.TB, v []byte) T {
 	var typ T
 	err := sonic.Unmarshal(v, &typ)
 	require.NoError(t, err)

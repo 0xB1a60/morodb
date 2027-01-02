@@ -1,4 +1,4 @@
-import { elements, members, parseKV, parseKVs, withRawValue } from './json.js';
+import { elements, members, parseKV, parseKVs, patchPath, withRawValue } from './json.js';
 
 // the UI is served from /ui/, the API from its parent
 const root = new URL('../', document.baseURI);
@@ -85,6 +85,17 @@ export async function setKVs(values, batch) {
     headers: batch ? { 'X-BATCH': 'true' } : {},
   });
   return (await response.json()).version;
+}
+
+// changes: {names, value (raw), undefined to remove the field}
+export async function patchKV({ keyspace, key, expected_version }, changes) {
+  const ops = changes.map(({ names, value }) => {
+    const path = patchPath(names);
+    return value === undefined ? JSON.stringify({ op: 'remove', path }) : withRawValue({ op: 'set', path }, value);
+  });
+  const item = JSON.stringify({ keyspace, key, expected_version });
+  const response = await request('PATCH', 'kvs/patch', { body: `[${item.slice(0, -1)},"ops":[${ops.join(',')}]}]` });
+  return members(await response.text()).version;
 }
 
 export async function explain(filter, keys, reVerify) {

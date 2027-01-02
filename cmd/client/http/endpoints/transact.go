@@ -37,6 +37,8 @@ type KVWrite struct {
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
 	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
 	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+	// {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+	// It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
 	Value     NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 	IsDeleted bool                `json:"is_deleted"`
 

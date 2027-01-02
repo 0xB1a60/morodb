@@ -25,6 +25,9 @@ import (
 //go:embed clean_old_versions.sql
 var cleanOldVersionsSQL string
 
+//go:embed clean_vectors.sql
+var cleanVectorsSQL string
+
 //go:embed verify_empty.sql
 var verifyEmptySQL string
 
@@ -97,7 +100,7 @@ func (ml *MergeLog) build(ctx context.Context, db *sql.DB, lowVersion uint64, hi
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	// only the kvs are merged
+	// only the kvs and their vectors are merged
 	if _, err := db.ExecContext(ctx, "DROP TABLE metadata; DROP TABLE blocks; DROP TABLE write_timestamps"); err != nil {
 		return fmt.Errorf("dropping replay log tables: %w", err)
 	}
@@ -116,6 +119,10 @@ func (ml *MergeLog) build(ctx context.Context, db *sql.DB, lowVersion uint64, hi
 
 	if err := ml.expire(ctx, db, expiredBefore); err != nil {
 		return fmt.Errorf("expiring log: %w", err)
+	}
+
+	if _, err := db.ExecContext(ctx, cleanVectorsSQL); err != nil {
+		return fmt.Errorf("cleaning up vectors: %w", err)
 	}
 
 	keyspaces, err := ml.loadKeyspaces(ctx, db)

@@ -465,8 +465,9 @@ func TestCompactBlock_OnlyChangedBlocks(t *testing.T) {
 		bigValue[fmt.Sprintf("%040d", i)] = fmt.Sprintf("%040d", i)
 	}
 	compactionConfig := maintenance.CompactionConfig{
-		MinSize:   defaultCompactionConfig.MinSize,
-		BlockSize: 118_000,
+		MinSize: defaultCompactionConfig.MinSize,
+		// 118_000 for the documents, and the 3 pages that the empty table of the vectors takes with its indexes
+		BlockSize: 118_000 + 3*4096,
 	}
 
 	for i := range 100 {

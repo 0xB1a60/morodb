@@ -93,8 +93,8 @@ func parseDateLiteral(raw string) (DateValue, error) {
 }
 
 // Condition is a single predicate in a filter expression. Value holds the
-// right-hand operand (string, float64, bool, DateValue, WithinValue, or
-// nil for present/not_present).
+// right-hand operand (string, float64, bool, DateValue, WithinValue,
+// VectorValue, or nil for present/not_present).
 type Condition struct {
 	Path     []PathSegment
 	Operator string
@@ -129,6 +129,8 @@ func (c Condition) String() string {
 		return fmt.Sprintf("%s %s %s", path, opDisplay, v.String())
 	case WithinValue:
 		return fmt.Sprintf("%s %s %s", path, opDisplay, v.String())
+	case VectorValue:
+		return path + " " + opDisplay + v.String()
 	default:
 		return fmt.Sprintf("%s %s %v", path, opDisplay, v)
 	}
@@ -157,6 +159,11 @@ func (w WithinValue) String() string {
 		n = w.Duration.Seconds()
 	}
 	return fmt.Sprintf("%s %s", strconv.FormatFloat(n, 'g', -1, 64), w.Unit)
+}
+
+// FormatPath renders a path for a message. Two different paths can have the same text.
+func FormatPath(path []PathSegment) string {
+	return pathSegmentsToString(path)
 }
 
 // pathSegmentsToString renders a path as a dot-separated string, for

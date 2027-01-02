@@ -198,6 +198,10 @@ func TestPatch_Invalid(t *testing.T) {
 		{"digits", withOps(patchSet("42", `"A"`)), "invalid path"},
 		{"json pointer", withOps(patchSet("/address/city", `"Sofia"`)), "invalid path"},
 		{"too many parts", withOps(patchSet(strings.Repeat("a.", 100)+"a", `1`)), "more than 100 parts"},
+		{"marker under a repeated name", withOps(patchSet("x", `[{"a":1,"a":`+writeVersionMarker+`}]`)), `the field name "a" is repeated`},
+		{"marker with an unknown type", withOps(patchSet("x", `{"morodb_internal":true,"type":"vektor"}`)), `at x has the unknown type "vektor"`},
+		{"vector in an array", withOps(patchRemove("a"), patchSet("chunks[0]", vectorMarker(`[1]`))), "invalid operation 1 for key: a: invalid value: invalid vector at chunks[0]: it cannot be inside an array"},
+		{"invalid vector", withOps(patchSet("v", vectorMarker(`["1"]`))), "invalid vector at v: element 0 is not a number"},
 		{"second operation", withOps(patchRemove("a"), patchRemove("a..b")), "invalid path of operation 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -231,16 +235,16 @@ func TestApplyPatches_Limits(t *testing.T) {
 
 	// "ks", "a" and {"a":1}
 	const size = 10
-	values, err := applyPatches(t.Context(), patches, nil, types.MaxSetRequestSize-size)
+	values, err := applyPatches(t.Context(), patches, nil, nil, types.MaxSetRequestSize-size)
 	require.NoError(t, err)
 	require.Len(t, values, 1)
 
-	_, err = applyPatches(t.Context(), patches, nil, types.MaxSetRequestSize-size+1)
+	_, err = applyPatches(t.Context(), patches, nil, nil, types.MaxSetRequestSize-size+1)
 	require.True(t, isUserErr(err), err)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = applyPatches(ctx, patches, nil, 0)
+	_, err = applyPatches(ctx, patches, nil, nil, 0)
 	require.ErrorIs(t, err, context.Canceled)
 }
 

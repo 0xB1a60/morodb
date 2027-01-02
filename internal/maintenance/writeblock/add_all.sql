@@ -1,3 +1,20 @@
+-- The merge log has only vectors of documents that are not deleted
+
+DELETE
+FROM main.vectors
+WHERE key IN (SELECT key
+              FROM other.kvs
+              WHERE keyspace = ?);
+
+INSERT INTO main.vectors (path, key, vector)
+SELECT path, key, vector
+FROM other.vectors
+WHERE keyspace = ?;
+
+DELETE
+FROM other.vectors
+WHERE keyspace = ?;
+
 DELETE
 FROM main.kvs
 WHERE key IN (SELECT key

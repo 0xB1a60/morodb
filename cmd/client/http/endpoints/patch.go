@@ -23,6 +23,8 @@ type PatchOp struct {
 	// Any JSON value, a number for increment. Required, except for remove, which ignores it.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write,
 	// and {"morodb_internal": true, "type": "write_version"} by its version.
+	// {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector
+	// searches then find. It can only be set as a whole, a path to a part of it fails.
 	Value NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 }
 

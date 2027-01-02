@@ -1,0 +1,7 @@
+# without torch, which generate.sh installs from the index of the builds without GPU support
+huggingface_hub==2.9.0
+model2vec==0.13.0
+numpy==2.6.0
+pillow==13.1.0
+safetensors==0.8.0
+transformers==5.27.1

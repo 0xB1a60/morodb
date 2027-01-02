@@ -12,6 +12,10 @@ WHERE is_deleted = 1
 
 -- Perform the delete
 DELETE
+FROM main.vectors
+WHERE key IN (SELECT key FROM to_delete);
+
+DELETE
 FROM main.kvs
 WHERE key IN (SELECT key FROM to_delete);
 
@@ -36,6 +40,17 @@ WHERE is_deleted = 0
   AND keyspace = ?
   AND key IN (SELECT key FROM main.kvs);
 
+-- The new version replaces all vectors of the old one
+DELETE
+FROM main.vectors
+WHERE key IN (SELECT key FROM to_upsert);
+
+INSERT INTO main.vectors (path, key, vector)
+SELECT path, key, vector
+FROM other.vectors
+WHERE keyspace = ?
+  AND key IN (SELECT key FROM to_upsert);
+
 -- Perform the insert/upsert
 INSERT OR
 REPLACE INTO main.kvs (key, value, version, expires_at)
@@ -45,6 +60,11 @@ WHERE keyspace = ?
   AND key IN (SELECT key FROM to_upsert);
 
 -- Remove only rows we actually inserted/upserted
+DELETE
+FROM other.vectors
+WHERE keyspace = ?
+  AND key IN (SELECT key FROM to_upsert);
+
 DELETE
 FROM other.kvs
 WHERE keyspace = ?

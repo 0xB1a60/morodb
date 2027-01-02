@@ -2,12 +2,14 @@ package json
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/bytedance/sonic"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xB1a60/morodb/internal/vector"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/writemarker"
 )
@@ -16,6 +18,10 @@ const (
 	ts      = `{"morodb_internal":true,"type":"write_timestamp"}`
 	version = `{"morodb_internal":true,"type":"write_version"}`
 )
+
+func vectorOf(value string) string {
+	return `{"morodb_internal":true,"type":"vector","value":` + value + `}`
+}
 
 func requireAnalyze(t *testing.T, in string) Analysis {
 	t.Helper()
@@ -134,15 +140,13 @@ func TestAnalyze_NotATimestamp(t *testing.T) {
 
 	tests := map[string]string{
 		"marker false":               `{"a":{"morodb_internal":false,"type":"write_timestamp"}}`,
-		"wrong type":                 `{"a":{"morodb_internal":true,"type":"something_else"}}`,
 		"missing type":               `{"a":{"morodb_internal":true}}`,
 		"missing marker":             `{"a":{"type":"write_timestamp"}}`,
 		"marker as plain string":     `{"a":"morodb_internal"}`,
 		"marker as key of scalar":    `{"morodb_internal":true}`,
 		"marker inside array":        `{"a":[{"morodb_internal":true}]}`,
 		"marker null":                `{"a":{"morodb_internal":null,"type":"write_timestamp"}}`,
-		"type is not a string":       `{"a":{"morodb_internal":true,"type":1}}`,
-		"type differs in case":       `{"a":{"morodb_internal":true,"type":"Write_Timestamp"}}`,
+		"any other field":            `{"a":{"morodb_internal":true,"type":"write_timestamp","b":1}}`,
 		"marker key differs in case": `{"a":{"Morodb_Internal":true,"type":"write_timestamp"}}`,
 		"marker present in a string": `{"note":"has morodb_internal in text"}`,
 		"scalars and null":           `{"a":null,"b":1,"c":"s","d":true,"morodb_internal_x":1}`,
@@ -272,4 +276,97 @@ func TestAnalyze_RepeatedNames(t *testing.T) {
 	// only the names on the path to a marker matter
 	require.Equal(t, [][]any{{"b", "c"}}, timestampPaths(t, `{"a":1,"a":2,"b":{"a":1,"a":2,"c":`+ts+`}}`))
 	require.Empty(t, requireAnalyze(t, `{"a":1,"a":"morodb_internal"}`))
+}
+
+func TestAnalyze_UnknownType(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		`{"a":{"morodb_internal":true,"type":"vektor"}}`:                  `an object with "morodb_internal" at a has the unknown type "vektor"`,
+		`{"a":{"morodb_internal":true,"type":"vektor","value":[1]}}`:      `an object with "morodb_internal" at a has the unknown type "vektor"`,
+		`{"a":[{"b":{"type":"Write_Timestamp","morodb_internal":true}}]}`: `an object with "morodb_internal" at a[0].b has the unknown type "Write_Timestamp"`,
+		`{"a":{"morodb_internal":true,"type":1}}`:                         `an object with "morodb_internal" at a has the unknown type "1"`,
+		`{"morodb_internal":true,"type":"vektor"}`:                        `an object with "morodb_internal" has the unknown type "vektor"`,
+	} {
+		t.Run(in, func(t *testing.T) {
+			_, err := Analyze([]byte(in))
+			require.EqualError(t, err, want)
+		})
+	}
+}
+
+func TestAnalyze_Vectors(t *testing.T) {
+	t.Parallel()
+
+	in := `{"title":"a","v":` + vectorOf(`[0.10, -2e0 ,3]`) + `,"product":{"texts":{"v":` + vectorOf(`[1]`) + `}},"at":` + ts + `}`
+	got := requireAnalyze(t, in)
+	require.Equal(t, []Vector{
+		{Path: []string{"v"}, Value: `[0.10, -2e0 ,3]`, Encoded: vector.Encode([]float32{0.1, -2, 3})},
+		{Path: []string{"product", "texts", "v"}, Value: `[1]`, Encoded: vector.Encode([]float32{1})},
+	}, got.Vectors)
+	require.Len(t, got.WriteTimestampPaths, 1)
+
+	// the order of the fields does not matter
+	got = requireAnalyze(t, `{"v":{"value":[1],"type":"vector","morodb_internal":true}}`)
+	require.Len(t, got.Vectors, 1)
+
+	// not a marker
+	require.Empty(t, requireAnalyze(t, `{"v":{"value":[1],"type":"vector","morodb_internal":false}}`))
+	require.Empty(t, requireAnalyze(t, `{"morodb_internal":{"value":[1],"type":"vector"}}`))
+}
+
+func TestAnalyze_VectorFromGo(t *testing.T) {
+	t.Parallel()
+
+	raw, err := sonic.Marshal(map[string]any{"v": writemarker.Vector([]float32{0.1, 1e-7})})
+	require.NoError(t, err)
+	require.Equal(t, vector.Encode([]float32{0.1, 1e-7}), requireAnalyze(t, string(raw)).Vectors[0].Encoded)
+}
+
+func TestAnalyze_InvalidVector(t *testing.T) {
+	t.Parallel()
+
+	tooMany := "[" + strings.Repeat("1,", vector.MaxDimensions) + "1]"
+	for name, tt := range map[string]struct{ in, want string }{
+		"another field":     {`{"v":{"morodb_internal":true,"type":"vector","value":[1],"model":"x"}}`, `invalid vector at v: it can only have the fields "morodb_internal", "type" and "value"`},
+		"repeated value":    {`{"v":{"morodb_internal":true,"type":"vector","value":[1],"value":[2]}}`, `invalid vector at v: a field is repeated`},
+		"repeated type":     {`{"v":{"morodb_internal":true,"type":"vector","type":"write_version","value":[1]}}`, `invalid vector at v: a field is repeated`},
+		"repeated internal": {`{"v":{"morodb_internal":true,"morodb_internal":false,"type":"vector","value":[1]}}`, `invalid vector at v: a field is repeated`},
+		"no value":          {`{"v":{"morodb_internal":true,"type":"vector"}}`, `invalid vector at v: the field "value" is missing`},
+		"null":              {`{"v":` + vectorOf(`null`) + `}`, `invalid vector at v: the field "value" must be an array of numbers`},
+		"base64":            {`{"v":` + vectorOf(`"AAAA"`) + `}`, `invalid vector at v: the field "value" must be an array of numbers`},
+		"empty":             {`{"v":` + vectorOf(`[]`) + `}`, `invalid vector at v: it must have at least one number`},
+		"null element":      {`{"v":` + vectorOf(`[1,null]`) + `}`, `invalid vector at v: element 1 is not a number`},
+		"nested":            {`{"v":` + vectorOf(`[[1]]`) + `}`, `invalid vector at v: element 0 is not a number`},
+		"too large":         {`{"v":` + vectorOf(`[1,-1e39]`) + `}`, `invalid vector at v: the number -1e39 is too large for a float32`},
+		"too many":          {`{"v":` + vectorOf(tooMany) + `}`, `invalid vector at v: it can have at most 4096 numbers`},
+		"document":          {vectorOf(`[1]`), `invalid vector: it cannot be the whole document`},
+		"element":           {`{"v":[` + vectorOf(`[1]`) + `]}`, `invalid vector at v[0]: it cannot be inside an array`},
+		"in an element":     {`{"chunks":[{"v":` + vectorOf(`[1]`) + `}]}`, `invalid vector at chunks[0].v: it cannot be inside an array`},
+		"repeated name":     {`{"v":` + vectorOf(`[1]`) + `,"v":1}`, `the field name "v" is repeated, a marker under it cannot be replaced`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Analyze([]byte(tt.in))
+			require.EqualError(t, err, tt.want)
+		})
+	}
+}
+
+func TestAnalyze_LargestVector(t *testing.T) {
+	t.Parallel()
+
+	in := `{"v":` + vectorOf("["+strings.Repeat("1,", vector.MaxDimensions-1)+"1]") + `}`
+	require.Equal(t, vector.MaxDimensions, vector.Dimensions(requireAnalyze(t, in).Vectors[0].Encoded))
+}
+
+func TestAnalyzePart(t *testing.T) {
+	t.Parallel()
+
+	// a marker can be the whole part, and its path is that in the document
+	got, err := AnalyzePart([]byte(vectorOf(`[1]`)), []jqf.PathSegment{{Key: "a"}, {Key: "b"}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"a", "b"}, got.Vectors[0].Path)
+
+	_, err = AnalyzePart([]byte(`{"v":`+vectorOf(`[1]`)+`}`), []jqf.PathSegment{{Key: "a"}, {Index: new(2)}})
+	require.EqualError(t, err, "invalid vector at a[2].v: it cannot be inside an array")
 }

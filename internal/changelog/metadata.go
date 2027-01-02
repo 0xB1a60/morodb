@@ -17,6 +17,7 @@ const (
 	checksumObjectField       = "checksum"
 	compactionTypeObjectField = "compaction_type"
 	contentSizeObjectField    = "content_size"
+	hasVectorsObjectField     = "has_vectors"
 
 	// database
 	versionField = "version"
@@ -41,6 +42,7 @@ var (
 		checksumObjectField:       shorten(checksumObjectField),
 		compactionTypeObjectField: shorten(compactionTypeObjectField),
 		contentSizeObjectField:    shorten(contentSizeObjectField),
+		hasVectorsObjectField:     shorten(hasVectorsObjectField),
 
 		versionField: shorten(versionField),
 
@@ -81,6 +83,7 @@ var (
 		checksumObjectField,
 		compactionTypeObjectField,
 		contentSizeObjectField,
+		hasVectorsObjectField,
 	}
 )
 
@@ -164,6 +167,8 @@ type MetadataChange struct {
 	Checksum       *string
 	CompactionType *CompactionType
 	ContentSize    *uint64
+	// HasVectors is set only when the log has a table of vectors
+	HasVectors *bool
 
 	// database only
 	Version *uint64
@@ -199,6 +204,10 @@ func (mc MetadataChange) ToObject() map[string]string {
 
 	if mc.ContentSize != nil {
 		base[contentSizeObjectField] = strconv.FormatUint(*mc.ContentSize, 10)
+	}
+
+	if mc.HasVectors != nil {
+		base[hasVectorsObjectField] = primitive.FormatBool(*mc.HasVectors)
 	}
 
 	mapping := make(map[string]string, len(base))
@@ -295,6 +304,10 @@ func ParseObjectMetadata(values map[string]string) MetadataChange {
 
 	if val, ok = fields[contentSizeObjectField]; ok {
 		mc.ContentSize = new(primitive.MustUint64(val))
+	}
+
+	if val, ok = fields[hasVectorsObjectField]; ok {
+		mc.HasVectors = new(primitive.MustBool(val))
 	}
 	return mc
 }

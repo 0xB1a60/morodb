@@ -23,7 +23,7 @@ var (
 // the two evaluators can be tested against each other for parity.
 //
 // Path resolution reuses compile.go's buildGjsonPath. Every function below
-// threads through now, used only by evalWithin.
+// threads through the context, or only now where evalWithin is all that needs it.
 
 // explainGroup evaluates g against root, mirroring compileGroup/compileAnd/
 // compileOr's semantics, and returns the boolean result plus a Trace
@@ -31,19 +31,19 @@ var (
 //
 // A nil group matches vacuously, reported as a passing "AND" trace node
 // with no children.
-func explainGroup(g Group, root gjson.Result, now time.Time) (bool, Trace) {
+func explainGroup(g Group, root gjson.Result, ctx EvalContext) (bool, Trace) {
 	trace := Trace{Label: g.Logic}
 
 	// Conditions first, then sub-groups, matching compileGroup's ordering.
 	results := make([]bool, 0, len(g.Conditions)+len(g.Groups))
 
 	for _, c := range g.Conditions {
-		pass, childTrace := explainCondition(c, root, now)
+		pass, childTrace := explainCondition(c, root, ctx)
 		trace.addChild(childTrace)
 		results = append(results, pass)
 	}
 	for _, sub := range g.Groups {
-		pass, childTrace := explainGroup(sub, root, now)
+		pass, childTrace := explainGroup(sub, root, ctx)
 		trace.addChild(childTrace)
 		results = append(results, pass)
 	}
@@ -91,7 +91,11 @@ func statusLabel(pass bool) string {
 // once and is checked directly; a fan-out path uses "any element
 // satisfies" semantics for positive operators, and the negation of that
 // for negated operators (see apply.go's "Fan-out semantics").
-func explainCondition(c Condition, root gjson.Result, now time.Time) (bool, Trace) {
+func explainCondition(c Condition, root gjson.Result, ctx EvalContext) (bool, Trace) {
+	if value, ok := c.Value.(VectorValue); ok {
+		return explainVector(c, value, root, ctx)
+	}
+
 	label := "Filter: " + c.String()
 
 	hasFan := false
@@ -106,10 +110,10 @@ func explainCondition(c Condition, root gjson.Result, now time.Time) (bool, Trac
 	var expected, actual string
 	var hasEA bool
 	if hasFan {
-		pass, expected, actual, hasEA = evalFanOut(c.Path, c.Operator, c.Value, root, now)
+		pass, expected, actual, hasEA = evalFanOut(c.Path, c.Operator, c.Value, root, ctx.Now)
 	} else {
 		val := resolveLinearPath(c.Path, root)
-		pass, expected, actual, hasEA = evalTerminate(c.Operator, c.Value, val, now)
+		pass, expected, actual, hasEA = evalTerminate(c.Operator, c.Value, val, ctx.Now)
 	}
 
 	trace := Trace{Label: label, Pass: pass, Props: []string{statusLabel(pass)}}

@@ -19,6 +19,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/objectstorage"
 	"github.com/0xB1a60/morodb/internal/periodicsync"
 	"github.com/0xB1a60/morodb/internal/primitive"
+	"github.com/0xB1a60/morodb/internal/vectorsearch"
 	"github.com/0xB1a60/morodb/internal/vtracker"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
 	"github.com/0xB1a60/morodb/pkg/jqf"
@@ -495,6 +496,8 @@ func (c *Client) readChanges(ctx context.Context, lowVersion uint64, highVersion
 		Now: currentServerTime,
 	}
 
+	needVectors := sb.compiledValueFilter != nil && len(sb.compiledValueFilter.VectorConditions()) != 0
+
 	kvs := make([]types.WatchedKV, 0, len(logChanges))
 	for _, change := range logChanges {
 		value, err := c.changelogClient.ApplyWriteTimestamps(ctx, change)
@@ -519,6 +522,13 @@ func (c *Client) readChanges(ctx context.Context, lowVersion uint64, highVersion
 
 		if sb.compiledValueFilter != nil {
 			root := gjson.Parse(primitive.BytesToString(value))
+			if needVectors {
+				vectors, err := c.changelogClient.GetVectors(ctx, types.KVGet{Keyspace: change.Keyspace, Key: change.Key}, change.Version)
+				if err != nil {
+					return nil, fmt.Errorf("getting vectors of %s/%s: %w", change.Keyspace, change.Key, err)
+				}
+				evalCtx.Vectors = vectorsearch.Document(vectors)
+			}
 			if !sb.compiledValueFilter.Apply(root, evalCtx) {
 				compression.Reuse(value)
 				continue

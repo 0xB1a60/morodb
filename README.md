@@ -37,6 +37,7 @@ morodb sits in between:
 | **Partial updates** | Set or remove a field, or add to a number, without reading the document or sending it as a whole. |
 | **Transactions with checks** | Write and patch several documents together, only if other documents are in the state you expect. |
 | **Queries with JQF** | Filter documents by their content (`age >= 30 AND name starts "A"`) and ask *why* a document did or did not match. |
+| **Vector search** | Find documents by the cosine or euclidean distance of their embeddings, together with any other condition. |
 | **Watch** | Subscribe to changes on everything, a keyspace, specific keys, or documents matching a filter. A watch of specific keys can be resumed without missing changes. |
 | **TTL** | Expire documents after a number of seconds or at a set time, judged by object storage time. |
 | **Consistent scans** | Snapshots, which can be frozen to hold compaction back, keep paginated listings on one state of the database. |

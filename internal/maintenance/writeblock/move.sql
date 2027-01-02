@@ -17,7 +17,15 @@ SELECT old.kvs.key, old.kvs.value, old.kvs.version, old.kvs.expires_at
 FROM old.kvs
 JOIN keys_to_move ON keys_to_move.key = old.kvs.key;
 
+INSERT INTO vectors (path, key, vector)
+SELECT old.vectors.path, old.vectors.key, old.vectors.vector
+FROM old.vectors
+JOIN keys_to_move ON keys_to_move.key = old.vectors.key;
+
 -- Delete the same rows from the source
+DELETE FROM old.vectors
+WHERE key IN (SELECT key FROM keys_to_move);
+
 DELETE FROM old.kvs
 WHERE key IN (SELECT key FROM keys_to_move);
 

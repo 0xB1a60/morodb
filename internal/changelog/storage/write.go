@@ -14,23 +14,33 @@ import (
 //go:embed write_blocks.sql
 var writeBlocksSQL string
 
-func (s *Storage) Add(ctx context.Context, filePath string, applyBlocks bool) error {
+func (s *Storage) Add(ctx context.Context, filePath string, applyBlocks bool, hasVectors bool) error {
 	s.metrics.markWrite(ctx)
 
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
-	dbSql := AddFromDatabase(filePath, applyBlocks)
+	dbSql := addFromDatabase(filePath, applyBlocks, hasVectors)
 	if _, err := s.db.ExecContext(ctx, dbSql); err != nil {
 		return fmt.Errorf("adding log: %w", err)
 	}
 	return nil
 }
 
-func AddFromDatabase(filePath string, applyBlocks bool) string {
+// addFromDatabase adds the documents and their vectors in one transaction, so a document is never visible without them
+func addFromDatabase(filePath string, applyBlocks bool, hasVectors bool) string {
 	blocksSql := ""
 	if applyBlocks {
 		blocksSql = writeBlocksSQL
+	}
+
+	vectorsSql := ""
+	if hasVectors {
+		vectorsSql = `INSERT INTO main.vectors (keyspace, key, version, path, vector)
+SELECT keyspace, key, version, path, vector
+FROM other.vectors
+WHERE true
+ON CONFLICT(keyspace, key, version, path) DO NOTHING;`
 	}
 
 	return extendedsqlite.ExecuteFromAttachedDatabase(filePath, fmt.Sprintf(`
@@ -44,6 +54,8 @@ ON CONFLICT(keyspace, key, version) DO NOTHING;
 
 %s
 
+%s
+
 INSERT INTO main.metadata (field, version, value)
 SELECT field, version, value
 FROM other.metadata
@@ -53,7 +65,7 @@ ON CONFLICT(field) DO UPDATE SET
     value     = excluded.value
 WHERE excluded.version > metadata.version;
 
-COMMIT;`, blocksSql))
+COMMIT;`, vectorsSql, blocksSql))
 }
 
 func (s *Storage) PersistWriteTimestamps(ctx context.Context, values map[uint64]time.Time) error {

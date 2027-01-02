@@ -90,12 +90,13 @@ export async function copyText(text) {
   if (!copied) throw new Error("The browser didn't allow copying.");
 }
 
+// confirm resolves to whether the action was chosen. The text can have elements too
 export function confirm(title, text, action, kind = 'danger') {
   return new Promise((resolve) => {
     const dialog = h('dialog', { onclose: () => { dialog.remove(); resolve(dialog.returnValue === 'yes'); } },
       h('div', { className: 'col' },
         h('h2', null, title),
-        h('p', null, text),
+        [text].flat().map((part) => (typeof part === 'string' ? h('p', null, part) : part)),
         h('div', { className: 'row' },
           h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'),
           h('button', { type: 'button', className: kind, onclick: () => dialog.close('yes') }, action))));

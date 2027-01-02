@@ -179,6 +179,7 @@ func (p *parser) parsePrimary() (*Group, error) {
 // "not" may precede present, includes, starts, ends, or contains; using it
 // before any other operator is a parse error.
 func (p *parser) parseCondition() (Condition, error) {
+	pathPos := p.peek().pos
 	path, err := p.parsePath()
 	if err != nil {
 		return Condition{}, err
@@ -198,6 +199,10 @@ func (p *parser) parseCondition() (Condition, error) {
 		case tokenPresent, tokenIncludes, tokenStarts, tokenEnds, tokenContains, tokenWithin:
 		default:
 			t := p.peek()
+			if t.typ == tokenIdent && isMetric(t.val) {
+				return Condition{}, p.errAt(t.pos,
+					"\"not\" can't be used with %s — to find the vectors that are not close, use a lower limit, like %s(>= 0.3)", t.val, t.val)
+			}
 			return Condition{}, p.errAt(t.pos,
 				"\"not\" may only precede present, includes, starts, ends, contains, or within — found %s instead",
 				describeToken(t),
@@ -298,8 +303,11 @@ func (p *parser) parseCondition() (Condition, error) {
 
 	default:
 		t := p.peek()
+		if t.typ == tokenIdent && isMetric(t.val) {
+			return p.parseVector(path, pathPos)
+		}
 		return Condition{}, p.errAt(t.pos,
-			"expected an operator (such as =, >, present, includes, starts, ends, contains, or within) after the field path, but found %s",
+			"expected an operator (such as =, >, present, includes, starts, ends, contains, within, cosine, or euclidean) after the field path, but found %s",
 			describeToken(t))
 	}
 }

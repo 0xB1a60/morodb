@@ -7,12 +7,16 @@ import (
 )
 
 // EvalContext carries the per-evaluation inputs a [CompiledFilter] needs
-// beyond the document itself — currently just Now, the "current time" used
-// by `within`/`not within` conditions. Nothing in this package calls
-// time.Now() internally, so evaluation is fully deterministic: the caller
-// supplies Now to [CompiledFilter.Apply] and [CompiledFilter.ApplyExplain].
+// beyond the document itself. Nothing in this package calls time.Now()
+// internally, so evaluation is fully deterministic: the caller supplies Now
+// to [CompiledFilter.Apply] and [CompiledFilter.ApplyExplain].
 type EvalContext struct {
+	// Now is the "current time" used by `within`/`not within` conditions.
 	Now time.Time
+
+	// Vectors has the vectors of the document, used by `cosine` and
+	// `euclidean` conditions. Without it, none of those match.
+	Vectors Vectors
 }
 
 // CompiledFilter wraps a parsed [Filter] so it can be evaluated against JSON
@@ -41,8 +45,8 @@ func Compile(f Filter) CompiledFilter {
 	}
 }
 
-// Apply reports whether root matches the compiled filter, using ctx.Now as
-// the "current time" for any `within`/`not within` condition in the filter.
+// Apply reports whether root matches the compiled filter, with ctx as
+// the input of the conditions that need more than the document.
 //
 // # Fan-out semantics
 //
@@ -56,7 +60,7 @@ func Compile(f Filter) CompiledFilter {
 // and every negated condition true. Multiple fan-outs in one path compose
 // over the full cross-product.
 func (cf *CompiledFilter) Apply(root gjson.Result, ctx EvalContext) bool {
-	return cf.match(root, ctx.Now)
+	return cf.match(root, ctx)
 }
 
 // ApplyExplain evaluates root against the filter exactly as Apply does, but
@@ -67,5 +71,5 @@ func (cf *CompiledFilter) Apply(root gjson.Result, ctx EvalContext) bool {
 // The returned Trace can be rendered, together with other documents' Traces,
 // via [RenderTracesHTML]; see html.go.
 func (cf *CompiledFilter) ApplyExplain(root gjson.Result, ctx EvalContext) (bool, Trace) {
-	return explainGroup(cf.filter.Root, root, ctx.Now)
+	return explainGroup(cf.filter.Root, root, ctx)
 }

@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/tidwall/gjson"
 
 	"github.com/0xB1a60/morodb/internal/mergeiter"
 	"github.com/0xB1a60/morodb/internal/primitive"
+	"github.com/0xB1a60/morodb/internal/vectorsearch"
 	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
@@ -128,7 +130,12 @@ func (d *DatabaseImpl) ListKVs(ctx context.Context, keyspace string, opts ...Lis
 
 		if cfg.ValueFilter != nil {
 			compiledValueFilter := jqf.Compile(*cfg.ValueFilter)
-			opts.ValueFilter = func(value []byte) bool {
+			opts.VectorPaths = lo.Uniq(lo.Map(compiledValueFilter.VectorConditions(), func(condition jqf.VectorCondition, _ int) string {
+				return condition.Path
+			}))
+			opts.RequiredVectors = compiledValueFilter.RequiredVectors()
+			opts.ValueFilter = func(value []byte, vectors vectorsearch.Document) bool {
+				evalCtx.Vectors = vectors
 				return compiledValueFilter.Apply(gjson.Parse(primitive.BytesToString(value)), evalCtx)
 			}
 		}
