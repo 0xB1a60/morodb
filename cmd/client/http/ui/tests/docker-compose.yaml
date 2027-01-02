@@ -1,0 +1,30 @@
+# what the tests of the web UI run against, started by setup.ts
+name: morodb-ui-tests
+
+services:
+  silo:
+    image: pgsty/silo
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 1s
+      retries: 60
+
+  morodb:
+    build: ../../../../..
+    depends_on:
+      silo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:8080"
+    environment:
+      MORODB_OBJECT_STORAGE_TYPE: generic
+      MORODB_OBJECT_STORAGE_ENDPOINT: http://silo:9000
+      MORODB_OBJECT_STORAGE_REGION: eu01
+      MORODB_OBJECT_STORAGE_ACCESS_KEY_ID: minioadmin
+      MORODB_OBJECT_STORAGE_SECRET_ACCESS_KEY: minioadmin
+      MORODB_OBJECT_STORAGE_BUCKET_NAME: testbucket
+      MORODB_OBJECT_STORAGE_USE_PATH_STYLE: "true"

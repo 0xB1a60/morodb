@@ -9,6 +9,8 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
+// static/app.js is compiled from src, run `task generate-ui` after changing it
+//
 //go:embed static
 var static embed.FS
 

@@ -56,13 +56,11 @@ func TestUI(t *testing.T) {
 	require.Contains(t, res.Header.Get("Content-Type"), "text/html")
 	require.Contains(t, res.Header.Get("Content-Security-Policy"), "default-src 'self'")
 	require.Equal(t, "nosniff", res.Header.Get("X-Content-Type-Options"))
-	require.Contains(t, dumpBody(t, res), `src="js/main.js"`)
+	require.Contains(t, dumpBody(t, res), `src="app.js"`)
 
 	for path, contentType := range map[string]string{
-		"/ui/app.css":     "text/css",
-		"/ui/js/main.js":  "javascript",
-		"/ui/js/api.js":   "javascript",
-		"/ui/js/watch.js": "javascript",
+		"/ui/app.css": "text/css",
+		"/ui/app.js":  "javascript",
 	} {
 		res = newGetRequest(t, firstInstance, path)
 		requireStatus(t, res, http.StatusOK)

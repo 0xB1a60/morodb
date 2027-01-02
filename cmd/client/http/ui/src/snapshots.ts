@@ -1,6 +1,7 @@
-import { releaseFreeze } from './api.js';
-import { button, field, h, message, view } from './dom.js';
-import { register } from './router.js';
+import { releaseFreeze } from './api.ts';
+import { button, field, h, message, view } from './dom.ts';
+import { errorText } from './format.ts';
+import { register } from './router.ts';
 
 const id = h('input', { className: 'mono', placeholder: 'X-SNAPSHOT-FROZEN-ID of a list response' });
 const result = message();
@@ -12,7 +13,7 @@ async function release() {
     await releaseFreeze(id.value.trim());
     result.show('Freeze released.', 'ok');
   } catch (err) {
-    result.show(err.message);
+    result.show(errorText(err));
   }
 }
 

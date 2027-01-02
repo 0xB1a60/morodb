@@ -1,10 +1,10 @@
-import { watch } from './api.js';
-import { button, checkbox, h, message, segmented, spacer, tag, view } from './dom.js';
-import { highlight } from './widgets.js';
-import { expiryText, preview } from './format.js';
-import { formatKey, parseKeys } from './keys.js';
-import { go, register } from './router.js';
-import { pretty } from './json.js';
+import { ApiError, watch, type WatchOptions } from './api.ts';
+import { button, checkbox, h, message, segmented, spacer, tag, view } from './dom.ts';
+import { highlight } from './widgets.ts';
+import { errorText, expiryText, preview } from './format.ts';
+import { formatKey, parseKeys } from './keys.ts';
+import { go, register } from './router.ts';
+import { type KV, pretty } from './json.ts';
 
 const maxRows = 1000;
 
@@ -20,19 +20,19 @@ const detail = h('aside', { className: 'detail', 'aria-label': 'Change' });
 const empty = h('p', { className: 'empty' });
 const target = segmented('Watch', [['all', 'Everything'], ['keyspace', 'Keyspace'], ['keys', 'Specific keys']], 'keyspace', showTarget);
 
-let controller;
+let controller: AbortController | undefined;
 let paused = false;
-let held = []; // rows that arrived while paused, newest first
-let chosen;
+let held: HTMLElement[] = []; // rows that arrived while paused, newest first
+let chosen: HTMLElement | undefined;
 
-function showTarget() {
+function showTarget(): void {
   keyspace.hidden = target.value !== 'keyspace';
   filter.hidden = target.value !== 'keyspace';
   keysInput.hidden = target.value !== 'keys';
   includeInitial.hidden = target.value !== 'keys';
 }
 
-function setState(text, kind) {
+function setState(text: string, kind?: string): void {
   state.replaceChildren(tag(text, kind));
   badge.replaceChildren(...(kind === 'ok' ? [tag('Live', 'ok')] : []));
   stopButton.hidden = !controller;
@@ -41,7 +41,7 @@ function setState(text, kind) {
   empty.textContent = controller ? 'Waiting for changes.' : 'Start a watch to see changes as they happen.';
 }
 
-function add(row) {
+function add(row: HTMLElement): void {
   if (paused) {
     held.unshift(row);
     held.length = Math.min(held.length, maxRows);
@@ -49,18 +49,18 @@ function add(row) {
     return;
   }
   body.prepend(row);
-  while (body.children.length > maxRows) body.lastChild.remove();
+  while (body.children.length > maxRows) body.lastChild?.remove();
   empty.hidden = true;
 }
 
 const time = () => new Date().toLocaleTimeString('en-GB');
 
-function addGap(text) {
+function addGap(text: string): void {
   add(h('tr', { className: 'gap' }, h('td', { className: 'mono' }, time()), h('td', { colSpan: 5 }, text)));
 }
 
-function addChange(kv) {
-  const row = h('tr', { className: 'pick', onclick: () => showChange(kv, row) },
+function addChange(kv: KV): void {
+  const row: HTMLElement = h('tr', { className: 'pick', onclick: () => showChange(kv, row) },
     h('td', { className: 'mono muted' }, time()),
     h('td', null, kv.is_deleted ? tag('Deleted', 'bad') : tag('Set')),
     h('td', { title: kv.keyspace }, kv.keyspace),
@@ -70,7 +70,7 @@ function addChange(kv) {
   add(row);
 }
 
-function showChange(kv, row) {
+function showChange(kv: KV, row: HTMLElement): void {
   chosen?.classList.remove('on');
   chosen = row;
   row.classList.add('on');
@@ -83,21 +83,23 @@ function showChange(kv, row) {
     ...(kv.is_deleted ? [] : [value, h('div', null, button('Open current value', () => go('browse', { kv })))]));
 }
 
-function hint() {
+function hint(): void {
   chosen = undefined;
   detail.replaceChildren(h('p', { className: 'muted' }, 'Pick a change to see its full value.'),
     h('div', { className: 'note' }, 'If the connection drops, a watch of specific keys continues where it stopped. Other watches may miss changes, the list marks where that happened.'),
     h('div', { className: 'note' }, 'A key that expires is shown as deleted only when specific keys are watched.'));
 }
 
-const wait = (ms, signal) => new Promise((resolve) => {
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
   const timer = setTimeout(resolve, ms);
   signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-});
+  return promise;
+}
 
-async function start() {
+async function start(): Promise<void> {
   error.clear();
-  const options = {};
+  const options: WatchOptions = {};
   try {
     if (target.value === 'keyspace') {
       if (!keyspace.value) throw new Error('Enter the keyspace to watch.');
@@ -109,7 +111,7 @@ async function start() {
       options.includeInitial = includeInitial.input.checked;
     }
   } catch (err) {
-    error.show(err.message);
+    error.show(errorText(err));
     return;
   }
 
@@ -141,16 +143,17 @@ async function start() {
       });
     } catch (err) {
       if (signal.aborted) return;
-      if (err.status === 410 && options.snapshot) {
+      const status = err instanceof ApiError ? err.status : 0;
+      if (status === 410 && options.snapshot) {
         options.snapshot = undefined;
         options.includeInitial = true;
         resync = true;
         continue;
       }
-      if (err.status >= 400 && err.status < 500) {
+      if (status >= 400 && status < 500) {
         controller = undefined;
         setState('Stopped');
-        error.show(err.message);
+        error.show(errorText(err));
         return;
       }
     }
@@ -173,7 +176,7 @@ const pauseButton = button('Pause view', () => {
   paused = !paused;
   pauseButton.textContent = paused ? 'Resume' : 'Pause view';
   if (!paused) {
-    for (const row of held.reverse()) add(row);
+    for (const row of held.toReversed()) add(row);
     held = [];
   }
 });
@@ -190,13 +193,13 @@ register('watch', {
       h('colgroup', null, columns.map(([, className]) => h('col', { className }))),
       h('thead', null, h('tr', null, columns.map(([name]) => h('th', null, name)))), body), empty),
     detail)),
-  open({ keyspace: name, filter: expression, keys }) {
-    target.set(keys ? 'keys' : 'keyspace');
+  open(args) {
+    target.set('keys' in args ? 'keys' : 'keyspace');
     showTarget();
-    if (keys) keysInput.value = keys.map(formatKey).join('\n');
+    if ('keys' in args) keysInput.value = args.keys.map(formatKey).join('\n');
     else {
-      keyspace.value = name;
-      filter.value = expression ?? '';
+      keyspace.value = args.keyspace ?? '';
+      filter.value = args.filter;
     }
     start();
   },

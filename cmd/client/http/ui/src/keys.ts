@@ -1,14 +1,19 @@
+export interface KeyRef {
+  keyspace: string;
+  key: string;
+}
+
 // keys are written as keyspace/key, or as ["keyspace", "key"] when that is ambiguous
-export function formatKey({ keyspace, key }) {
+export function formatKey({ keyspace, key }: KeyRef): string {
   if (/[/\s[]/.test(keyspace) || /^\s|\s$|[\n\r]/.test(key)) return JSON.stringify([keyspace, key]);
   return `${keyspace}/${key}`;
 }
 
-export function parseKeys(text) {
-  const seen = new Map();
+export function parseKeys(text: string): KeyRef[] {
+  const seen = new Map<string, KeyRef>();
   for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
-    let keyspace;
-    let key;
+    let keyspace: unknown;
+    let key: unknown;
     if (line.startsWith('[')) {
       try {
         [keyspace, key] = JSON.parse(line);
@@ -26,4 +31,4 @@ export function parseKeys(text) {
   return [...seen.values()];
 }
 
-export const sameKey = (a, b) => a.keyspace === b.keyspace && a.key === b.key;
+export const sameKey = (a: KeyRef, b: KeyRef): boolean => a.keyspace === b.keyspace && a.key === b.key;
