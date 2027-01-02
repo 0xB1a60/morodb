@@ -1,6 +1,7 @@
 package jqf
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -40,6 +41,43 @@ func TestParse_Vector(t *testing.T) {
 	again, err := Parse(c.String())
 	require.NoError(t, err)
 	require.Equal(t, f.Root, again.Root)
+}
+
+// only AND and OR are reserved
+func TestParse_KeywordAsFieldName(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{
+		"not", "present", "includes", "starts", "ends", "contains", "true", "false", "within", "hours", "minutes", "seconds",
+		"cosine", "euclidean",
+	} {
+		for _, suffix := range []string{
+			` = true`, ` present`, ` not present`, ` contains "a"`, ` not within 2 hours`, `.` + name + ` > 1`, `[0].` + name + ` != false`,
+			`[].` + name + ` includes 1`, ` cosine(< 0.3) [1]`,
+		} {
+			for _, format := range []string{"%s", "(%s) OR a = 1", "a = 1 AND %s"} {
+				unquoted, err := Parse(fmt.Sprintf(format, name+suffix))
+				require.NoError(t, err, name+suffix)
+
+				quoted, err := Parse(fmt.Sprintf(format, strings.ReplaceAll(`"`+name+`"`+suffix, `.`+name, `."`+name+`"`)))
+				require.NoError(t, err, name+suffix)
+				require.Equal(t, quoted.Root, unquoted.Root, name+suffix)
+			}
+		}
+	}
+
+	for expr, expected := range map[string]string{
+		`AND = 1`:          `needs quotes, like "AND"`,
+		`a.OR = 1`:         `needs quotes, like "OR"`,
+		`a = 1 AND AND b`:  `needs quotes, like "AND"`,
+		`not name present`: "after the field path",
+		`a = 1 AND not b`:  "after the field path",
+		`not`:              "expected an operator",
+		`a = present`:      "expected value",
+		`name not not`:     "may only precede",
+	} {
+		assertErrorContains(t, expr, expected)
+	}
 }
 
 // the metrics are not reserved

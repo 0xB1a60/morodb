@@ -393,8 +393,9 @@ func (l *lexer) tokenize() ([]token, error) {
 
 		case unicode.IsLetter(ch) || ch == '_':
 			ident := l.readIdent()
-			// Map reserved words to their keyword token types; everything else
-			// is a plain identifier. Keywords are case-sensitive.
+			// Map keywords to their token types; everything else is a plain
+			// identifier. Keywords are case-sensitive. All of them except AND and
+			// OR are also field names, which the parser decides by their place.
 			switch ident {
 			case "AND":
 				tokens = append(tokens, token{typ: tokenAnd, val: ident, pos: pos})

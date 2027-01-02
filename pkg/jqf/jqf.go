@@ -36,6 +36,8 @@
 // require parentheses. Keywords are case-sensitive; "and", "And", "AND" are
 // three distinct tokens (only "AND" is the keyword). The "not" modifier is
 // lowercase and applies only to: present, includes, starts, ends, contains.
+// Only AND and OR are reserved, a field with the name of any other keyword needs
+// no quotes.
 //
 // # Validation
 //
