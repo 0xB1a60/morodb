@@ -1,0 +1,41 @@
+2027/01/02 08:43:52 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-2f15896e/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-2f15896e/docker.sock
+  Test SessionID: 1159d1418a4533db314786e75c4e77b006631e6ef12555f9bffd84545515e5e4
+  Test ProcessID: 7b7fac08-faff-4659-a25f-90c720d7d5b8
+2027/01/02 08:43:54 🐳 Creating container for image pgsty/silo
+2027/01/02 08:43:56 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:43:56 ✅ Container created: d62b24a32ccf
+2027/01/02 08:43:56 🐳 Starting container: d62b24a32ccf
+2027/01/02 08:43:57 ✅ Container started: d62b24a32ccf
+2027/01/02 08:43:57 ⏳ Waiting for container id d62b24a32ccf image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:43:57 Shell not found in container
+2027/01/02 08:43:57 🔔 Container is ready: d62b24a32ccf
+2027/01/02 08:43:57 ✅ Container created: f35380a87b71
+2027/01/02 08:43:57 🐳 Starting container: f35380a87b71
+2027/01/02 08:43:57 ✅ Container started: f35380a87b71
+2027/01/02 08:43:57 ⏳ Waiting for container id f35380a87b71 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:43:57 🔔 Container is ready: f35380a87b71
+time=2027-01-02T08:43:57.787Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkWatch_Subscribe/all-4         	    2917	    378021 ns/op	   18848 B/op	     223 allocs/op
+time=2027-01-02T08:43:59.231Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkWatch_Subscribe/value-filter-4         	    3109	    365146 ns/op	   19237 B/op	     233 allocs/op
+time=2027-01-02T08:44:00.381Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkWatch_Subscribe/keys:100-4             	    1948	    576297 ns/op	   99542 B/op	    1168 allocs/op
+time=2027-01-02T08:44:01.520Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkWatch_Subscribe/keys:100,initial-4     	    1578	    674740 ns/op	  303909 B/op	    1581 allocs/op
+PASS
+2027/01/02 08:44:02 🐳 Stopping container: f35380a87b71
+2027/01/02 08:44:02 ✅ Container stopped: f35380a87b71
+2027/01/02 08:44:02 🐳 Terminating container: f35380a87b71
+2027/01/02 08:44:02 🚫 Container terminated: f35380a87b71
+ok  	github.com/0xB1a60/morodb/pkg/morodb	10.220s

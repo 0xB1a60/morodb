@@ -1,0 +1,65 @@
+2027/01/02 08:42:48 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-f0d02de7/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-f0d02de7/docker.sock
+  Test SessionID: f092cbae28505b51b364f1f5dc37e6c58ed79fe653c09d417d8972c69f0012e3
+  Test ProcessID: f725d9e8-75ca-45c4-946b-e6b77981ca25
+2027/01/02 08:42:51 🐳 Creating container for image pgsty/silo
+2027/01/02 08:42:52 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:42:52 ✅ Container created: e3522e8839e7
+2027/01/02 08:42:52 🐳 Starting container: e3522e8839e7
+2027/01/02 08:42:53 ✅ Container started: e3522e8839e7
+2027/01/02 08:42:53 ⏳ Waiting for container id e3522e8839e7 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:42:53 Shell not found in container
+2027/01/02 08:42:53 🔔 Container is ready: e3522e8839e7
+2027/01/02 08:42:53 ✅ Container created: a49f490d05bd
+2027/01/02 08:42:53 🐳 Starting container: a49f490d05bd
+2027/01/02 08:42:53 ✅ Container started: a49f490d05bd
+2027/01/02 08:42:53 ⏳ Waiting for container id a49f490d05bd image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:42:53 🔔 Container is ready: a49f490d05bd
+time=2027-01-02T08:42:53.951Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkCompact_ChangeCompression/512B/compression:true-4         	       5	 215182485 ns/op	36800035 B/op	  451287 allocs/op
+time=2027-01-02T08:42:55.881Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/512B/compression:false-4        	      15	  71507390 ns/op	 3664260 B/op	   52167 allocs/op
+time=2027-01-02T08:43:00.656Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/1KB/compression:true-4          	       3	 417128894 ns/op	33791514 B/op	  339827 allocs/op
+time=2027-01-02T08:43:04.163Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/1KB/compression:false-4         	       3	 497286188 ns/op	25551226 B/op	  364477 allocs/op
+time=2027-01-02T08:43:07.175Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/5KB/compression:true-4          	       9	 123503849 ns/op	24531274 B/op	   74701 allocs/op
+time=2027-01-02T08:43:10.137Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/5KB/compression:false-4         	       7	 167267265 ns/op	 9372416 B/op	   84077 allocs/op
+time=2027-01-02T08:43:12.341Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/10KB/compression:true-4         	      12	  90570199 ns/op	22912904 B/op	   40510 allocs/op
+time=2027-01-02T08:43:15.164Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/10KB/compression:false-4        	       9	 116408578 ns/op	 7463677 B/op	   47425 allocs/op
+time=2027-01-02T08:43:17.180Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/100KB/compression:true-4        	      21	  49445573 ns/op	22623009 B/op	    9044 allocs/op
+time=2027-01-02T08:43:20.068Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/100KB/compression:false-4       	      16	  71731679 ns/op	 5721343 B/op	   14927 allocs/op
+time=2027-01-02T08:43:22.228Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/1MB/compression:true-4          	      25	  41385982 ns/op	31886162 B/op	    5836 allocs/op
+time=2027-01-02T08:43:25.373Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/1MB/compression:false-4         	      16	  69450861 ns/op	15010919 B/op	   11764 allocs/op
+time=2027-01-02T08:43:27.358Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/10MB/compression:true-4         	      22	  49081095 ns/op	34928454 B/op	    5921 allocs/op
+time=2027-01-02T08:43:30.548Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/10MB/compression:false-4        	      14	  77100030 ns/op	16600538 B/op	   12967 allocs/op
+time=2027-01-02T08:43:32.519Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/16MB/compression:true-4         	      15	  70814033 ns/op	53940360 B/op	    6359 allocs/op
+time=2027-01-02T08:43:35.790Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkCompact_ChangeCompression/16MB/compression:false-4        	       9	 122096445 ns/op	24443146 B/op	   18444 allocs/op
+PASS
+2027/01/02 08:43:37 🐳 Stopping container: a49f490d05bd
+2027/01/02 08:43:37 ✅ Container stopped: a49f490d05bd
+2027/01/02 08:43:37 🐳 Terminating container: a49f490d05bd
+2027/01/02 08:43:37 🚫 Container terminated: a49f490d05bd
+ok  	github.com/0xB1a60/morodb/pkg/morodb	48.980s

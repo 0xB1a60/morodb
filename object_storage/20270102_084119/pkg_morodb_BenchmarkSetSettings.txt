@@ -1,0 +1,37 @@
+2027/01/02 08:44:11 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15982 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-ff366f7c/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-ff366f7c/docker.sock
+  Test SessionID: 179ee71f717b185c987bb278b49f368eefc72e246c480f818d06cb181da1e455
+  Test ProcessID: 0055ce66-44ea-4683-90ae-f4732adb7f69
+2027/01/02 08:44:13 🐳 Creating container for image pgsty/silo
+2027/01/02 08:44:15 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:44:15 ✅ Container created: c53e446d07f3
+2027/01/02 08:44:15 🐳 Starting container: c53e446d07f3
+2027/01/02 08:44:16 ✅ Container started: c53e446d07f3
+2027/01/02 08:44:16 ⏳ Waiting for container id c53e446d07f3 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:44:16 Shell not found in container
+2027/01/02 08:44:16 🔔 Container is ready: c53e446d07f3
+2027/01/02 08:44:16 ✅ Container created: a45d0bc22fa1
+2027/01/02 08:44:16 🐳 Starting container: a45d0bc22fa1
+2027/01/02 08:44:16 ✅ Container started: a45d0bc22fa1
+2027/01/02 08:44:16 ⏳ Waiting for container id a45d0bc22fa1 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:44:17 🔔 Container is ready: a45d0bc22fa1
+time=2027-01-02T08:44:17.129Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkSetSettings-4   	time=2027-01-02T08:44:17.154Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:44:17.854Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     186	   6683143 ns/op	 2326868 B/op	    1724 allocs/op
+PASS
+2027/01/02 08:44:19 🐳 Stopping container: a45d0bc22fa1
+2027/01/02 08:44:19 ✅ Container stopped: a45d0bc22fa1
+2027/01/02 08:44:19 🐳 Terminating container: a45d0bc22fa1
+2027/01/02 08:44:19 🚫 Container terminated: a45d0bc22fa1
+ok  	github.com/0xB1a60/morodb/pkg/morodb	7.889s

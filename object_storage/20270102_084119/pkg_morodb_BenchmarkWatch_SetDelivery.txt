@@ -1,0 +1,72 @@
+2027/01/02 08:43:29 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15701 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-624a2283/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-624a2283/docker.sock
+  Test SessionID: 81795f26bd9ce5aa4d14fc1222e8b4c2d8466b6c919772a18107ff73d1c19a80
+  Test ProcessID: 1d319a82-8a98-4966-b4c7-8cab1bdaf51a
+2027/01/02 08:43:30 🐳 Creating container for image pgsty/silo
+2027/01/02 08:43:31 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:43:31 ✅ Container created: 16b9c360323a
+2027/01/02 08:43:31 🐳 Starting container: 16b9c360323a
+2027/01/02 08:43:32 ✅ Container started: 16b9c360323a
+2027/01/02 08:43:32 ⏳ Waiting for container id 16b9c360323a image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:43:32 Shell not found in container
+2027/01/02 08:43:32 🔔 Container is ready: 16b9c360323a
+2027/01/02 08:43:32 ✅ Container created: 69c464dd5957
+2027/01/02 08:43:32 🐳 Starting container: 69c464dd5957
+2027/01/02 08:43:32 ✅ Container started: 69c464dd5957
+2027/01/02 08:43:32 ⏳ Waiting for container id 69c464dd5957 image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:43:33 🔔 Container is ready: 69c464dd5957
+time=2027-01-02T08:43:33.394Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:33.406Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-9348f2cb-c891-498f-b2b9-42c4fd1c19c0/locker.json\": context canceled"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkWatch_SetDelivery/1KB-4         	time=2027-01-02T08:43:33.415Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:33.790Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     343	   3515929 ns/op	 2269977 B/op	    1499 allocs/op
+time=2027-01-02T08:43:35.051Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:35.061Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-9d2fe9e1-2c19-4930-8398-78c23bf7a855/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/5KB-4         	time=2027-01-02T08:43:35.066Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:35.439Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     342	   3515521 ns/op	 2287824 B/op	    1498 allocs/op
+time=2027-01-02T08:43:36.687Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:36.697Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-7b5ece2b-1a23-4b54-b5f3-2eec6ee86ac5/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/10KB-4        	time=2027-01-02T08:43:36.703Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:37.081Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     337	   3502094 ns/op	 2292500 B/op	    1498 allocs/op
+time=2027-01-02T08:43:38.308Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:38.319Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-0e0ceff8-3d56-477d-8260-e91e8bc89fc6/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/100KB-4       	time=2027-01-02T08:43:38.326Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:38.737Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     307	   3800551 ns/op	 2434073 B/op	    1497 allocs/op
+time=2027-01-02T08:43:39.956Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:39.969Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-218100de-d083-44a6-8f1b-757c1bb5e0b1/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/1MB-4         	time=2027-01-02T08:43:39.977Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:40.651Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     186	   6406696 ns/op	 4767145 B/op	    1503 allocs/op
+time=2027-01-02T08:43:41.883Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:41.930Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-d5863435-99a9-49e2-9a00-99529e7ed92c/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/10MB-4        	time=2027-01-02T08:43:41.937Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      28	  36528222 ns/op	24488938 B/op	    2212 allocs/op
+time=2027-01-02T08:43:43.008Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:43.078Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-5616740c-8167-4240-9348-1eb31833603d/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/16MB-4        	time=2027-01-02T08:43:43.085Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:44.106Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      21	  55295426 ns/op	37663974 B/op	    2613 allocs/op
+time=2027-01-02T08:43:45.315Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:45.327Z level=ERROR msg="failed to set locker" err="fetching locker: retrieving locker object: Get \"http://localhost:32769/morodb-b1e76d96-f9da-4829-8a09-2c7e596bce20/locker.json\": context canceled"
+BenchmarkWatch_SetDelivery/1KB/value-filter-4         	time=2027-01-02T08:43:45.333Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:43:45.748Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     304	   3897675 ns/op	 2764771 B/op	    1522 allocs/op
+PASS
+2027/01/02 08:43:46 🐳 Stopping container: 69c464dd5957
+2027/01/02 08:43:47 ✅ Container stopped: 69c464dd5957
+2027/01/02 08:43:47 🐳 Terminating container: 69c464dd5957
+2027/01/02 08:43:47 🚫 Container terminated: 69c464dd5957
+ok  	github.com/0xB1a60/morodb/pkg/morodb	18.061s

@@ -1,0 +1,315 @@
+2027/01/02 08:45:25 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15982 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-fd843fed/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-fd843fed/docker.sock
+  Test SessionID: 3967c7d2a0f89667a124aaadbae72025cfc3adedeb4d9c7594b20220d9826bcf
+  Test ProcessID: f1dc2708-8149-49e8-9705-c33453908809
+2027/01/02 08:45:27 🐳 Creating container for image pgsty/silo
+2027/01/02 08:45:31 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:45:31 ✅ Container created: 4d134770c9b8
+2027/01/02 08:45:31 🐳 Starting container: 4d134770c9b8
+2027/01/02 08:45:31 ✅ Container started: 4d134770c9b8
+2027/01/02 08:45:31 ⏳ Waiting for container id 4d134770c9b8 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:45:31 Shell not found in container
+2027/01/02 08:45:31 🔔 Container is ready: 4d134770c9b8
+2027/01/02 08:45:31 ✅ Container created: 16a4417834bf
+2027/01/02 08:45:31 🐳 Starting container: 16a4417834bf
+2027/01/02 08:45:31 ✅ Container started: 16a4417834bf
+2027/01/02 08:45:31 ⏳ Waiting for container id 16a4417834bf image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:45:31 🔔 Container is ready: 16a4417834bf
+time=2027-01-02T08:45:32.267Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: Intel(R) Xeon(R) 6973P-C
+BenchmarkGet/1KB/log/compression:true-4         	time=2027-01-02T08:45:36.520Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:45:40.676Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2667	    449210 ns/op	   19685 B/op	     244 allocs/op
+time=2027-01-02T08:45:45.853Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1KB/log/compression:false-4        	time=2027-01-02T08:45:50.030Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:45:54.384Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2661	    452129 ns/op	   20395 B/op	     243 allocs/op
+time=2027-01-02T08:45:59.645Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1KB/block/compress:false,blockidx:false-4         	time=2027-01-02T08:46:04.811Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:46:10.139Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2208	    488313 ns/op	   22206 B/op	     272 allocs/op
+time=2027-01-02T08:46:16.321Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1KB/block/compress:false,blockidx:true-4          	time=2027-01-02T08:46:21.371Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:46:26.605Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2221	    511307 ns/op	   22208 B/op	     272 allocs/op
+time=2027-01-02T08:46:33.087Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1KB/block/compress:true,blockidx:false-4          	time=2027-01-02T08:46:37.400Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:46:41.969Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2560	    485419 ns/op	   21501 B/op	     274 allocs/op
+time=2027-01-02T08:46:47.706Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1KB/block/compress:true,blockidx:true-4           	time=2027-01-02T08:46:52.030Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:46:56.330Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2580	    469133 ns/op	   21501 B/op	     274 allocs/op
+time=2027-01-02T08:47:01.867Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/log/compression:true-4                        	time=2027-01-02T08:47:03.075Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:04.396Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2424	    481797 ns/op	   24194 B/op	     244 allocs/op
+time=2027-01-02T08:47:06.831Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/log/compression:false-4                       	time=2027-01-02T08:47:08.044Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:09.316Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2563	    454772 ns/op	   28847 B/op	     243 allocs/op
+time=2027-01-02T08:47:11.680Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/block/compress:false,blockidx:false-4         	time=2027-01-02T08:47:13.167Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:14.698Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2352	    511030 ns/op	   30662 B/op	     273 allocs/op
+time=2027-01-02T08:47:17.370Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/block/compress:false,blockidx:true-4          	time=2027-01-02T08:47:18.915Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:20.448Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2332	    517452 ns/op	   30663 B/op	     273 allocs/op
+time=2027-01-02T08:47:23.130Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/block/compress:true,blockidx:false-4          	time=2027-01-02T08:47:24.351Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:25.633Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2528	    476082 ns/op	   26212 B/op	     274 allocs/op
+time=2027-01-02T08:47:28.151Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/5KB/block/compress:true,blockidx:true-4           	time=2027-01-02T08:47:29.376Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:30.655Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2439	    495888 ns/op	   26016 B/op	     274 allocs/op
+time=2027-01-02T08:47:33.058Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/log/compression:true-4                       	time=2027-01-02T08:47:33.749Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:34.480Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2502	    510412 ns/op	   29889 B/op	     244 allocs/op
+time=2027-01-02T08:47:36.446Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/log/compression:false-4                      	time=2027-01-02T08:47:37.287Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:38.216Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2254	    475637 ns/op	   39870 B/op	     243 allocs/op
+time=2027-01-02T08:47:40.120Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/block/compress:false,blockidx:false-4        	time=2027-01-02T08:47:41.044Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:42.009Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2248	    513600 ns/op	   41672 B/op	     273 allocs/op
+time=2027-01-02T08:47:44.083Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/block/compress:false,blockidx:true-4         	time=2027-01-02T08:47:45.000Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:45.976Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2157	    524570 ns/op	   41670 B/op	     273 allocs/op
+time=2027-01-02T08:47:48.027Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/block/compress:true,blockidx:false-4         	time=2027-01-02T08:47:48.774Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:49.586Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2298	    490152 ns/op	   31729 B/op	     274 allocs/op
+time=2027-01-02T08:47:51.459Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10KB/block/compress:true,blockidx:true-4          	time=2027-01-02T08:47:52.217Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:53.026Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2306	    498190 ns/op	   31713 B/op	     274 allocs/op
+time=2027-01-02T08:47:54.935Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/log/compression:true-4                      	time=2027-01-02T08:47:55.289Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:55.710Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2227	    518776 ns/op	  129495 B/op	     244 allocs/op
+time=2027-01-02T08:47:57.229Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/log/compression:false-4                     	time=2027-01-02T08:47:57.741Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:47:58.345Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1918	    562374 ns/op	  231125 B/op	     243 allocs/op
+time=2027-01-02T08:47:59.938Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/block/compress:false,blockidx:false-4       	time=2027-01-02T08:48:00.463Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:01.052Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1624	    741446 ns/op	  233005 B/op	     273 allocs/op
+time=2027-01-02T08:48:02.785Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/block/compress:false,blockidx:true-4        	time=2027-01-02T08:48:03.387Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:03.991Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1617	    714136 ns/op	  232927 B/op	     273 allocs/op
+time=2027-01-02T08:48:05.672Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/block/compress:true,blockidx:false-4        	time=2027-01-02T08:48:06.066Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:06.512Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    2068	    541451 ns/op	  131612 B/op	     274 allocs/op
+time=2027-01-02T08:48:08.020Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/100KB/block/compress:true,blockidx:true-4         	time=2027-01-02T08:48:08.409Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:08.890Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1978	    543393 ns/op	  131913 B/op	     274 allocs/op
+time=2027-01-02T08:48:10.382Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/log/compression:true-4                        	time=2027-01-02T08:48:10.988Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:11.670Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1639	    769600 ns/op	 1145138 B/op	     245 allocs/op
+time=2027-01-02T08:48:13.579Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/log/compression:false-4                       	time=2027-01-02T08:48:15.893Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:18.167Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1144	    992504 ns/op	 2133900 B/op	     244 allocs/op
+time=2027-01-02T08:48:21.495Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/block/compress:false,blockidx:false-4         	time=2027-01-02T08:48:23.407Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:25.516Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     506	   2395191 ns/op	 2135155 B/op	     273 allocs/op
+time=2027-01-02T08:48:28.612Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/block/compress:false,blockidx:true-4          	time=2027-01-02T08:48:30.511Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:32.720Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     465	   2487980 ns/op	 2134643 B/op	     273 allocs/op
+time=2027-01-02T08:48:35.805Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/block/compress:true,blockidx:false-4          	time=2027-01-02T08:48:36.577Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:37.430Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1368	    808668 ns/op	 1176466 B/op	     275 allocs/op
+time=2027-01-02T08:48:39.316Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/1MB/block/compress:true,blockidx:true-4           	time=2027-01-02T08:48:40.027Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:40.816Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+    1494	    800783 ns/op	 1173544 B/op	     275 allocs/op
+time=2027-01-02T08:48:42.727Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/log/compression:true-4                       	time=2027-01-02T08:48:46.567Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:48:50.703Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     363	   3148460 ns/op	11469783 B/op	     251 allocs/op
+time=2027-01-02T08:48:55.739Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/log/compression:false-4                      	time=2027-01-02T08:49:15.886Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:49:37.483Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     166	   7396732 ns/op	21024263 B/op	     250 allocs/op
+time=2027-01-02T08:49:58.519Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/block/compress:false,blockidx:false-4        	time=2027-01-02T08:50:18.909Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      45	  25264083 ns/op	21025358 B/op	     279 allocs/op
+time=2027-01-02T08:50:40.198Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/block/compress:false,blockidx:true-4         	time=2027-01-02T08:51:01.190Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      51	  24962719 ns/op	21025608 B/op	     279 allocs/op
+time=2027-01-02T08:51:22.918Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/block/compress:true,blockidx:false-4         	time=2027-01-02T08:51:28.380Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:51:34.419Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     258	   4152351 ns/op	11468989 B/op	     279 allocs/op
+time=2027-01-02T08:51:41.241Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/10MB/block/compress:true,blockidx:true-4          	time=2027-01-02T08:51:46.716Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:51:52.938Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     252	   4477001 ns/op	11469740 B/op	     279 allocs/op
+time=2027-01-02T08:51:59.498Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/log/compression:true-4                       	time=2027-01-02T08:52:05.547Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:52:12.110Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     224	   4734309 ns/op	18314501 B/op	     253 allocs/op
+time=2027-01-02T08:52:19.143Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/log/compression:false-4                      	time=2027-01-02T08:52:53.192Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      88	  14774893 ns/op	33593342 B/op	     252 allocs/op
+time=2027-01-02T08:53:28.214Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/block/compress:false,blockidx:false-4        	time=2027-01-02T08:54:10.232Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      33	  34278211 ns/op	33597149 B/op	     281 allocs/op
+time=2027-01-02T08:54:55.747Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/block/compress:false,blockidx:true-4         	time=2027-01-02T08:55:38.700Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+      33	  34007586 ns/op	33597203 B/op	     282 allocs/op
+time=2027-01-02T08:56:25.285Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/block/compress:true,blockidx:false-4         	time=2027-01-02T08:56:34.670Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:56:44.532Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     151	   8154381 ns/op	18316730 B/op	     281 allocs/op
+time=2027-01-02T08:56:54.675Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/16MB/block/compress:true,blockidx:true-4          	time=2027-01-02T08:57:03.582Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T08:57:13.827Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+     152	   8244233 ns/op	18313857 B/op	     281 allocs/op
+time=2027-01-02T08:57:24.594Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:log/keys:1-4                                	    2660	    459889 ns/op	   19673 B/op	     243 allocs/op
+BenchmarkGet/state:log/keys:100-4                              	    1317	    884945 ns/op	  271072 B/op	    1447 allocs/op
+BenchmarkGet/state:log/keys:1,reverify-4                       	    1411	    851229 ns/op	   35993 B/op	     451 allocs/op
+BenchmarkGet/state:log/keys:1,parallel-4                       	    9753	    117671 ns/op	    7582 B/op	      90 allocs/op
+time=2027-01-02T08:57:49.000Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:block/keys:1-4                              	    2581	    470868 ns/op	   21463 B/op	     273 allocs/op
+BenchmarkGet/state:block/keys:100-4                            	    1219	    987628 ns/op	  252769 B/op	    1376 allocs/op
+BenchmarkGet/state:block/keys:1,reverify-4                     	    1383	    886220 ns/op	   37775 B/op	     481 allocs/op
+BenchmarkGet/state:block/keys:1,parallel-4                     	    9417	    126481 ns/op	    9392 B/op	     120 allocs/op
+time=2027-01-02T08:58:14.438Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:many-blocks/keys:1-4                        	    2536	    478245 ns/op	   21454 B/op	     272 allocs/op
+BenchmarkGet/state:many-blocks/keys:100-4                      	     943	   1268927 ns/op	  332991 B/op	    2798 allocs/op
+BenchmarkGet/state:many-blocks/keys:1,reverify-4               	    1363	    884702 ns/op	   37766 B/op	     479 allocs/op
+BenchmarkGet/state:many-blocks/keys:1,parallel-4               	    9548	    127801 ns/op	    9410 B/op	     120 allocs/op
+time=2027-01-02T08:58:40.105Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:mixed/keys:1-4                              	    2595	    466568 ns/op	   20571 B/op	     258 allocs/op
+BenchmarkGet/state:mixed/keys:100-4                            	    1036	   1026949 ns/op	  277056 B/op	    1444 allocs/op
+BenchmarkGet/state:mixed/keys:1,reverify-4                     	    1360	    871893 ns/op	   36871 B/op	     465 allocs/op
+BenchmarkGet/state:mixed/keys:1,parallel-4                     	    9921	    120201 ns/op	    8465 B/op	     104 allocs/op
+time=2027-01-02T08:59:04.726Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:log-expiring-ttl/keys:1-4                   	    2366	    508847 ns/op	   19739 B/op	     247 allocs/op
+BenchmarkGet/state:log-expiring-ttl/keys:100-4                 	    1182	    990547 ns/op	  279391 B/op	    1847 allocs/op
+BenchmarkGet/state:log-expiring-ttl/keys:1,reverify-4          	    1395	    855029 ns/op	   36058 B/op	     455 allocs/op
+BenchmarkGet/state:log-expiring-ttl/keys:1,parallel-4          	    8902	    117385 ns/op	    7651 B/op	      94 allocs/op
+time=2027-01-02T08:59:28.995Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:log-expiring-time/keys:1-4                  	    2594	    461327 ns/op	   19730 B/op	     246 allocs/op
+BenchmarkGet/state:log-expiring-time/keys:100-4                	    1327	    907524 ns/op	  277471 B/op	    1747 allocs/op
+BenchmarkGet/state:log-expiring-time/keys:1,reverify-4         	    1402	    857954 ns/op	   36048 B/op	     454 allocs/op
+BenchmarkGet/state:log-expiring-time/keys:1,parallel-4         	    9897	    116655 ns/op	    7634 B/op	      93 allocs/op
+time=2027-01-02T08:59:53.148Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:log-write-timestamp/keys:1-4                	    2578	    469476 ns/op	   22217 B/op	     267 allocs/op
+BenchmarkGet/state:log-write-timestamp/keys:100-4              	     949	   1276893 ns/op	  532542 B/op	    3847 allocs/op
+BenchmarkGet/state:log-write-timestamp/keys:1,reverify-4       	    1248	    894109 ns/op	   38535 B/op	     475 allocs/op
+BenchmarkGet/state:log-write-timestamp/keys:1,parallel-4       	    9453	    127365 ns/op	   10124 B/op	     114 allocs/op
+time=2027-01-02T09:00:17.981Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.118Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.147Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.173Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.201Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.228Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.255Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.282Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.311Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.338Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.367Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.393Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.419Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.444Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.469Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.494Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.519Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.546Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.573Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.598Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.629Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.654Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.679Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.703Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.729Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.756Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.782Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.808Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.833Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.858Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.895Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.919Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.945Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.968Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:18.993Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.017Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.045Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.069Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.094Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.119Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.144Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.169Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.193Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:log/new-instance-4                          	      42	  26197349 ns/op	 2673647 B/op	    3241 allocs/op
+time=2027-01-02T09:00:19.261Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.545Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.577Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.608Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.637Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.668Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.699Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.731Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.761Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.792Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.822Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.852Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.881Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.910Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.940Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.969Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:19.999Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.027Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.056Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.087Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.117Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.147Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.176Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.205Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.234Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.263Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.292Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.322Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.356Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.385Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.415Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.446Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.474Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.504Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.532Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.561Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.591Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.620Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+time=2027-01-02T09:00:20.650Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+BenchmarkGet/state:block/new-instance-4                        	      38	  30337130 ns/op	 3008849 B/op	    4569 allocs/op
+PASS
+2027/01/02 09:00:20 🐳 Stopping container: 16a4417834bf
+2027/01/02 09:00:20 ✅ Container stopped: 16a4417834bf
+2027/01/02 09:00:20 🐳 Terminating container: 16a4417834bf
+2027/01/02 09:00:21 🚫 Container terminated: 16a4417834bf
+ok  	github.com/0xB1a60/morodb/pkg/morodb	895.661s

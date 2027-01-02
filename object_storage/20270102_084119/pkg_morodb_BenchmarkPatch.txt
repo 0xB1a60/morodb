@@ -1,0 +1,35 @@
+2027/01/02 08:44:23 github.com/testcontainers/testcontainers-go - Connected to docker: 
+  Server Version: 29.10.2
+  API Version: 1.57
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+  Testcontainers for Go Version: v0.45.0
+  Resolved Docker Host: unix:///home/runner/setup-docker-action/run-491a70b5/docker.sock
+  Resolved Docker Socket Path: /home/runner/setup-docker-action/run-491a70b5/docker.sock
+  Test SessionID: 02e7aa47569970046f0fff850912e0311d1723ba6c46f58a5f62cfb8569c84d3
+  Test ProcessID: fe8e1935-a84d-4b0c-b076-1001bbf86366
+2027/01/02 08:44:25 🐳 Creating container for image pgsty/silo
+2027/01/02 08:44:28 🐳 Creating container for image testcontainers/ryuk:0.14.0
+2027/01/02 08:44:28 ✅ Container created: 4944e390db57
+2027/01/02 08:44:28 🐳 Starting container: 4944e390db57
+2027/01/02 08:44:29 ✅ Container started: 4944e390db57
+2027/01/02 08:44:29 ⏳ Waiting for container id 4944e390db57 image: testcontainers/ryuk:0.14.0. Waiting for: all of: [log message "Started", port 8080/tcp to be listening]
+2027/01/02 08:44:29 Shell not found in container
+2027/01/02 08:44:29 🔔 Container is ready: 4944e390db57
+2027/01/02 08:44:29 ✅ Container created: 9f635838e3ad
+2027/01/02 08:44:29 🐳 Starting container: 9f635838e3ad
+2027/01/02 08:44:29 ✅ Container started: 9f635838e3ad
+2027/01/02 08:44:29 ⏳ Waiting for container id 9f635838e3ad image: pgsty/silo. Waiting for: port 9000/tcp to be listening
+2027/01/02 08:44:29 🔔 Container is ready: 9f635838e3ad
+time=2027-01-02T08:44:29.978Z level=WARN msg="detected minio-family object storage, applying gap list mitigation, see https://github.com/pgsty/silo/issues/463 for more info"
+goos: linux
+goarch: amd64
+pkg: github.com/0xB1a60/morodb/pkg/morodb
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPatch-4   	     146	  10860700 ns/op	 2305425 B/op	    1520 allocs/op
+PASS
+2027/01/02 08:44:31 🐳 Stopping container: 9f635838e3ad
+2027/01/02 08:44:31 ✅ Container stopped: 9f635838e3ad
+2027/01/02 08:44:31 🐳 Terminating container: 9f635838e3ad
+2027/01/02 08:44:31 🚫 Container terminated: 9f635838e3ad
+ok  	github.com/0xB1a60/morodb/pkg/morodb	8.460s
