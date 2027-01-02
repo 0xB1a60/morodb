@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/cespare/xxhash/v2"
-	"go.opentelemetry.io/otel/metric"
 	"github.com/samber/lo"
+	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/0xB1a60/morodb/internal/changelog"
