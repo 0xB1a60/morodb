@@ -17,6 +17,7 @@ tasks:
       - task: generate-swagger
       - task: generate-grpc
       - task: generate-cksumvfs
+      - task: generate-sqlitevec
 
   generate-swagger:
     desc: Generate the HTTP API docs
@@ -37,6 +38,16 @@ tasks:
     desc: Download the SQLite header and the checksum VFS source matching the go-sqlite3 version
     cmds:
       - ./scripts/generate_cksumvfs.sh
+
+  generate-sqlitevec:
+    desc: Download the source of sqlite-vec and add the functions that morodb calls
+    cmds:
+      - ./scripts/generate_sqlitevec.sh
+
+  generate-vectors:
+    desc: Download small models and create the vectors for the tests, about 1 GB of downloads
+    cmds:
+      - ./scripts/vectors/generate.sh {{.CLI_ARGS}}
 
   lint:
     desc: Run lint

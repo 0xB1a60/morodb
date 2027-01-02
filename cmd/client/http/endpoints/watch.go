@@ -56,6 +56,8 @@ type WatchSnapshot struct {
 //	@Description  A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
 //	@Description  and WebSocket clients get an ErrorResponse message before the connection is closed.
 //	@Description  Nothing is sent when a key expires, watch the specific key to be told about it.
+//	@Description  A filter that is too long for the URL can be sent with the method QUERY instead of GET, in a JSON body: `{"filter": "..."}`.
+//	@Description  This is not possible with a WebSocket.
 //	@Description  The stream stays open until the client disconnects or the server closes it.
 //	@Tags         watch
 //	@Produce      text/event-stream
@@ -73,9 +75,9 @@ type WatchSnapshot struct {
 //	@Failure      500  {object}  ErrorResponse  "Internal server error"
 //	@Router       /kvs/watch/{keyspace} [get]
 func (e *Endpoints) watchKeyspace(c *echo.Context) error {
-	valueFilter, err := filterFromQuery(c)
-	if err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+	valueFilter, ok, err := filterFromRequest(c)
+	if !ok {
+		return err
 	}
 
 	filter := types.WatchKeyspace(c.Param(keyspacePathParam))

@@ -30,3 +30,32 @@ func setAll(doc []byte, paths [][]jqf.PathSegment, value string) ([]byte, error)
 		return PatchOp{Type: PatchSet, Path: path, Value: raw}
 	}))
 }
+
+// SetVectors returns doc with the numbers at the paths of its vector markers. It does not change doc, but returns it
+// when there are no vectors
+func SetVectors(doc []byte, vectors []Vector) ([]byte, error) {
+	if len(vectors) == 0 {
+		return doc, nil
+	}
+
+	return ApplyPatch(doc, lo.Map(vectors, func(item Vector, _ int) PatchOp {
+		return PatchOp{Type: PatchSet, Path: toSegments(item.Path), Value: []byte(item.Value)}
+	}))
+}
+
+// WrapVectors is the opposite of SetVectors: it returns doc with a vector marker around the arrays at the paths
+func WrapVectors(doc []byte, paths [][]string) ([]byte, error) {
+	if len(paths) == 0 {
+		return doc, nil
+	}
+
+	return ApplyPatch(doc, lo.Map(paths, func(path []string, _ int) PatchOp {
+		return PatchOp{Type: patchWrapVector, Path: toSegments(path)}
+	}))
+}
+
+func toSegments(names []string) []jqf.PathSegment {
+	return lo.Map(names, func(name string, _ int) jqf.PathSegment {
+		return jqf.PathSegment{Key: name}
+	})
+}

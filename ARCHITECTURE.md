@@ -119,6 +119,7 @@ All the patches are stored under one version. When an operation does not fit the
 - Everything outside the changed paths keeps its exact text, including the order of the fields and the digits of the numbers.
 - Whole numbers are added exactly and must stay in the range of a signed 64-bit integer, otherwise the increment fails. With a fraction or an exponent they are added as 64-bit floating point numbers, with the usual rounding.
 - A path with a field name that the document has more than once fails.
+- A [vector](#vectors) that is not changed stays one. A path to a part of it fails.
 - The new documents are returned, while a transaction only returns them when asked to. When the time of the write is needed for them and cannot be read, they are left out, although the write is stored.
 - The changelog has the new documents as a whole, so a patch saves the read and sending the document from the client, but not storage.
 - It is slower than a set without conditions, as it always has to sync and read first. It cannot be batched.
@@ -219,6 +220,32 @@ The `WriteVersion` feature places the version of a write, which is the number of
 - A later patch of other fields does not change it, unlike the version of the key.
 - It has the same rules for its place in the value as a write timestamp.
 
+### Vectors
+
+A vector is a field that the `cosine` and `euclidean` conditions of [JQF](#jqf-json-query-filter) can search, such as an embedding of a text or a picture.
+
+- A vector is declared by placing the object `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5, 0.33]}` inside a value. It is replaced by the array, which is what every read returns.
+- It has between 1 and 4,096 numbers, which are searched as float32. The document keeps them as they were written.
+- A document can have any number of vectors, at any depth, but not inside an array. To search a long text in chunks, each chunk needs its own key.
+- The same field can have vectors of different lengths, in the same document or in others. There is no schema.
+- A write with an invalid vector is rejected, and so is an object with `"morodb_internal": true` and a type that is not known.
+
+**A document that is read and written back loses its vectors**, as it has only plain arrays. Put the numbers in the object again, or use a [patch](#partial-updates), which keeps the vectors it does not change. A vector can only be changed as a whole.
+
+A search is a condition of a filter, with a limit for the distance to a query vector:
+
+```
+status = "active" AND embedding cosine(< 0.3) [0.12, -0.5, 0.33]
+```
+
+- It works everywhere a filter does. A list still returns the documents in the order of their keys, and not the closest ones first.
+- A field that is missing, a plain array and a vector of another length than the query vector never match.
+- [Explain](#jqf-json-query-filter) shows the actual distance, also when it is within the limit, which helps to find a good one. No other response has it.
+- Every vector of the field in the keyspace is compared, there is no approximate index. The time grows with their number, and a search keeps about one core busy.
+- When no document can match without a vector, a list compares the vectors first and reads only the documents of the ones it found. Otherwise it reads all documents.
+- The numbers are also stored as float32 in tables next to the documents, in the changelog, the replay log and the blocks. That adds 4 bytes for each number, without compression.
+- The distances are calculated by [sqlite-vec](https://github.com/asg017/sqlite-vec). Instances on ARM and on other processors can differ in the last digits.
+
 ### Compression
 
 JSON is particularly well suited to compression due to its repetitive structure.
@@ -274,6 +301,7 @@ During periods of high write activity, MinIO and Silo are preferred over alterna
 | Keys that are checked or patched in a single transaction | 10,240 |
 | Operations on a key in a single patch or transaction | 1,024 |
 | Parts of the path of an operation, `orders[0].price` has 3 | 100 |
+| Numbers in a vector | 4,096 |
 | HTTP and gRPC request size | 1 GiB |
 | Keys in a single list page (HTTP) | 1,000 by default, `0` for no limit |
 | Keys in a single list page (gRPC) | no limit by default |

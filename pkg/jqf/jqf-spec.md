@@ -34,9 +34,14 @@ operator    = comparison-op value
             | "contains"       STRING
             | "not" "contains" STRING
             | "within"         duration
-            | "not" "within"   duration ;
+            | "not" "within"   duration
+            | metric "(" limit [ "," limit ] ")" vector ;
 
 comparison-op = "=" | "!=" | ">" | "<" | ">=" | "<=" ;
+
+metric      = "cosine" | "euclidean" ;   (* not reserved *)
+limit       = ( "<" | "<=" | ">" | ">=" ) NUMBER ;
+vector      = "[" NUMBER { "," NUMBER } "]" ;
 
 duration    = NUMBER duration-unit ;
 duration-unit = "hours" | "minutes" | "seconds" ;
@@ -51,7 +56,8 @@ value       = STRING | NUMBER | DATE | "true" | "false" ;
 
 IDENT       = ( LETTER | "_" ) { LETTER | DIGIT | "_" } ;
 STRING      = '"' { char } '"' ;
-NUMBER      = [ "-" ] DIGIT { DIGIT } [ "." DIGIT { DIGIT } ] ;
+NUMBER      = [ "-" ] DIGIT { DIGIT } [ "." DIGIT { DIGIT } ] [ exponent ] ;
+exponent    = ( "e" | "E" ) [ "+" | "-" ] DIGIT { DIGIT } ;
 DATE        = YYYY "-" MM "-" DD [ "T" HH ":" MM ":" SS [ "." frac ] [ tz ] ] ;
 tz          = "Z" | ( "+" | "-" ) HH ":" MM ;
 integer     = DIGIT { DIGIT } ;          (* non-negative integers only *)
@@ -70,6 +76,9 @@ Reserved (cannot be used as unquoted field names): `AND`, `OR`, `not`, `present`
 
 Keywords are case-sensitive — `and`, `NOT`, `TRUE`, etc. lex as plain identifiers, not keywords.
 
+`cosine` and `euclidean` are not reserved. They are a metric only where an operator is expected, so fields can have these
+names without quotes: `cosine = 1`, `cosine cosine(< 0.3) [0.12, -0.5]`.
+
 ### 3.2 Identifiers
 
 Starts with a Unicode letter or `_`, continues with letters/digits/`_`. E.g. `age`, `first_name`, `_private`.
@@ -82,7 +91,7 @@ can be used as either a path segment or a value, which lets field names contain 
 
 ### 3.4 Numbers
 
-Optional leading `-`, one or more digits, optional `.` and more digits. Stored as IEEE 754 doubles. A standalone `-` not
+Optional leading `-`, one or more digits, optional `.` and more digits, optional exponent such as `e-05`. Stored as IEEE 754 doubles. A standalone `-` not
 followed by a digit is a lexical error. The same token form is used for `within` magnitudes, where fractions
 (`1.5 hours`) are allowed.
 
@@ -98,7 +107,7 @@ for valid forms.
 
 ### 3.7 Structural tokens
 
-`(`, `)`, `.`, `[`, `]`, `[]` — `[]` lexes as a single fan-out token when `[` is immediately followed by `]`.
+`(`, `)`, `.`, `,`, `[`, `]`, `[]` — `[]` lexes as a single fan-out token when `[` is immediately followed by `]`.
 
 ---
 
@@ -265,7 +274,31 @@ Nothing in the implementation reads the wall clock internally — `now` is alway
 `EvalContext`. A filter with no `within`/`not within` anywhere is fully deterministic; evaluating the same
 `(filter, document, now)` repeatedly always gives the same result.
 
-### 5.7 The `not` modifier
+### 5.7 Vectors (`cosine` / `euclidean`)
+
+```
+embeddings cosine(< 0.3) [0.12, -0.5, 0.33]
+embeddings euclidean(> 0.05, < 0.3) [0.12, -0.5, 0.33]
+```
+
+Compares a vector of the document with the query vector after the limits, and matches when the distance is within them.
+
+| Metric      | What it measures                                                                            | Range    |
+|-------------|---------------------------------------------------------------------------------------------|----------|
+| `cosine`    | The direction, not the length: 0 is the same one, 1 is unrelated and 2 is the opposite one  | 0 to 2   |
+| `euclidean` | The straight-line distance between the two points                                           | 0 and up |
+
+- There are one or two limits with `<`, `<=`, `>` or `>=`. Two are a lower and an upper one, in any order, and both have to
+  hold. `=` and `!=` are errors, as a distance is almost never exactly equal.
+- The query vector has 1 to 4096 numbers, which are rounded to float32. With `cosine` it can't have only zeros.
+- The path has only field names. An index or a fan-out is an error, as a vector is never inside an array.
+- `not` can't be used, `cosine(>= 0.3)` finds the vectors that are not close.
+
+Which arrays of a document are vectors isn't part of the document, the caller supplies them with `EvalContext.Vectors`.
+These never match, whether the limit is an upper or a lower one: a missing field, an array that isn't a vector, a vector
+with another number of dimensions than the query, and with `cosine` a vector of only zeros.
+
+### 5.8 The `not` modifier
 
 `not` (lowercase) may appear before `present`, `includes`, `starts`, `ends`, `contains`, and `within`, negating the
 operator. `not` before any other operator (e.g. `age not > 30`) is a parse error — negation of comparisons is expressed
@@ -306,8 +339,8 @@ possible.
 
 Each `Condition` stores its operator as a string; negated operators use a `not_` prefix (`present` → `"present"` /
 `"not_present"`, similarly for `includes`, `starts`, `ends`, `contains`, `within`). `Condition.Value` holds the
-right-hand operand as one of: `string`, `float64`, `bool`, `DateValue`, or `WithinValue`; it is `nil` for `present`/
-`not present`.
+right-hand operand as one of: `string`, `float64`, `bool`, `DateValue`, `WithinValue`, or `VectorValue`; it is
+`nil` for `present`/`not present`.
 
 | Expression                       | Root                          |
 |----------------------------------|-------------------------------|
@@ -395,6 +428,11 @@ Detected contradiction types:
   other implied patterns above), `= "s"`/`not contains "s"`, `within`/`not within` of the same duration.
 - **`within`/`not within` durations**: a `within` inside a `not within` contradicts (`x within 1 hours AND x not
   within 2 hours`), whatever the units; a wider `within` with a narrower `not within` is valid.
+- **Vectors**: a vector has one length, so two query vectors of different lengths contradict. Limits of the same metric
+  and the same query vector (equal as float32) have to leave a distance: `v cosine(< 0.1) [1, 2] AND v cosine(> 0.5)
+  [1, 2]` contradicts. Nothing is concluded from different metrics or query vectors. A vector is an array, so the
+  condition contradicts one that needs another kind of value. A limit that no distance, or every distance, is within is
+  an error on its own, like `cosine(< 0)` or `euclidean(>= 0)`.
 - **`!=` and collapsed ranges**: a `!=` on the only value a range leaves contradicts it (`x >= 1 AND x <= 1 AND
   x != 1`, and the same for dates). Numbers are float64, so `x > 1 AND x < 1.0000000000000002` contradicts as well.
 
@@ -421,7 +459,7 @@ A condition or group that never changes which documents match is an error, like 
 
 - **Under `AND`**: it always holds when the rest of the filter does: `x present AND x = 1` (`x present`), `x starts
   "a" AND x starts "ab"` (`x starts "a"`), `age = 30 AND age > 20` (`age > 20`), `a.b = 1 AND a present`, `x = 1 AND
-  (x present OR y = 1)` (the whole `OR` group).
+  (x present OR y = 1)` (the whole `OR` group), `v cosine(< 0.3) [1, 2] AND v cosine(< 0.5) [1, 2]` (the wider limit).
 - **Under `OR`**: it only matches documents the rest of the filter already matches: `x present OR x = 1` (`x = 1`).
 
 ### 8.4 Filters that match every document
@@ -446,7 +484,8 @@ All errors are hard errors with no partial-parse/recovery mode, in three categor
   operator, unclosed parens, trailing tokens, empty input.
 - **Validation**: duplicate, contradicting and redundant conditions, and filters matching every document (§8).
 
-Every lexical and parse error includes the offending part of the expression with a caret at the fault position.
+Every lexical and parse error includes the offending part of the expression with a caret at the fault position. Of a
+long line, such as one with a query vector, only the part around it is shown.
 Validation errors usually span several conditions, so instead of a position they quote the conditions involved (or, for
 a whole filter that can't match or always matches, say so).
 
@@ -478,6 +517,7 @@ This rule applies uniformly to every operator, including dates and `within`/`not
 | `ends` / `not ends`         | `path ends string`     | string                     |
 | `contains` / `not contains` | `path contains string` | string                     |
 | `within` / `not within`     | `path within duration` | date (document side only)  |
+| `cosine` / `euclidean`      | `path cosine(< 0.3) [0.12, -0.5]` | vector          |
 
 ```
 age > 30
@@ -497,4 +537,5 @@ created_at within 24 hours
 status = "archived" OR created_at within 24 hours
 events[].at within 2 hours
 reminders includes 2025-01-01
+status = "active" AND embeddings cosine(< 0.3) [0.12, -0.5, 0.33]
 ```

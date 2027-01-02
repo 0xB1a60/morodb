@@ -24,16 +24,33 @@ type blockCursor struct {
 	expiresAt *string
 
 	// value is as stored and valid only until the cursor is advanced or closed
-	value sql.RawBytes
+	value   sql.RawBytes
+	vectors rowVectors
+}
+
+// blockQuery returns the documents in the order of their keys. When all that can match need a vector, the vectors are
+// searched first, and only the documents of the found ones are read
+func blockQuery(opts Options) (string, []any) {
+	columns, args := vectorColumns(opts.VectorPaths, "v.key = k.key")
+	q := "SELECT k.key, k.value, k.version, k.expires_at" + columns
+
+	if len(opts.RequiredVectors) != 0 {
+		candidates, candidateArgs := candidatesQuery(opts.RequiredVectors, opts.StartKey)
+		// CROSS JOIN keeps the order of the tables
+		q += " FROM (" + candidates + ") c CROSS JOIN kvs k ON k.key = c.key ORDER BY c.key"
+		return q, append(args, candidateArgs...)
+	}
+
+	q += " FROM kvs k"
+	if opts.StartKey != nil {
+		q += " WHERE k.key > ?"
+		args = append(args, *opts.StartKey)
+	}
+	return q + " ORDER BY k.key", args
 }
 
 func openBlockCursor(ctx context.Context, readBlock *block.ReadBlock, opts Options) (*blockCursor, error) {
-	q := `SELECT key, value, version, expires_at FROM kvs ORDER BY key`
-	var args []any
-	if opts.StartKey != nil {
-		q = `SELECT key, value, version, expires_at FROM kvs WHERE key > ? ORDER BY key`
-		args = []any{*opts.StartKey}
-	}
+	q, args := blockQuery(opts)
 
 	db, release, err := readBlock.DB(ctx)
 	if err != nil {
@@ -50,6 +67,7 @@ func openBlockCursor(ctx context.Context, readBlock *block.ReadBlock, opts Optio
 		readBlock: readBlock,
 		rows:      rows,
 		release:   release,
+		vectors:   newRowVectors(opts.VectorPaths),
 	}
 
 	if err = c.advance(); err != nil {
@@ -74,7 +92,7 @@ func (c *blockCursor) advance() error {
 
 	var expiresAt sql.NullString
 
-	if err := c.rows.Scan(&c.key, &c.value, &c.version, &expiresAt); err != nil {
+	if err := c.rows.Scan(c.vectors.scanArgs(&c.key, &c.value, &c.version, &expiresAt)...); err != nil {
 		return fmt.Errorf("scanning block row: %w", err)
 	}
 

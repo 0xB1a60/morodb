@@ -4,6 +4,7 @@ CREATE TABLE current_distribution
     value_size      INT  NOT NULL,
     version         INT,
     expires_at_size INT  NOT NULL,
+    vectors         TEXT,
     location        INT  NOT NULL
 ) WITHOUT ROWID;
 

@@ -259,6 +259,42 @@ func TestApplyPatch_FailedOperation(t *testing.T) {
 	require.EqualError(t, err, "operation 1: the current value is not a number")
 }
 
+func TestApplyPatch_PartOfVector(t *testing.T) {
+	t.Parallel()
+
+	doc := `{"t":"a","v":` + vectorOf(`[1,2]`) + `,"p":{"v":` + vectorOf(`[3]`) + `}}`
+	for _, steps := range [][]patchStep{
+		{{"set", "v[1]", "5"}},
+		{{"set", "v.value", "[5]"}},
+		{{"set", "v.value[1]", "5"}},
+		{{"set", "v.a", "5"}},
+		{{"remove", "v[0]", ""}},
+		{{"remove", "v.value", ""}},
+		{{"increment", "v[0]", "1"}},
+		{{"increment", "p.v.value[0]", "1"}},
+		// also one that the patch has set
+		{{"set", "new", vectorOf(`[1]`)}, {"set", "new.value[0]", "2"}},
+		{{"set", "new", vectorOf(`[1]`)}, {"set", "new[0]", "2"}},
+		{{"set", "p", `{"x":` + vectorOf(`[1]`) + `}`}, {"remove", "p.x.type", ""}},
+	} {
+		_, err := ApplyPatch([]byte(doc), toPatchOps(t, steps))
+		require.ErrorIs(t, err, errPartOfVector, steps)
+	}
+
+	for _, tc := range []struct {
+		steps []patchStep
+		want  string
+	}{
+		{[]patchStep{{"set", "v", vectorOf(`[7]`)}, {"set", "v", vectorOf(`[8]`)}}, `{"t":"a","v":` + vectorOf(`[8]`) + `,"p":{"v":` + vectorOf(`[3]`) + `}}`},
+		{[]patchStep{{"set", "v", `[7]`}, {"set", "v[0]", `8`}, {"remove", "p.v", ""}}, `{"t":"a","v":[8],"p":{}}`},
+		{[]patchStep{{"set", "p.x", `1`}, {"set", "t", `"b"`}}, `{"t":"b","v":` + vectorOf(`[1,2]`) + `,"p":{"v":` + vectorOf(`[3]`) + `,"x":1}}`},
+	} {
+		got, err := ApplyPatch([]byte(doc), toPatchOps(t, tc.steps))
+		require.NoError(t, err)
+		require.Equal(t, tc.want, string(got))
+	}
+}
+
 func TestIncrement(t *testing.T) {
 	t.Parallel()
 

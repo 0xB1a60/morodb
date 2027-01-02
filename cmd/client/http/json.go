@@ -28,7 +28,7 @@ func defaultJSONContentType() echo.MiddlewareFunc {
 			r := c.Request()
 
 			switch r.Method {
-			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, echo.QUERY:
 				if r.Header.Get(echo.HeaderContentType) == "" {
 					r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 				}

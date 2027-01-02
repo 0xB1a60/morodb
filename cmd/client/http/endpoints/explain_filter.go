@@ -14,6 +14,8 @@ import (
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
+const filterPathParam = "filter"
+
 type KVWithTrace struct {
 	Keyspace string `json:"keyspace" validate:"required"`
 	Key      string `json:"key" validate:"required"`
@@ -41,6 +43,7 @@ type Trace struct {
 //	@Summary      Explain how a filter evaluates against a single key
 //	@Description  Evaluates a jqf filter against one key in one keyspace and returns a trace
 //	@Description  showing how the filter was applied to the stored document.
+//	@Description  A filter that is too long for the URL can be sent in a JSON body, `{"filter": "..."}`, to `QUERY /kvs/explain/{keyspace}/{key}`.
 //	@Description  By default the response is JSON. If X-PRETTY is true, the response is an
 //	@Description  HTML rendering of the trace instead.
 //	@Tags         kvs
@@ -57,7 +60,24 @@ type Trace struct {
 //	@Failure      500  {object}  ErrorResponse  "Internal server error"
 //	@Router       /kvs/explain/{filter}/{keyspace}/{key} [get]
 func (e *Endpoints) explainFilterKey(c *echo.Context) error {
-	return e.explainFilter(c, []types.KVGet{
+	filter, err := jqf.Parse(c.Param(filterPathParam))
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorBody(err))
+	}
+	return e.explainFilterOfKey(c, *filter)
+}
+
+// explainBodyFilterKey is explainFilterKey with the filter in the body of a QUERY request
+func (e *Endpoints) explainBodyFilterKey(c *echo.Context) error {
+	filter, ok, err := filterFromBody(c)
+	if !ok {
+		return err
+	}
+	return e.explainFilterOfKey(c, *filter)
+}
+
+func (e *Endpoints) explainFilterOfKey(c *echo.Context, filter jqf.Filter) error {
+	return e.explainFilter(c, filter, []types.KVGet{
 		{
 			Key:      c.Param(keyPathParam),
 			Keyspace: c.Param(keyspacePathParam),
@@ -74,6 +94,7 @@ func (e *Endpoints) explainFilterKey(c *echo.Context) error {
 //	@Description  A parameter can be repeated to select several keys in the same keyspace,
 //	@Description  e.g. `?users=alice&users=bob&sessions=abc123`.
 //	@Description  At least 1 and at most 10240 distinct keys can be requested.
+//	@Description  A filter that is too long for the URL can be sent in a JSON body, `{"filter": "..."}`, to `QUERY /kvs/explain`.
 //	@Description  By default the response is JSON. If X-PRETTY is true, the response is an
 //	@Description  HTML rendering of the trace instead.
 //	@Tags         kvs
@@ -88,7 +109,20 @@ func (e *Endpoints) explainFilterKey(c *echo.Context) error {
 //	@Failure      500  {object}  ErrorResponse  "Internal server error"
 //	@Router       /kvs/explain/{filter} [get]
 func (e *Endpoints) explainFilterFromQueryParams(c *echo.Context) error {
-	return e.explainFilter(c, kvsFromQuery(c), false)
+	filter, err := jqf.Parse(c.Param(filterPathParam))
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, errorBody(err))
+	}
+	return e.explainFilter(c, *filter, kvsFromQuery(c), false)
+}
+
+// explainBodyFilterFromQueryParams is explainFilterFromQueryParams with the filter in the body of a QUERY request
+func (e *Endpoints) explainBodyFilterFromQueryParams(c *echo.Context) error {
+	filter, ok, err := filterFromBody(c)
+	if !ok {
+		return err
+	}
+	return e.explainFilter(c, *filter, kvsFromQuery(c), false)
 }
 
 // explainFilterMultiKeyspace godoc
@@ -119,16 +153,14 @@ func (e *Endpoints) explainFilterMultiKeyspace(c *echo.Context) error {
 		return respondBodyError(c, err)
 	}
 
-	return e.explainFilter(c, toKVGets(body), false)
-}
-
-func (e *Endpoints) explainFilter(c *echo.Context, keys []types.KVGet, singleKey bool) error {
-	const filterPathParam = "filter"
 	filter, err := jqf.Parse(c.Param(filterPathParam))
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
+	return e.explainFilter(c, *filter, toKVGets(body), false)
+}
 
+func (e *Endpoints) explainFilter(c *echo.Context, filter jqf.Filter, keys []types.KVGet, singleKey bool) error {
 	opts, err := reVerifyLatestOption(c, morodb.WithExplainFilterReVerifyLatest())
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, errorBody(err))
@@ -140,7 +172,7 @@ func (e *Endpoints) explainFilter(c *echo.Context, keys []types.KVGet, singleKey
 		return c.JSON(http.StatusBadRequest, errorBody(err))
 	}
 
-	kvs, err := e.db.ExplainFilterKVs(c.Request().Context(), *filter, keys, opts...)
+	kvs, err := e.db.ExplainFilterKVs(c.Request().Context(), filter, keys, opts...)
 	if err != nil {
 		return respondError(c, err)
 	}

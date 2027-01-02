@@ -36,8 +36,6 @@ func (e *Endpoints) Register(router *echo.Echo) {
 	router.GET("/kvs/exist", e.existFromQueryParams)
 	router.POST("/kvs/exist", e.existMultiKeyspace)
 
-	// todo: When QUERY is fully supported replace all POST on reads
-
 	// get
 	router.GET("/kvs/get/:keyspace/:key", e.getKey)
 	router.GET("/kvs/get", e.getFromQueryParams)
@@ -45,10 +43,12 @@ func (e *Endpoints) Register(router *echo.Echo) {
 
 	// list
 	router.GET("/kvs/list/:keyspace", e.listKVs)
+	router.QUERY("/kvs/list/:keyspace", e.listKVs)
 
 	// watch
 	router.GET("/kvs/watch/:keyspace/:key", e.watchKey)
 	router.GET("/kvs/watch/:keyspace", e.watchKeyspace)
+	router.QUERY("/kvs/watch/:keyspace", e.watchKeyspace)
 	router.GET("/kvs/watch", e.watchFromQueryParams)
 
 	// set
@@ -69,6 +69,8 @@ func (e *Endpoints) Register(router *echo.Echo) {
 	router.GET("/kvs/explain/:filter/:keyspace/:key", e.explainFilterKey)
 	router.GET("/kvs/explain/:filter", e.explainFilterFromQueryParams)
 	router.POST("/kvs/explain/:filter", e.explainFilterMultiKeyspace)
+	router.QUERY("/kvs/explain/:keyspace/:key", e.explainBodyFilterKey)
+	router.QUERY("/kvs/explain", e.explainBodyFilterFromQueryParams)
 
 	// snapshot freeze
 	router.DELETE("/snapshot/:id", e.removeSnapshotFreeze)

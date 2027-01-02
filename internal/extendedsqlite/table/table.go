@@ -13,3 +13,8 @@ var WriteTimestamps string
 
 //go:embed kvs.sql
 var KVs string
+
+// Vectors is in an uploaded log only when the write has a vector
+//
+//go:embed vectors.sql
+var Vectors string

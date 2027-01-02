@@ -183,7 +183,7 @@ func (s *solver) arraySatisfiable(own []lit, keys map[string][]lit, keyOrder []s
 		}
 	}
 
-	var positives, negatives []lit
+	var positives, negatives, vectors []lit
 	indexed := map[int][]lit{}
 	for _, l := range own {
 		switch l.cond.Operator {
@@ -198,11 +198,17 @@ func (s *solver) arraySatisfiable(own []lit, keys map[string][]lit, keyOrder []s
 			} else {
 				positives = append(positives, elem)
 			}
+		case MetricCosine, MetricEuclidean:
+			vectors = append(vectors, l)
 		default:
 			if !l.holdsOn(arrayValue) {
 				return false
 			}
 		}
+	}
+	// that a vector has only numbers is not checked against the conditions on its elements
+	if !vectorsSatisfiable(vectors) {
+		return false
 	}
 	for _, l := range elements {
 		rest := l
@@ -379,6 +385,20 @@ var numbers = line[float64]{
 	prev: func(x float64) float64 { return math.Nextafter(x, math.Inf(-1)) + 0 },
 }
 
+// comparisonSpans returns the numbers that are <, <=, > or >= v.
+func comparisonSpans(op string, v float64) []span[float64] {
+	switch op {
+	case ">":
+		return numbers.between(numbers.next(v), numbers.last)
+	case ">=":
+		return numbers.between(v, numbers.last)
+	case "<":
+		return numbers.between(numbers.first, numbers.prev(v))
+	}
+	// "<="
+	return numbers.between(numbers.first, v)
+}
+
 func (s *solver) numberSatisfiable(own []lit) bool {
 	set := numbers.all()
 	for _, l := range own {
@@ -389,14 +409,8 @@ func (s *solver) numberSatisfiable(own []lit) bool {
 			spans = numbers.between(v, v)
 		case isNum && l.cond.Operator == "!=":
 			spans = numbers.complement(numbers.between(v, v))
-		case isNum && l.cond.Operator == ">":
-			spans = numbers.between(numbers.next(v), numbers.last)
-		case isNum && l.cond.Operator == ">=":
-			spans = numbers.between(v, numbers.last)
-		case isNum && l.cond.Operator == "<":
-			spans = numbers.between(numbers.first, numbers.prev(v))
-		case isNum && l.cond.Operator == "<=":
-			spans = numbers.between(numbers.first, v)
+		case isNum && (l.cond.Operator == ">" || l.cond.Operator == ">=" || l.cond.Operator == "<" || l.cond.Operator == "<="):
+			spans = comparisonSpans(l.cond.Operator, v)
 		default:
 			// the answer doesn't depend on which number it is
 			if l.holdsOn(numberValue) {

@@ -11,7 +11,7 @@ import (
 )
 
 // This file compiles a parsed [Filter] into a tree of closures
-// (func(root gjson.Result, now time.Time) bool) once, at [Compile] time, so
+// (func(root gjson.Result, ctx EvalContext) bool) once, at [Compile] time, so
 // Apply does no operator/value-type/fan-out dispatch of its own.
 //
 // gjson's "#" fan-out wildcard silently drops array elements where the
@@ -27,7 +27,7 @@ import (
 
 // matcher is the compiled form of anything checkable against a JSON
 // document: a Condition, a Group, or the Filter root.
-type matcher func(root gjson.Result, now time.Time) bool
+type matcher func(root gjson.Result, ctx EvalContext) bool
 
 func compileFilter(f Filter) matcher {
 	return compileGroup(f.Root)
@@ -60,9 +60,9 @@ func compileAnd(children []matcher) matcher {
 	if len(children) == 1 {
 		return children[0]
 	}
-	return func(root gjson.Result, now time.Time) bool {
+	return func(root gjson.Result, ctx EvalContext) bool {
 		for _, m := range children {
-			if !m(root, now) {
+			if !m(root, ctx) {
 				return false
 			}
 		}
@@ -76,9 +76,9 @@ func compileOr(children []matcher) matcher {
 	if len(children) == 1 {
 		return children[0]
 	}
-	return func(root gjson.Result, now time.Time) bool {
+	return func(root gjson.Result, ctx EvalContext) bool {
 		for _, m := range children {
-			if m(root, now) {
+			if m(root, ctx) {
 				return true
 			}
 		}
@@ -105,10 +105,21 @@ func compileConditionGroup(conds []Condition, parentLogic string) []matcher {
 		return nil
 	}
 
-	buckets, singles := bucketBySharedPrefix(conds)
+	// a vector is not read from the document, so it does not share the work for a prefix
+	var vectors []matcher
+	onDocument := make([]Condition, 0, len(conds))
+	for _, c := range conds {
+		if value, ok := c.Value.(VectorValue); ok {
+			vectors = append(vectors, compileVector(c, value))
+		} else {
+			onDocument = append(onDocument, c)
+		}
+	}
+
+	buckets, singles := bucketBySharedPrefix(onDocument)
 	fanBuckets, singles := bucketBySharedFanOutPrefix(singles)
 
-	children := make([]matcher, 0, len(buckets)+len(fanBuckets)+len(singles))
+	children := make([]matcher, 0, len(buckets)+len(fanBuckets)+len(singles)+len(vectors))
 	for _, b := range buckets {
 		children = append(children, compileSharedPrefixBucket(b, parentLogic))
 	}
@@ -118,7 +129,8 @@ func compileConditionGroup(conds []Condition, parentLogic string) []matcher {
 	for _, c := range singles {
 		children = append(children, compileCondition(c))
 	}
-	return children
+	// last, as comparing vectors is the most work
+	return append(children, vectors...)
 }
 
 type prefixBucket struct {
@@ -224,20 +236,20 @@ func compileSharedPrefixBucket(b prefixBucket, parentLogic string) matcher {
 	}
 
 	if parentLogic == "OR" {
-		return func(root gjson.Result, now time.Time) bool {
+		return func(root gjson.Result, ctx EvalContext) bool {
 			pre := resolvePrefix(root)
 			for _, m := range members {
-				if m(pre, now) {
+				if m(pre, ctx) {
 					return true
 				}
 			}
 			return false
 		}
 	}
-	return func(root gjson.Result, now time.Time) bool {
+	return func(root gjson.Result, ctx EvalContext) bool {
 		pre := resolvePrefix(root)
 		for _, m := range members {
-			if !m(pre, now) {
+			if !m(pre, ctx) {
 				return false
 			}
 		}
@@ -424,7 +436,8 @@ func compileSharedFanOutBucket(b fanOutBucket, parentLogic string) matcher {
 	}
 
 	const maxInlineFanOutMembers = 8
-	return func(root gjson.Result, now time.Time) bool {
+	return func(root gjson.Result, ctx EvalContext) bool {
+		now := ctx.Now
 		pre := resolvePrefix(root)
 		if !pre.Exists() || !pre.IsArray() {
 			return evalMissing(now)
@@ -749,8 +762,8 @@ func compileConditionPath(path []PathSegment, op string, value any) matcher {
 	if !hasFan {
 		resolve := compileLinearPath(path)
 		terminate := compileTerminate(op, value)
-		return func(root gjson.Result, now time.Time) bool {
-			return terminate(resolve(root), now)
+		return func(root gjson.Result, ctx EvalContext) bool {
+			return terminate(resolve(root), ctx.Now)
 		}
 	}
 
@@ -768,9 +781,9 @@ func compileConditionPath(path []PathSegment, op string, value any) matcher {
 	terminate := compileTerminate(positiveOp, value)
 	walk := compileExistsWalker(path, terminate)
 	if negated {
-		return func(root gjson.Result, now time.Time) bool { return !walk(root, now) }
+		return func(root gjson.Result, ctx EvalContext) bool { return !walk(root, ctx.Now) }
 	}
-	return matcher(walk)
+	return func(root gjson.Result, ctx EvalContext) bool { return walk(root, ctx.Now) }
 }
 
 func resolvePositiveOp(op string) string {

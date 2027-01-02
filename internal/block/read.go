@@ -14,6 +14,7 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/compression"
 	"github.com/0xB1a60/morodb/internal/extendedsqlite"
+	"github.com/0xB1a60/morodb/internal/vector"
 )
 
 const selectKVsQuery = "SELECT key, value, version, expires_at FROM kvs"
@@ -163,6 +164,45 @@ func (rb *ReadBlock) Get(ctx context.Context, keys []string) ([]KV, error) {
 		return nil, fmt.Errorf("closing rows: %w", err)
 	}
 
+	return result, nil
+}
+
+// GetVectors returns the vectors of the documents that have any, by their key
+func (rb *ReadBlock) GetVectors(ctx context.Context, keys []string) (map[string]vector.ByPath, error) {
+	rb.markRead()
+
+	db, release, err := rb.DB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	query, args := whereKeyIn("SELECT key, path, vector FROM vectors", keys)
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying vectors: %w", err)
+	}
+
+	result := make(map[string]vector.ByPath)
+	for rows.Next() {
+		var key, path string
+		var encoded []byte
+		if err = rows.Scan(&key, &path, &encoded); err != nil {
+			return nil, errors.Join(fmt.Errorf("scanning vectors: %w", err), rows.Close())
+		}
+		if result[key] == nil {
+			result[key] = make(vector.ByPath)
+		}
+		result[key][path] = encoded
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating vectors: %w", err)
+	}
+
+	if err = rows.Close(); err != nil {
+		return nil, fmt.Errorf("closing vector rows: %w", err)
+	}
 	return result, nil
 }
 

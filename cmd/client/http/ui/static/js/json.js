@@ -51,7 +51,8 @@ export function elements(text) {
 
 // members returns the raw text of every object member, by name
 export function members(text) {
-  const result = {};
+  // without a prototype, "__proto__" is a name like any other
+  const result = { __proto__: null };
   let i = skipSpace(text, skipSpace(text, 0) + 1);
   while (i < text.length && text[i] !== '}') {
     const nameEnd = stringEnd(text, i);
@@ -136,4 +137,46 @@ export function checkObject(text) {
     throw new Error('The value must be a JSON object, like {"name": "value"}.');
   }
   return compact(text);
+}
+
+const isObject = (raw) => raw.startsWith('{');
+// an object such as {"morodb_internal": true, "type": "vector", ...} stands for a value, and is not one with fields
+const isMarker = (raw) => isObject(raw) && members(raw).morodb_internal === 'true';
+
+// patchPath returns the path of a field for a patch
+export function patchPath(names) {
+  return names.map((name) => {
+    // only a quote can be escaped in a path, and not a backslash before it
+    if (/\\("|$)/.test(name)) throw new Error(`The field ${JSON.stringify(name)} can't be changed on its own because of its name. Replace the document instead.`);
+    return `"${name.replaceAll('"', '\\"')}"`;
+  }).join('.');
+}
+
+// changes returns what turns one compact object into another, as {names, value}: the value is raw, and undefined for a
+// field that is removed. An array is compared as a whole. The order of the fields is not compared
+export function changes(before, after, parents = []) {
+  const old = members(before);
+  const next = members(after);
+  const result = [];
+  for (const name of Object.keys(old)) {
+    if (!(name in next)) result.push({ names: [...parents, name] });
+  }
+  for (const [name, value] of Object.entries(next)) {
+    const names = [...parents, name];
+    if (old[name] === value) continue;
+    if (name in old && isObject(old[name]) && isObject(value) && !isMarker(value)) result.push(...changes(old[name], value, names));
+    else result.push({ names, value });
+  }
+  return result;
+}
+
+// plainNumbers returns the names of every field that is an array of only numbers, as a vector is when it has no marker
+export function plainNumbers(raw, names = []) {
+  if (isObject(raw)) {
+    if (isMarker(raw)) return [];
+    return Object.entries(members(raw)).flatMap(([name, value]) => plainNumbers(value, [...names, name]));
+  }
+  if (!raw.startsWith('[')) return [];
+  const items = elements(raw);
+  return items.length && items.every((item) => /^[-\d]/.test(item)) ? [names] : [];
 }

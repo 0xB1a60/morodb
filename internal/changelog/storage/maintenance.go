@@ -64,10 +64,15 @@ func (s *Storage) execLocked(ctx context.Context, query string, args ...any) err
 	return err
 }
 
-// deleteBefore removes the changes and write timestamps older than version, the caller holds writeMu
+// deleteBefore removes the changes with their vectors, and the write timestamps older than version, the caller holds writeMu
 func (s *Storage) deleteBefore(ctx context.Context, version uint64) error {
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM kvs where version < ?", version); err != nil {
 		return fmt.Errorf("deleting old kvs: %w", err)
+	}
+
+	// after the kvs, as a document must not be read without its vectors
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM vectors WHERE version < ?", version); err != nil {
+		return fmt.Errorf("deleting old vectors: %w", err)
 	}
 
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM write_timestamps where version < ?", version); err != nil {

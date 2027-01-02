@@ -54,7 +54,15 @@ func (d *DatabaseImpl) ExplainFilterKVs(ctx context.Context, filter jqf.Filter, 
 		return nil, primitive.ReportSpan(span, err)
 	}
 
-	kvs, err := d.getAt(ctx, keys, sm)
+	compiledFilter := jqf.Compile(filter)
+
+	var kvs []types.KV
+	var vectors vectorsByKey
+	if len(compiledFilter.VectorConditions()) != 0 {
+		kvs, vectors, err = d.getWithVectorsAt(ctx, keys, sm)
+	} else {
+		kvs, err = d.getAt(ctx, keys, sm)
+	}
 	if err != nil {
 		return nil, primitive.ReportSpan(span, err)
 	}
@@ -83,10 +91,9 @@ func (d *DatabaseImpl) ExplainFilterKVs(ctx context.Context, filter jqf.Filter, 
 		Now: d.objectStorageClient.ServerTime(),
 	}
 
-	compiledFilter := jqf.Compile(filter)
-
 	tracedKVs := make([]types.TracedKV, 0, len(kvs))
 	for _, kv := range kvs {
+		evalCtx.Vectors = vectors.of(kv)
 		root := gjson.Parse(primitive.BytesToString(kv.Value))
 		_, trace := compiledFilter.ApplyExplain(root, evalCtx)
 		tracedKVs = append(tracedKVs, types.TracedKV{

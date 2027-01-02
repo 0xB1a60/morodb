@@ -157,6 +157,9 @@ func keysToRead(expected preconditions, patches []patch) []types.KVGet {
 func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSet, patches []patch, expected preconditions) (*storedSet, error) {
 	keys := keysToRead(expected, patches)
 
+	// a patch keeps the vectors it does not touch
+	needVectors := len(patches) != 0 || expected.needVectors()
+
 	valuesSize := 0
 	for _, value := range values {
 		valuesSize += len(value.Keyspace) + len(value.Key) + len(value.Value)
@@ -168,7 +171,13 @@ func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSe
 			return nil, fmt.Errorf("syncing changelog: %w", err)
 		}
 
-		kvs, err := d.getAt(ctx, keys, sm)
+		var kvs []types.KV
+		var vectors vectorsByKey
+		if needVectors {
+			kvs, vectors, err = d.getWithVectorsAt(ctx, keys, sm)
+		} else {
+			kvs, err = d.getAt(ctx, keys, sm)
+		}
 		if err != nil {
 			if errors.Is(err, changelog.ErrConflict) {
 				return nil, err
@@ -181,14 +190,14 @@ func (d *DatabaseImpl) setConditionally(ctx context.Context, values []types.KVSe
 			return nil, changelog.ErrConflict
 		}
 
-		if err = expected.check(kvs, jqf.EvalContext{Now: d.objectStorageClient.ServerTime()}); err != nil {
+		if err = expected.check(kvs, vectors, jqf.EvalContext{Now: d.objectStorageClient.ServerTime()}); err != nil {
 			return nil, retry.Unrecoverable(err)
 		}
 
 		// built again by every attempt, as the current values can be different
 		changes := values
 		if len(patches) != 0 {
-			patched, patchErr := applyPatches(ctx, patches, kvs, valuesSize)
+			patched, patchErr := applyPatches(ctx, patches, kvs, vectors, valuesSize)
 			if patchErr != nil {
 				return nil, retry.Unrecoverable(patchErr)
 			}

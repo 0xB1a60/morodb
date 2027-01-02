@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,15 +90,19 @@ func (wb *Block) Previous() *storage.BlockFile {
 
 // Add takes the changes of the keyspace for the keys the block already holds out of the merge log
 func (wb *Block) Add(ctx context.Context, keyspace string, ml *mergelog.MergeLog) error {
-	_, err := wb.db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(ml.Path(), addSQL),
-		keyspace, keyspace, keyspace, keyspace, keyspace)
+	_, err := wb.db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(ml.Path(), addSQL), keyspaceArgs(addSQL, keyspace)...)
 	return err
 }
 
 // AddAll takes every change of the keyspace left in the merge log
 func (wb *Block) AddAll(ctx context.Context, keyspace string, ml *mergelog.MergeLog) error {
-	_, err := wb.db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(ml.Path(), addAllSQL), keyspace, keyspace, keyspace)
+	_, err := wb.db.ExecContext(ctx, extendedsqlite.ExecuteFromAttachedDatabase(ml.Path(), addAllSQL), keyspaceArgs(addAllSQL, keyspace)...)
 	return err
+}
+
+// keyspaceArgs returns the keyspace for every parameter of the statements, which have no other parameters
+func keyspaceArgs(query, keyspace string) []any {
+	return slices.Repeat([]any{keyspace}, strings.Count(query, "?"))
 }
 
 // MoveFrom moves the keys the distributor assigned from the old location (the from block) to the new location (this block)
@@ -204,6 +209,17 @@ func (wb *Block) RemoveExpired(ctx context.Context, expiredBefore time.Time) err
 		}
 	}()
 
+	deleteVectorsStmt, err := wb.db.PrepareContext(ctx, `DELETE FROM vectors WHERE key = ?`)
+	if err != nil {
+		return fmt.Errorf("preparing delete vectors statement: %w", err)
+	}
+	defer func() {
+		if closeErr := deleteVectorsStmt.Close(); closeErr != nil {
+			slog.ErrorContext(ctx, "err closing delete vectors statement",
+				"err", closeErr)
+		}
+	}()
+
 	deleteStmt, err := wb.db.PrepareContext(ctx, `DELETE FROM kvs WHERE key = ?`)
 	if err != nil {
 		return fmt.Errorf("preparing delete statement: %w", err)
@@ -236,6 +252,10 @@ func (wb *Block) RemoveExpired(ctx context.Context, expiredBefore time.Time) err
 
 		if !expiredBefore.After(expiremarker.ResolveTime(expiresAt)) {
 			continue
+		}
+
+		if _, err := deleteVectorsStmt.ExecContext(ctx, key); err != nil {
+			return fmt.Errorf("removing vectors of expired key(%s): %w", key, err)
 		}
 
 		if _, err := deleteStmt.ExecContext(ctx, key); err != nil {

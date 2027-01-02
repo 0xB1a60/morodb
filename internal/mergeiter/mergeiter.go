@@ -12,7 +12,9 @@ import (
 	"github.com/0xB1a60/morodb/internal/changelog"
 	"github.com/0xB1a60/morodb/internal/changelog/storage"
 	"github.com/0xB1a60/morodb/internal/compression"
+	"github.com/0xB1a60/morodb/internal/vectorsearch"
 	"github.com/0xB1a60/morodb/pkg/expiremarker"
+	"github.com/0xB1a60/morodb/pkg/jqf"
 	"github.com/0xB1a60/morodb/pkg/morodb/types"
 )
 
@@ -29,8 +31,15 @@ type Options struct {
 	ServerTime time.Time
 
 	// ValueFilter reports whether a value is returned, nil returns all of them.
-	// The value is valid only during the call
-	ValueFilter func(value []byte) bool
+	// The value and the vectors are valid only during the call
+	ValueFilter func(value []byte, vectors vectorsearch.Document) bool
+
+	// VectorPaths are the vectors that the filter gets, each of them once
+	VectorPaths []string
+
+	// RequiredVectors are conditions of which a document has to fulfill at least one to pass the filter.
+	// Without them, every document is read
+	RequiredVectors []jqf.VectorCondition
 }
 
 type MergeIter struct {
@@ -169,7 +178,7 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	value, matches, err := it.loadValue(key, it.logCursor.value, func(value []byte) ([]byte, error) {
+	value, matches, err := it.loadValue(key, it.logCursor.value, it.logCursor.vectors, func(value []byte) ([]byte, error) {
 		return it.changelogClient.ApplyWriteTimestamps(ctx, storage.Change{
 			Keyspace: it.opts.Keyspace,
 			Key:      key,
@@ -214,7 +223,7 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 	}
 
 	// loaded before advancing, the raw value of the cursor is valid only until then
-	value, matches, err := it.loadValue(key, it.currentBlockCursor.value, nil)
+	value, matches, err := it.loadValue(key, it.currentBlockCursor.value, it.currentBlockCursor.vectors, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +248,7 @@ func (it *MergeIter) nextFromBlock() (*types.KV, error) {
 // loadValue returns a decompressed copy of a raw value, that stays valid after the cursor moves,
 // and whether it matches the filter. A value which does not match is not copied.
 // A not nil transform is applied before the filter, it must not modify the value it gets.
-func (it *MergeIter) loadValue(key string, raw sql.RawBytes, transform func(value []byte) ([]byte, error)) ([]byte, bool, error) {
+func (it *MergeIter) loadValue(key string, raw sql.RawBytes, vectors rowVectors, transform func(value []byte) ([]byte, error)) ([]byte, bool, error) {
 	value := []byte(raw)
 
 	var decompressed *compression.ReusableBytes
@@ -260,7 +269,7 @@ func (it *MergeIter) loadValue(key string, raw sql.RawBytes, transform func(valu
 		value = transformed
 	}
 
-	if it.opts.ValueFilter != nil && !it.opts.ValueFilter(value) {
+	if it.opts.ValueFilter != nil && !it.opts.ValueFilter(value, vectors.document()) {
 		if decompressed != nil {
 			decompressed.Reuse()
 		}

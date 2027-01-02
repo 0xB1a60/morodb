@@ -1024,7 +1024,9 @@ type KVSet_Value struct {
 	// JSON object of at most 16 MiB.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
 	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
-	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+	// {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+	// It must not be inside an array. A value that is read has only the array, so writing it back needs the object again
 	Value []byte `protobuf:"bytes,3,opt,name=value,proto3,oneof"`
 }
 
@@ -1221,7 +1223,8 @@ type PatchOp struct {
 	Type  PatchOp_Type           `protobuf:"varint,1,opt,name=type,proto3,enum=morodb.v1.PatchOp_Type" json:"type,omitempty"`
 	// jqf path without fan-out, such as orders[0].price
 	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	// Any JSON value, not used by TYPE_REMOVE. It can have write timestamps, as in KVSet
+	// Any JSON value, not used by TYPE_REMOVE. It can have write timestamps and vectors, as in KVSet.
+	// A vector can only be set as a whole, a path to a part of it fails
 	Value         []byte `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1762,7 +1765,9 @@ type KVWrite_Value struct {
 	// JSON object of at most 16 MiB.
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
 	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
-	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects
+	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+	// {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+	// It must not be inside an array. A value that is read has only the array, so writing it back needs the object again
 	Value []byte `protobuf:"bytes,3,opt,name=value,proto3,oneof"`
 }
 

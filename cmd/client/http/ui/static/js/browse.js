@@ -1,7 +1,8 @@
-import { getKVs, listKeyspaces, listKVs, releaseFreeze, setKVs } from './api.js';
-import { button, checkbox, confirm, field, h, message, segmented, select, spacer, tag, toast, view } from './dom.js';
+import { getKVs, listKeyspaces, listKVs, patchKV, releaseFreeze, setKVs } from './api.js';
+import { button, checkbox, confirm, copyText, field, h, message, segmented, select, spacer, tag, toast, view } from './dom.js';
 import { editor, expiry } from './widgets.js';
 import { expiresIn, expiryText, plural, preview } from './format.js';
+import { changes, compact, plainNumbers } from './json.js';
 import { sameKey } from './keys.js';
 import { go, register } from './router.js';
 
@@ -203,7 +204,11 @@ function showKey(kv) {
 
   detail.replaceChildren(...head, value,
     h('div', { className: 'row' }, expires), guard, error,
-    h('div', { className: 'row' }, button('Save', () => saveKey(kv, fields), 'primary'),
+    h('div', { className: 'row' },
+      kv ? button('Save changes', () => saveKey(kv, fields, () => patch(kv, fields)), 'primary')
+        : button('Save', () => saveKey(kv, fields, (id) => replace(id, fields)), 'primary'),
+      kv && Object.assign(button('Replace document', () => saveKey(kv, fields, async () => await confirmPlain(plainNumbers(value.raw())) && replace(kv, fields))),
+        { title: 'Write the whole document, also the fields that were not changed. Needed to change when it expires.' }),
       kv && button('Discard changes', () => { value.set(kv.value); expires.set(kv.expires_at); error.clear(); }),
       spacer(),
       kv && button('Delete key', () => deleteKey(kv, fields), 'danger')));
@@ -212,16 +217,45 @@ function showKey(kv) {
   opened.name?.focus();
 }
 
-// saveKey writes the open key, a new one when kv is undefined, and shows it as stored
-async function saveKey(kv, { value, expires, guard, error }) {
+const marker = '{"morodb_internal": true, "type": "vector", "value": []}';
+
+// confirmPlain asks about arrays of numbers, as the server doesn't tell which of them are vectors
+async function confirmPlain(fields) {
+  if (!fields.length) return true;
+  const shown = fields.slice(0, 5).map((names) => names.join('.')).join(', ') + (fields.length > 5 ? ` and ${fields.length - 5} more` : '');
+  return confirm('Is this a vector?', [
+    `${shown} will be saved as plain numbers, which a vector search doesn't find. To save a vector, put its numbers in the value of this:`,
+    h('pre', { className: 'note mono' }, marker),
+    h('div', null, button('Copy', async () => { await copyText(marker); }, 'small')),
+  ], 'Save as plain numbers', 'primary');
+}
+
+// expectedVersion is what the key must still be at, 0 for a new one
+const expectedVersion = (kv, guard) => (guard.input.checked ? kv.version ?? 0 : undefined);
+
+// replace writes the whole document
+const replace = (id, { value, expires, guard }) => setKVs([{
+  keyspace: id.keyspace, key: id.key, value: value.raw(), expires_at: expires.value(), expected_version: expectedVersion(id, guard),
+}]);
+
+// patch writes only the changed fields, so the vectors in the other ones stay vectors
+async function patch(kv, { value, expires, guard }) {
+  if (expires.dirty()) throw new Error('When the key expires can only be changed with "Replace document".');
+  const changed = changes(compact(kv.value), value.raw());
+  if (!changed.length) throw new Error('No field was changed.');
+  const plain = changed.flatMap((change) => (change.value === undefined ? [] : plainNumbers(change.value, change.names)));
+  return await confirmPlain(plain) && patchKV({ ...kv, expected_version: expectedVersion(kv, guard) }, changed);
+}
+
+// saveKey writes the open key, a new one when kv is undefined, and shows it as stored.
+// write returns the version, or false when it was cancelled
+async function saveKey(kv, { error }, write) {
   error.clear();
   const id = kv ?? { keyspace: opened.space.value, key: opened.name.value };
   try {
     if (!id.keyspace || !id.key) throw new Error('Enter a keyspace and a key.');
-    const version = await setKVs([{
-      keyspace: id.keyspace, key: id.key, value: value.raw(), expires_at: expires.value(),
-      expected_version: guard.input.checked ? kv?.version ?? 0 : undefined,
-    }]);
+    const version = await write(id);
+    if (version === false) return;
     toast(`Saved as version ${version}.`);
   } catch (err) {
     error.show(err.message);

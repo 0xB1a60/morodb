@@ -2,6 +2,7 @@ package morodb
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"math/rand/v2"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
@@ -1517,4 +1519,249 @@ func BenchmarkRemoveSnapshotFreeze(b *testing.B) {
 		err := firstDb.RemoveSnapshotFreeze(b.Context(), sr)
 		require.NoError(b, err)
 	}
+}
+
+// benchmarkVectorDimensions are of a small text model and of a large one
+var benchmarkVectorDimensions = []int{384, 1536}
+
+// benchmarkVectors returns the same vectors on every run, so that their distances do not change
+func benchmarkVectors(count, dimensions int) [][]float32 {
+	random := rand.New(rand.NewPCG(1, uint64(dimensions)))
+	return lo.Times(count, func(int) []float32 {
+		return lo.Times(dimensions, func(int) float32 { return float32(random.NormFloat64()) })
+	})
+}
+
+// benchmarkVectorSets has a document for each vector, with a number from 0 to 99 next to it
+func benchmarkVectorSets(vectors [][]float32) []types.KVSet {
+	return lo.Map(vectors, func(numbers []float32, i int) types.KVSet {
+		value := `{"n":` + strconv.Itoa(i%100) + `,"v":` + vectorMarker(jqf.FormatVector(numbers)) + `}`
+		return types.KVSet{Keyspace: "default", Key: benchmarkStateKey(i), Value: types.JSON(value)}
+	})
+}
+
+// benchmarkVectorStates runs with all documents in the log, in a block, and half of them in each
+func benchmarkVectorStates(b *testing.B, sets []types.KVSet, run func(b *testing.B, db *DatabaseTestImpl)) {
+	b.Helper()
+
+	for _, state := range []struct {
+		name    string
+		inBlock func(i int) bool
+	}{
+		{name: "log", inBlock: func(int) bool { return false }},
+		{name: "block", inBlock: func(int) bool { return true }},
+		{name: "mixed", inBlock: func(i int) bool { return i%2 == 0 }},
+	} {
+		b.Run("state:"+state.name, func(b *testing.B) {
+			db := NewDatabases(b, 1, WithDisableVerbose())[0]
+
+			var block, log []types.KVSet
+			for i, set := range sets {
+				if state.inBlock(i) {
+					block = append(block, set)
+				} else {
+					log = append(log, set)
+				}
+			}
+
+			if len(block) != 0 {
+				for batch := range slices.Chunk(block, 512) {
+					requireSet(b, db, batch)
+				}
+				requireCompact(b, db, benchmarkBlockCompactionConfig)
+			}
+			for batch := range slices.Chunk(log, 512) {
+				requireSet(b, db, batch)
+			}
+
+			run(b, db)
+		})
+	}
+}
+
+// BenchmarkList_VectorFilter compares a vector with the ones of all documents, ns/vector is the time for each of them
+func BenchmarkList_VectorFilter(b *testing.B) {
+	for _, dimensions := range benchmarkVectorDimensions {
+		b.Run(fmt.Sprintf("dimensions:%d", dimensions), func(b *testing.B) {
+			vectors := benchmarkVectors(benchmarkStateKeyCount+1, dimensions)
+			query, vectors := vectors[benchmarkStateKeyCount], vectors[:benchmarkStateKeyCount]
+			text := jqf.FormatVector(query)
+
+			// closest returns a condition that is true for that many documents, and which ones they are
+			closest := func(metric string, count int) (string, []int) {
+				distances := lo.Map(vectors, func(numbers []float32, _ int) float64 { return distanceOf(metric, numbers, query) })
+				order := lo.Range(len(vectors))
+				slices.SortFunc(order, func(i, j int) int { return cmp.Compare(distances[i], distances[j]) })
+
+				// halfway between two distances, where the last digits do not matter
+				limit := (distances[order[count-1]] + distances[order[count]]) / 2
+				return "v " + metric + "(< " + strconv.FormatFloat(limit, 'g', -1, 64) + ") " + text, order[:count]
+			}
+
+			const onePercent = benchmarkStateKeyCount / 100
+			cosine, cosineMatches := closest(jqf.MetricCosine, onePercent)
+			cosineHalf, _ := closest(jqf.MetricCosine, benchmarkStateKeyCount/2)
+			euclidean, _ := closest(jqf.MetricEuclidean, onePercent)
+
+			hasNumber := func(i int) bool { return i%100 == 1 }
+			withNumber := lo.CountBy(lo.Range(len(vectors)), hasNumber)
+			both := lo.CountBy(cosineMatches, hasNumber)
+
+			benchmarkVectorStates(b, benchmarkVectorSets(vectors), func(b *testing.B, db *DatabaseTestImpl) {
+				for _, tc := range []struct {
+					name   string
+					filter string
+					want   int
+				}{
+					{name: "cosine,matches:none", filter: "v cosine(< 0.001) " + text, want: 0},
+					{name: "cosine,matches:1%", filter: cosine, want: onePercent},
+					{name: "cosine,matches:50%", filter: cosineHalf, want: benchmarkStateKeyCount / 2},
+					{name: "euclidean,matches:1%", filter: euclidean, want: onePercent},
+					{name: "cosine-and-number", filter: "n = 1 AND " + cosine, want: both},
+					// a document can match without its vector, so all of them are read
+					{name: "cosine-or-number", filter: "n = 1 OR " + cosine, want: withNumber + onePercent - both},
+				} {
+					b.Run(tc.name, func(b *testing.B) {
+						benchmarkCountList(b, db, tc.want, WithListKVValueFilter(requireFilter(b, tc.filter)))
+						b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/benchmarkStateKeyCount, "ns/vector")
+					})
+				}
+			})
+		})
+	}
+}
+
+// BenchmarkList_CatsAndDogs searches vectors that models made of real texts and pictures, and checks that it finds only
+// the animal it searches for. There are few of them, so each is stored many times
+func BenchmarkList_CatsAndDogs(b *testing.B) {
+	queries := lo.KeyBy(readTestVectors[modelQuery](b, "queries"), func(query modelQuery) string { return query.ID })
+
+	for _, tc := range []struct {
+		name, documents, model string
+		queries                []string
+	}{
+		{name: "text-to-text", documents: "texts", model: "bge-base-en-v1.5", queries: []string{"text-cat", "text-dog"}},
+		{name: "text-to-picture", documents: "pictures", model: "TinyCLIP-ViT-8M-16-Text-3M-YFCC15M", queries: []string{"text-to-picture-cat", "text-to-picture-dog"}},
+		{name: "picture-to-picture", documents: "pictures", model: "vit-tiny-patch16-224", queries: []string{"picture-cat", "picture-dog"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			rows := readTestVectors[modelVector](b, tc.documents)
+			sets := lo.Times(benchmarkStateKeyCount, func(i int) types.KVSet {
+				row := rows[i%len(rows)]
+				value := `{"about":"` + row.Group + row.Species + `","v":` + vectorMarker(jqf.FormatVector(row.Vectors[tc.model])) + `}`
+				return types.KVSet{Keyspace: "default", Key: benchmarkStateKey(i), Value: types.JSON(value)}
+			})
+
+			benchmarkVectorStates(b, sets, func(b *testing.B, db *DatabaseTestImpl) {
+				for _, id := range tc.queries {
+					query := queries[id]
+					b.Run("finds:"+query.Finds, func(b *testing.B) {
+						numbers := query.Models[tc.model].Vector
+						distances := lo.Map(rows, func(row modelVector, _ int) float64 {
+							return distanceOf(jqf.MetricCosine, row.Vectors[tc.model], numbers)
+						})
+						isRight := func(i int) bool { return rows[i].Group+rows[i].Species == query.Finds }
+
+						// the limit is between the closest wrong document and the last right one before it
+						order := lo.Range(len(rows))
+						slices.SortFunc(order, func(i, j int) int { return cmp.Compare(distances[i], distances[j]) })
+						right := slices.IndexFunc(order, func(i int) bool { return !isRight(i) })
+						require.Positive(b, right, "the closest document has to be a right one")
+						limit := (distances[order[right-1]] + distances[order[right]]) / 2
+						want := lo.CountBy(lo.Range(len(sets)), func(i int) bool { return distances[i%len(rows)] < limit })
+
+						filter := requireFilter(b, "v cosine(< "+strconv.FormatFloat(limit, 'g', -1, 64)+") "+jqf.FormatVector(numbers))
+						for kv, err := range db.ListKVs(b.Context(), "default", WithListKVValueFilter(filter)) {
+							require.NoError(b, err)
+							require.Contains(b, string(kv.Value), `"about":"`+query.Finds+`"`)
+						}
+
+						benchmarkCountList(b, db, want, WithListKVValueFilter(filter))
+						b.ReportMetric(float64(want), "found")
+					})
+				}
+			})
+		})
+	}
+}
+
+// BenchmarkExplainFilter_Vector gets documents by their keys together with their vectors, as patches and preconditions do
+func BenchmarkExplainFilter_Vector(b *testing.B) {
+	for _, dimensions := range benchmarkVectorDimensions {
+		b.Run(fmt.Sprintf("dimensions:%d", dimensions), func(b *testing.B) {
+			vectors := benchmarkVectors(benchmarkStateKeyCount, dimensions)
+			filter := requireFilter(b, "v cosine(< 0.5) "+jqf.FormatVector(vectors[0]))
+
+			benchmarkVectorStates(b, benchmarkVectorSets(vectors), func(b *testing.B, db *DatabaseTestImpl) {
+				for _, keyCount := range []int{1, 100} {
+					b.Run(fmt.Sprintf("keys:%d", keyCount), func(b *testing.B) {
+						groups := randomKeyGroups(keyCount)
+
+						// warm, the first read after the writes syncs them and opens the blocks
+						_, err := db.ExplainFilterKVs(b.Context(), filter, groups[0])
+						require.NoError(b, err)
+
+						b.ReportAllocs()
+						for b.Loop() {
+							got, err := db.ExplainFilterKVs(b.Context(), filter, groups[rand.IntN(len(groups))])
+							require.NoError(b, err)
+							require.Len(b, got, keyCount)
+						}
+					})
+				}
+			})
+		})
+	}
+}
+
+// benchmarkVectorFields runs with documents that have the numbers as a vector and as a plain array, the difference is
+// what a vector costs
+func benchmarkVectorFields(b *testing.B, count int, run func(b *testing.B, sets []types.KVSet)) {
+	b.Helper()
+
+	for _, dimensions := range benchmarkVectorDimensions {
+		for _, field := range []struct {
+			name   string
+			format func(numbers string) string
+		}{
+			{name: "vector", format: vectorMarker},
+			{name: "array", format: func(numbers string) string { return numbers }},
+		} {
+			b.Run(fmt.Sprintf("dimensions:%d/%s", dimensions, field.name), func(b *testing.B) {
+				run(b, lo.Map(benchmarkVectors(count, dimensions), func(numbers []float32, i int) types.KVSet {
+					value := `{"n":1,"v":` + field.format(jqf.FormatVector(numbers)) + `}`
+					return types.KVSet{Keyspace: "default", Key: benchmarkStateKey(i), Value: types.JSON(value)}
+				}))
+			})
+		}
+	}
+}
+
+func BenchmarkSet_Vector(b *testing.B) {
+	for _, keyCount := range []int{1, 100} {
+		b.Run(fmt.Sprintf("keys:%d", keyCount), func(b *testing.B) {
+			benchmarkVectorFields(b, keyCount, func(b *testing.B, sets []types.KVSet) {
+				db := NewDatabases(b, 1, WithDisableVerbose())[0]
+
+				b.ReportAllocs()
+				for b.Loop() {
+					requireSet(b, db, sets)
+				}
+			})
+		})
+	}
+}
+
+// BenchmarkPatch_Vector changes the number next to a vector, which has to be kept
+func BenchmarkPatch_Vector(b *testing.B) {
+	benchmarkVectorFields(b, 1, func(b *testing.B, sets []types.KVSet) {
+		db := NewDatabases(b, 1, WithDisableVerbose())[0]
+		requireSet(b, db, sets)
+		key := types.KVGet{Keyspace: sets[0].Keyspace, Key: sets[0].Key}
+
+		b.ReportAllocs()
+		for b.Loop() {
+			requirePatch(b, db, key, patchIncrement("n", `1`))
+		}
+	})
 }

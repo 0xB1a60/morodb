@@ -82,8 +82,16 @@ func (p preconditions) keys() []types.KVGet {
 	})
 }
 
-// check returns an error of KindPreconditionFailed when a key does not match, current are the existing keys
-func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error {
+// needVectors reports whether a filter compares a vector
+func (p preconditions) needVectors() bool {
+	return lo.SomeBy(lo.Values(p.filters), func(filter jqf.CompiledFilter) bool {
+		return len(filter.VectorConditions()) != 0
+	})
+}
+
+// check returns an error of KindPreconditionFailed when a key does not match, current are the existing keys and
+// vectors has theirs
+func (p preconditions) check(current []types.KV, vectors vectorsByKey, evalCtx jqf.EvalContext) error {
 	currentKVs := kvsByKey(current)
 
 	var failures []PreconditionFailure
@@ -93,6 +101,7 @@ func (p preconditions) check(current []types.KV, evalCtx jqf.EvalContext) error 
 		// the version is 0 when the key does not exist
 		kv, exist := currentKVs[key]
 
+		evalCtx.Vectors = vectors.of(kv)
 		reason := p.mismatch(check, kv, exist, evalCtx)
 		if reason == "" {
 			continue

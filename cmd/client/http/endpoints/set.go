@@ -44,6 +44,8 @@ type KVSet struct {
 	// An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
 	// is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
 	// by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+	// {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+	// It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
 	Value     NilNoCopyRawMessage `json:"value,omitempty" swaggertype:"object"`
 	IsDeleted bool                `json:"is_deleted"`
 
@@ -77,6 +79,8 @@ type PreconditionFailure struct {
 //	@Description  An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
 //	@Description  is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
 //	@Description  by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+//	@Description  `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+//	@Description  It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
 //	@Description  Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
 //	@Description  Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
 //	@Description  An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
@@ -169,6 +173,8 @@ func (e *Endpoints) setKey(c *echo.Context) error {
 //	@Description  An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
 //	@Description  is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
 //	@Description  by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+//	@Description  `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+//	@Description  It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
 //	@Description  At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
 //	@Description  At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
 //	@Description  With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.

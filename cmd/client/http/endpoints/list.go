@@ -41,6 +41,8 @@ type ListResponse struct {
 //	@Description  keeps the snapshot frozen until it expires or is released with DELETE /snapshot/{id}.
 //	@Description  A `read` snapshot becomes invalid once a compaction runs after it was taken, the listing then fails.
 //	@Description  For a `freeze` snapshot, the X-SNAPSHOT-FROZEN header is true while more pages remain and false once the snapshot has been released.
+//	@Description  A filter that is too long for the URL can be sent with the method QUERY instead of GET, in a JSON body: `{"filter": "..."}`.
+//	@Description  The other parameters stay in the URL.
 //	@Tags         kvs
 //	@Produce      json
 //	@Param        keyspace            path   string  true   "Keyspace to list"
@@ -76,9 +78,9 @@ func (e *Endpoints) listKVs(c *echo.Context) error {
 		return respondError(c, err)
 	}
 
-	filter, err := filterFromQuery(c)
-	if err != nil {
-		return c.JSON(http.StatusBadRequest, errorBody(err))
+	filter, ok, err := filterFromRequest(c)
+	if !ok {
+		return err
 	}
 
 	page, err := req.Begin(ctx, e.db)

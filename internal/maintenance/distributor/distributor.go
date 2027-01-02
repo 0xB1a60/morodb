@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"log"
 	"log/slog"
 	"path"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -186,7 +188,7 @@ func (d *Distributor) plan(ctx context.Context, db *sql.DB, filePath string) err
 
 // split returns the first key of every new block except the first one
 func (d *Distributor) split(ctx context.Context, db *sql.DB) ([]string, error) {
-	rows, err := db.QueryContext(ctx, "SELECT key, value_size, version, expires_at_size FROM current_distribution ORDER BY key")
+	rows, err := db.QueryContext(ctx, "SELECT key, value_size, version, expires_at_size, vectors FROM current_distribution ORDER BY key")
 	if err != nil {
 		return nil, fmt.Errorf("listing current_distribution: %w", err)
 	}
@@ -204,7 +206,8 @@ func (d *Distributor) split(ctx context.Context, db *sql.DB) ([]string, error) {
 	var key sql.RawBytes
 	var valueSize, expiresAtSize int64
 	var version sql.NullInt64
-	dest := []any{&key, &valueSize, &version, &expiresAtSize}
+	var vectors sql.RawBytes
+	dest := []any{&key, &valueSize, &version, &expiresAtSize, &vectors}
 	for rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scanning current_distribution: %w", err)
@@ -219,6 +222,7 @@ func (d *Distributor) split(ctx context.Context, db *sql.DB) ([]string, error) {
 			value:     int(valueSize),
 			version:   versionSize,
 			expiresAt: int(expiresAtSize),
+			vectors:   parseVectorSizes(primitive.BytesToString(vectors)),
 		})
 	}
 
@@ -226,6 +230,26 @@ func (d *Distributor) split(ctx context.Context, db *sql.DB) ([]string, error) {
 		return nil, fmt.Errorf("iterating current_distribution: %w", err)
 	}
 	return s.finish(), nil
+}
+
+// parseVectorSizes reads the vectors column of current_distribution
+func parseVectorSizes(text string) []vectorSize {
+	if text == "" {
+		return nil
+	}
+
+	var sizes []vectorSize
+	for item := range strings.SplitSeq(text, ",") {
+		pathLength, vectorLength, ok := strings.Cut(item, ":")
+		if !ok {
+			log.Panicf("BUG: invalid sizes of vectors: %q", text)
+		}
+		sizes = append(sizes, vectorSize{
+			path:   int(primitive.MustUint64(pathLength)),
+			vector: int(primitive.MustUint64(vectorLength)),
+		})
+	}
+	return sizes
 }
 
 // addFuture assigns every key to its new location, the new locations are in key order from 1

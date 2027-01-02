@@ -19,19 +19,22 @@ type logCursor struct {
 	expiresAt *string
 	deleted   bool
 
-	// value and metadata are as stored and valid only until the cursor is advanced or closed
+	// value, metadata and vectors are as stored and valid only until the cursor is advanced or closed
 	value    sql.RawBytes
 	metadata sql.RawBytes
+	vectors  rowVectors
 
 	exhausted bool
 }
 
 func openLogCursor(ctx context.Context, lowVersion uint64, changelogStorage *storage.Storage, opts Options) (*logCursor, error) {
+	// next to MAX, the other columns are of the row with that version, also inside the columns of the vectors
+	columns, args := vectorColumns(opts.VectorPaths, "v.keyspace = kvs.keyspace AND v.key = kvs.key AND v.version = kvs.version")
 	q := `
-SELECT key, MAX(version), expires_at, is_deleted, value, metadata
+SELECT key, MAX(version), expires_at, is_deleted, value, metadata` + columns + `
 FROM kvs
 WHERE version > ? AND keyspace = ?`
-	args := []any{lowVersion, opts.Keyspace}
+	args = append(args, lowVersion, opts.Keyspace)
 
 	if opts.StartKey != nil {
 		q += ` AND key > ?`
@@ -54,6 +57,7 @@ ORDER BY key;`
 	c := &logCursor{
 		changelogStorage: changelogStorage,
 		rows:             rows,
+		vectors:          newRowVectors(opts.VectorPaths),
 	}
 
 	if err = c.advance(); err != nil {
@@ -82,7 +86,7 @@ func (c *logCursor) advance() error {
 
 	var expiresAt sql.NullString
 
-	if err := c.rows.Scan(&c.key, &c.version, &expiresAt, &c.deleted, &c.value, &c.metadata); err != nil {
+	if err := c.rows.Scan(c.vectors.scanArgs(&c.key, &c.version, &expiresAt, &c.deleted, &c.value, &c.metadata)...); err != nil {
 		return fmt.Errorf("scanning log row: %w", err)
 	}
 

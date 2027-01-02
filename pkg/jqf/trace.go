@@ -45,9 +45,7 @@ func (t *Trace) addChild(child Trace) {
 // to t, applying shortenDiff's long-string shortening rules to the expected and actual values,
 // so the first difference is found between the values and not shifted by the verb.
 func (t *Trace) withExpectedActual(verb, expected, actual string) *Trace {
-	// an escape character inside a value is data: shown as text, so it is never taken for diff coloring
-	expected = strings.ReplaceAll(expected, "\x1b", `\x1b`)
-	actual = strings.ReplaceAll(actual, "\x1b", `\x1b`)
+	expected, actual = escapeColors(expected), escapeColors(actual)
 
 	expShown, actShown := shortenDiffPair(expected, actual)
 	if expShown != "" {
@@ -58,6 +56,11 @@ func (t *Trace) withExpectedActual(verb, expected, actual string) *Trace {
 		"Actual: "+actShown,
 	)
 	return t
+}
+
+// escapeColors shows an escape character as text. Inside a value it is data, and never the coloring of a difference.
+func escapeColors(value string) string {
+	return strings.ReplaceAll(value, "\x1b", `\x1b`)
 }
 
 // --- Long string diff shortening -----------------------------------------

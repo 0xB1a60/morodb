@@ -139,6 +139,8 @@ definitions:
           An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
           is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
           by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+          {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+          It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         type: object
     required:
     - key
@@ -203,6 +205,8 @@ definitions:
           An object {"morodb_internal": true, "type": "write_timestamp"} inside it (not the whole value)
           is replaced by the time of the write, as an RFC3339 string in UTC, and {"morodb_internal": true, "type": "write_version"}
           by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+          {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector searches then find.
+          It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         type: object
     required:
     - key
@@ -279,6 +283,8 @@ definitions:
           Any JSON value, a number for increment. Required, except for remove, which ignores it.
           An object {"morodb_internal": true, "type": "write_timestamp"} is replaced by the time of the write,
           and {"morodb_internal": true, "type": "write_version"} by its version.
+          {"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]} is replaced by the array, which vector
+          searches then find. It can only be set as a whole, a path to a part of it fails.
         type: object
     required:
     - op
@@ -677,6 +683,7 @@ paths:
         A parameter can be repeated to select several keys in the same keyspace,
         e.g. `?users=alice&users=bob&sessions=abc123`.
         At least 1 and at most 10240 distinct keys can be requested.
+        A filter that is too long for the URL can be sent in a JSON body, `{"filter": "..."}`, to `QUERY /kvs/explain`.
         By default the response is JSON. If X-PRETTY is true, the response is an
         HTML rendering of the trace instead.
       parameters:
@@ -797,6 +804,7 @@ paths:
       description: |-
         Evaluates a jqf filter against one key in one keyspace and returns a trace
         showing how the filter was applied to the stored document.
+        A filter that is too long for the URL can be sent in a JSON body, `{"filter": "..."}`, to `QUERY /kvs/explain/{keyspace}/{key}`.
         By default the response is JSON. If X-PRETTY is true, the response is an
         HTML rendering of the trace instead.
       parameters:
@@ -1042,6 +1050,8 @@ paths:
         keeps the snapshot frozen until it expires or is released with DELETE /snapshot/{id}.
         A `read` snapshot becomes invalid once a compaction runs after it was taken, the listing then fails.
         For a `freeze` snapshot, the X-SNAPSHOT-FROZEN header is true while more pages remain and false once the snapshot has been released.
+        A filter that is too long for the URL can be sent with the method QUERY instead of GET, in a JSON body: `{"filter": "..."}`.
+        The other parameters stay in the URL.
       parameters:
       - description: Keyspace to list
         in: path
@@ -1243,6 +1253,8 @@ paths:
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
         by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+        `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+        It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
         At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
@@ -1307,6 +1319,8 @@ paths:
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside a value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
         by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+        `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+        It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         At least one item is required, a key may appear only once, and the total size must not exceed 512 MiB.
         At most 10240 items can have an expected version or precondition. If any of them does not match, nothing is written.
         With X-BATCH, if concurrent requests write the same key, only the last value is stored. The earlier ones are dropped, but their requests still succeed.
@@ -1371,6 +1385,8 @@ paths:
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
         by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+        `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+        It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
@@ -1469,6 +1485,8 @@ paths:
         An object `{"morodb_internal": true, "type": "write_timestamp"}` inside the value (not the whole value)
         is replaced by the time of the write, as an RFC3339 string in UTC, and `{"morodb_internal": true, "type": "write_version"}`
         by the version of the write, as a number. The field names that lead to it must not be repeated in their objects.
+        `{"morodb_internal": true, "type": "vector", "value": [0.12, -0.5]}` is replaced by the array, which vector searches then find.
+        It must not be inside an array. A value that is read has only the array, so writing it back needs the object again.
         Use the delete query parameter to delete the key instead of setting it. The body must then be empty and expires-at must not be set.
         Use expect-version for optimistic concurrency: the write only succeeds if the key's current version matches.
         An expect-version of 0 means that the key must not exist; it cannot be used with delete. expect-version cannot be combined with X-BATCH.
@@ -1797,6 +1815,8 @@ paths:
         A client too slow to take its changes is dropped: SSE clients then get an `event: unavailable` event,
         and WebSocket clients get an ErrorResponse message before the connection is closed.
         Nothing is sent when a key expires, watch the specific key to be told about it.
+        A filter that is too long for the URL can be sent with the method QUERY instead of GET, in a JSON body: `{"filter": "..."}`.
+        This is not possible with a WebSocket.
         The stream stays open until the client disconnects or the server closes it.
       parameters:
       - description: Keyspace to watch

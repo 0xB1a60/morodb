@@ -39,6 +39,7 @@ const (
 	tokenSeconds                   // keyword seconds
 	tokenLParen                    // '('
 	tokenRParen                    // ')'
+	tokenComma                     // ','
 	tokenEOF                       // synthetic end-of-input sentinel
 )
 
@@ -74,6 +75,7 @@ var tokenNames = map[tokenType]string{
 	tokenSeconds:  "seconds",
 	tokenLParen:   "(",
 	tokenRParen:   ")",
+	tokenComma:    ",",
 	tokenEOF:      "EOF",
 }
 
@@ -178,9 +180,10 @@ func (l *lexer) readString() (string, error) {
 	}
 }
 
-// readNumber scans a numeric literal: [ '-' ] digit+ [ '.' digit+ ]. A
-// fractional part is consumed only when '.' is immediately followed by a
-// digit, so a trailing dot (e.g. "42.") is not swallowed.
+// readNumber scans a numeric literal: [ '-' ] digit+ [ '.' digit+ ]
+// [ ( 'e' | 'E' ) [ '+' | '-' ] digit+ ]. A fractional part is consumed only
+// when '.' is immediately followed by a digit, so a trailing dot (e.g.
+// "42.") is not swallowed, and the same goes for an exponent.
 func (l *lexer) readNumber() string {
 	var sb strings.Builder
 	if ch, ok := l.peek(); ok && ch == '-' {
@@ -200,6 +203,24 @@ func (l *lexer) readNumber() string {
 			for {
 				ch, ok := l.peek()
 				if !ok || !unicode.IsDigit(ch) {
+					break
+				}
+				sb.WriteRune(l.advance())
+			}
+		}
+	}
+	if ch, ok := l.peek(); ok && (ch == 'e' || ch == 'E') {
+		start := 1
+		if sign, ok := l.peekAt(1); ok && (sign == '+' || sign == '-') {
+			start = 2
+		}
+		if first, ok := l.peekAt(start); ok && unicode.IsDigit(first) {
+			for range start {
+				sb.WriteRune(l.advance())
+			}
+			for {
+				digit, ok := l.peek()
+				if !ok || !unicode.IsDigit(digit) {
 					break
 				}
 				sb.WriteRune(l.advance())
@@ -290,6 +311,10 @@ func (l *lexer) tokenize() ([]token, error) {
 		case ch == ')':
 			l.advance()
 			tokens = append(tokens, token{typ: tokenRParen, val: ")", pos: pos})
+
+		case ch == ',':
+			l.advance()
+			tokens = append(tokens, token{typ: tokenComma, val: ",", pos: pos})
 
 		case ch == '.':
 			l.advance()

@@ -49,6 +49,7 @@ func TestSchemasAreEmbedded(t *testing.T) {
 		"Metadata":        Metadata,
 		"WriteTimestamps": WriteTimestamps,
 		"KVs":             KVs,
+		"Vectors":         Vectors,
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.NotEmpty(t, strings.TrimSpace(schema))
@@ -65,6 +66,7 @@ func TestSchemas_CreateTheirTable(t *testing.T) {
 		"metadata":         Metadata,
 		"write_timestamps": WriteTimestamps,
 		"kvs":              KVs,
+		"vectors":          Vectors,
 	} {
 		t.Run(table, func(t *testing.T) {
 			db := openMemory(t)
@@ -84,6 +86,7 @@ func TestSchemas_AreIdempotent(t *testing.T) {
 		"Metadata":        Metadata,
 		"WriteTimestamps": WriteTimestamps,
 		"KVs":             KVs,
+		"Vectors":         Vectors,
 	} {
 		t.Run(name, func(t *testing.T) {
 			db := openMemory(t)
@@ -100,9 +103,9 @@ func TestSchemas_CanBeJoinedIntoOneStatementList(t *testing.T) {
 
 	db := openMemory(t)
 
-	exec(t, db, strings.Join([]string{Metadata, Blocks, KVs, WriteTimestamps}, "; "))
+	exec(t, db, strings.Join([]string{Metadata, Blocks, KVs, Vectors, WriteTimestamps}, "; "))
 
-	for _, name := range []string{"metadata", "blocks", "kvs", "write_timestamps"} {
+	for _, name := range []string{"metadata", "blocks", "kvs", "vectors", "write_timestamps"} {
 		require.True(t, tableExists(t, db, name), name)
 	}
 }
