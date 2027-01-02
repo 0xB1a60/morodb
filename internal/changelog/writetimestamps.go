@@ -79,10 +79,6 @@ func (c *Client) ApplyWriteTimestamps(ctx context.Context, change storage.Change
 		return nil, err
 	}
 
-	if len(metadata.WriteTimestampPaths) == 0 {
-		return change.Value, nil
-	}
-
 	t, err := c.GetWriteTimestampByVersion(ctx, change.Version)
 	if err != nil {
 		return nil, fmt.Errorf("fetching server timestamps for version (%d): %w", change.Version, err)
@@ -90,7 +86,7 @@ func (c *Client) ApplyWriteTimestamps(ctx context.Context, change storage.Change
 
 	value, err := json.SetWriteTimestamp(change.Value, metadata.WriteTimestampPaths, *t)
 	if err != nil {
-		return nil, fmt.Errorf("setting write timestamps of version (%d): %w", change.Version, err)
+		log.Panicf("BUG: setting write timestamps in the value of %s/%s at version %d: %v", change.Keyspace, change.Key, change.Version, err)
 	}
 	return value, nil
 }

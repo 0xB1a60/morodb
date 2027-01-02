@@ -175,9 +175,6 @@ func (ml *MergeLog) exists(ctx context.Context, query string, args ...any) (bool
 		return false, fmt.Errorf("scanning kv for empty keyspace: %w", err)
 	}
 
-	if err = row.Err(); err != nil {
-		return false, fmt.Errorf("querying database %s: %w", ml.path, err)
-	}
 	return exists, nil
 }
 
@@ -283,7 +280,7 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 
 			value, err = json.SetWriteTimestamp(value, metadata.WriteTimestampPaths, *t)
 			if err != nil {
-				return fmt.Errorf("setting write timestamps of key %s: %w", key, err)
+				log.Panicf("BUG: setting write timestamps in the value of key %s at version %d: %v", key, version, err)
 			}
 		}
 
@@ -294,10 +291,6 @@ func (ml *MergeLog) resolveWriteTimestamps(ctx context.Context, db *sql.DB) erro
 			})
 			if err != nil {
 				return err
-			}
-
-			if t == nil {
-				log.Panic("BUG: time should not be nil")
 			}
 
 			updatesExpireAt = new(expiremarker.ToStorage(expiremarker.ExpireMarker{
