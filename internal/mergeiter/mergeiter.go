@@ -171,6 +171,8 @@ func (it *MergeIter) nextFromLog(ctx context.Context) (*types.KV, error) {
 	// loaded before advancing, the raw value of the cursor is valid only until then
 	value, matches, err := it.loadValue(key, it.logCursor.value, func(value []byte) ([]byte, error) {
 		return it.changelogClient.ApplyWriteTimestamps(ctx, storage.Change{
+			Keyspace: it.opts.Keyspace,
+			Key:      key,
 			Value:    value,
 			Version:  version,
 			Metadata: it.logCursor.metadata,

@@ -89,11 +89,8 @@ func (d *DatabaseImpl) GetKVs(ctx context.Context, keys []types.KVGet, opts ...G
 	return kvs, nil
 }
 
+// getAt expects keys that are already validated
 func (d *DatabaseImpl) getAt(ctx context.Context, keys []types.KVGet, sm changelog.StorageMetadata) ([]types.KV, error) {
-	if err := types.ValidateKeys(keys); err != nil {
-		return nil, err
-	}
-
 	removeVersionFunc := d.vtrackerClient.Add(sm.Version)
 	defer removeVersionFunc()
 

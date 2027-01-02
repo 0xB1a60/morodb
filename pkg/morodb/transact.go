@@ -74,7 +74,7 @@ func (d *DatabaseImpl) TransactKVs(ctx context.Context, checks []types.KVCheck, 
 	}
 
 	expected := newPreconditions(checks)
-	if err = types.ValidateKeys(keysToRead(expected, parsed)); err != nil {
+	if err = types.ValidateKeyCount(len(keysToRead(expected, parsed))); err != nil {
 		return nil, userErr(err)
 	}
 

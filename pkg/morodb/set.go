@@ -115,7 +115,7 @@ func (d *DatabaseImpl) SetKVs(ctx context.Context, values []types.KVSet, opts ..
 		return &SetResult{Version: version}, nil
 	}
 
-	if err := types.ValidateKeys(kvGets); err != nil {
+	if err := types.ValidateKeyCount(len(kvGets)); err != nil {
 		return nil, userErr(err)
 	}
 

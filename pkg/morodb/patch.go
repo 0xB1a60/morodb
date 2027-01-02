@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"sync"
 	"time"
@@ -168,7 +169,7 @@ func applyPatches(ctx context.Context, patches []patch, current []types.KV, size
 			continue
 		}
 		if !json.IsValid(result) {
-			return nil, fmt.Errorf("BUG: patching %s/%s at version %d results in an invalid value", p.Keyspace, p.Key, kv.Version)
+			log.Panicf("BUG: patching %s/%s at version %d results in an invalid value", p.Keyspace, p.Key, kv.Version)
 		}
 
 		size += len(p.Keyspace) + len(p.Key) + len(result)
@@ -239,12 +240,12 @@ func storedKV(value types.KVSet, version uint64, writeTimestamp func() (*time.Ti
 
 	analysis, err := json.Analyze(value.Value)
 	if err != nil {
-		return types.KV{}, err
+		log.Panicf("BUG: the markers in the value of %s/%s are not validated: %v", value.Keyspace, value.Key, err)
 	}
 
 	kv.Value, err = json.SetWriteVersion(value.Value, analysis.WriteVersionPaths, version)
 	if err != nil {
-		return types.KV{}, err
+		log.Panicf("BUG: setting write version in the value of %s/%s: %v", value.Keyspace, value.Key, err)
 	}
 
 	if len(analysis.WriteTimestampPaths) != 0 {
@@ -255,7 +256,7 @@ func storedKV(value types.KVSet, version uint64, writeTimestamp func() (*time.Ti
 
 		kv.Value, err = json.SetWriteTimestamp(kv.Value, analysis.WriteTimestampPaths, *t)
 		if err != nil {
-			return types.KV{}, err
+			log.Panicf("BUG: setting write timestamps in the value of %s/%s: %v", value.Keyspace, value.Key, err)
 		}
 	}
 

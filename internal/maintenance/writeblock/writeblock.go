@@ -151,9 +151,6 @@ func (wb *Block) CountKeys(ctx context.Context) (uint64, uint64, error) {
 		return 0, 0, fmt.Errorf("scanning kv for empty keyspace: %w", err)
 	}
 
-	if err := row.Err(); err != nil {
-		return 0, 0, fmt.Errorf("checking empty: %w", err)
-	}
 	return count, expiringCount, nil
 }
 
